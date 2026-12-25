@@ -9,7 +9,7 @@ project:
     the cycle test for the graph of endpoint constraints, the four-arc formula,
     the regular family, the single unit transfer, and pool multiplicities.
     This snapshot targets the following modules in that project.
-    Separated, Mean.
+    Orders, Avoid.
   authors: [Jin Xu]
   responsible_maintainers: [Jin Xu]
   license: MIT
@@ -28,7 +28,7 @@ sources:
     note: Preprint v1 and its companion archive, with additional proofs developed after publication.
 status:
   scope: >-
-    All 100 declarations listed in theorems.json. The independent
+    All 119 declarations listed in theorems.json. The independent
     statement file imports only Std. Solution contains no placeholders.
     The correspondence table distinguishes complete claims from partial results.
   sorry_count: 0
