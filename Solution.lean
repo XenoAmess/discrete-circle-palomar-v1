@@ -1384,3 +1384,474 @@ theorem mask_nodup (m : Nat) : (allMasks m).Nodup := by
       ih.map (false::·) (by intro x y h e; exact h (List.cons.inj e).2),?_⟩
     simp
 end Circle
+namespace Circle
+variable {V E : Type} {n : Nat} [NeZero n]
+def traceWalk (t h : E → V) : V → List E → V → Prop
+  | x, [], y => x=y
+  | x, e::es, y => x=t e ∧ traceWalk t h (h e) es y
+def gainSum (d : E → Fin n) : List E → Fin n
+  | [] => 0
+  | e::es => d e + gainSum d es
+def respects (t h : E → V) (d : E → Fin n) (f : V → Fin n) :=
+  ∀ e, f (h e) = f (t e) + d e
+def simpleTest (t h : E → V) (d : E → Fin n) :=
+  ∀ (x : V) (w : List E), traceWalk t h x w x →
+    (w.map t).Nodup → gainSum d w = 0
+def pathsExist (t h : E → V) :=
+  ∀ u v, ∃ w, traceWalk t h u w v
+omit [NeZero n] in
+theorem trace_join (t h : E → V) (x y : V) (u v : List E) :
+    traceWalk t h x (u++v) y ↔ ∃ z, traceWalk t h x u z ∧ traceWalk t h z v y := by
+  induction u generalizing x with
+  | nil => simp [traceWalk]
+  | cons a u ih =>
+    simp only [List.cons_append,traceWalk,ih]
+    constructor
+    · rintro ⟨e,z,f,g⟩
+      exact ⟨z,⟨e,f⟩,g⟩
+    · rintro ⟨z,⟨e,f⟩,g⟩
+      exact ⟨e,z,f,g⟩
+theorem gain_append (d : E → Fin n) (u v : List E) :
+    gainSum d (u++v) = gainSum d u + gainSum d v := by
+  induction u <;> simp_all [gainSum,assoc]
+omit [NeZero n] in
+theorem split_repeat (t : E → V) (es : List E) (h : ¬(es.map t).Nodup) :
+    ∃ a b c u v, es=a++u::(b++v::c) ∧ t u=t v := by
+  classical
+  induction es with
+  | nil => simp at h
+  | cons x xs ih =>
+    by_cases p : t x ∈ xs.map t
+    · obtain ⟨y,hy,he⟩ := List.mem_map.mp p
+      obtain ⟨b,c,hbc⟩ := List.append_of_mem hy
+      exact ⟨[],b,c,x,y,by simp [hbc],he.symm⟩
+    · have q : ¬ (xs.map t).Nodup := fun e => h (List.nodup_cons.mpr ⟨p,e⟩)
+      obtain ⟨a,b,c,u,v,h1,h2⟩ := ih q
+      exact ⟨x::a,b,c,u,v,by simp [h1],h2⟩
+theorem closed_zero (t h : E → V) (d : E → Fin n) (test : simpleTest t h d)
+    (w : List E) (x : V) (hw : traceWalk t h x w x) : gainSum d w = 0 := by
+  classical
+  suffices ∀ k (v : List E) (z : V), v.length ≤ k → traceWalk t h z v z → gainSum d v = 0 from
+    this w.length w x (by omega) hw
+  intro k
+  induction k with
+  | zero =>
+    intro v z l _
+    have : v=[] := List.length_eq_zero_iff.mp (by omega)
+    rw [this,gainSum]
+  | succ k ih =>
+    intro v z l p
+    by_cases e : (v.map t).Nodup
+    · exact test z v p e
+    obtain ⟨a,b,c,u,o,hv,ho⟩ := split_repeat t v e
+    subst v
+    obtain ⟨r,ha,hb⟩ := (trace_join t h _ _ a _).mp p
+    obtain ⟨s,hc,hd⟩ := (trace_join t h _ _ (u::b) (o::c)).mp hb
+    have he : r = s := by
+      rw [traceWalk] at hc hd
+      exact hc.1.trans (ho.trans hd.1.symm)
+    subst s
+    simp only [List.length_append,List.length_cons] at l
+    have zero := ih (u::b) r (by simp; omega) hc
+    have rest := ih (a++o::c) z (by simp; omega)
+      ((trace_join t h _ _ _ _).mpr ⟨r,ha,hd⟩)
+    change gainSum d (a++((u::b)++o::c)) = 0
+    rw [gain_append,gain_append,zero,Fin.zero_add,← gain_append,rest]
+theorem propagate (t h : E → V) (d : E → Fin n) (f : V → Fin n)
+    (hf : respects t h d f) (x y : V) (w : List E) (hw : traceWalk t h x w y) :
+    f y = f x + gainSum d w := by
+  induction w generalizing x with
+  | nil =>
+    have e : x=y := hw
+    simp [e,gainSum]
+  | cons a w ih =>
+    rw [traceWalk] at hw
+    rw [ih _ hw.2,hf a,hw.1,gainSum,assoc]
+theorem consistent_cycles (t h : E → V) (d : E → Fin n)
+    (conn : pathsExist t h) (root : V) :
+    simpleTest t h d ↔ ∀ p : Fin n, ∃ f : V → Fin n,
+      (respects t h d f ∧ f root=p) ∧
+      ∀ g : V → Fin n, respects t h d g → g root=p → g=f := by
+  constructor
+  · intro test p
+    let path := fun x => Classical.choose (conn root x)
+    have valid (x) : traceWalk t h root (path x) x := Classical.choose_spec (conn root x)
+    have unique (x : V) (u : List E) (q : traceWalk t h root u x) :
+        gainSum d u = gainSum d (path x) := by
+      obtain ⟨v,hv⟩ := conn x root
+      have a := closed_zero t h d test (u++v) root
+        ((trace_join _ _ _ _ _ _).mpr ⟨x,q,hv⟩)
+      have b := closed_zero t h d test (path x++v) root
+        ((trace_join _ _ _ _ _ _).mpr ⟨x,valid x,hv⟩)
+      rw [gain_append] at a b
+      rw [(move _ _ _).mp a,(move _ _ _).mp b]
+    refine ⟨fun x => p + gainSum d (path x), ⟨?_,?_⟩,?_⟩
+    · intro e
+      have a := unique (h e) (path (t e)++[e])
+        ((trace_join _ _ _ _ _ _).mpr ⟨t e,valid _,by simp [traceWalk]⟩)
+      rw [gain_append] at a
+      simp only [← a,gainSum,Fin.add_zero,assoc]
+    · dsimp only
+      rw [closed_zero t h d test _ root (valid root),Fin.add_zero]
+    · intro g eg r
+      funext x
+      rw [propagate t h d g eg root x _ (valid x),r]
+  · intro good x w hw _
+    obtain ⟨f,⟨hf,_⟩,_⟩ := good 0
+    have e := propagate t h d f hf x x w hw
+    rw [comm] at e
+    exact ((move _ _ _).mp e.symm).trans (ai _)
+def flux (t h : E → V) (xs : List E) (f : V → Int) :=
+  tot xs (fun e => f (t e)-f (h e))
+def balanced (t h : E → V) (xs : List E) := ∀ f, flux t h xs f = 0
+def joined (t h : E → V) (xs : List E) :=
+  ∀ P : V → Prop, (∀ e ∈ xs, P (t e) ↔ P (h e)) → ∀ x y, P x → P y
+theorem flux_perm (t h : E → V) (a b : List E) (p : a.Perm b) (f : V → Int) :
+    flux t h a f = flux t h b f := by
+  unfold flux
+  induction p <;> simp_all only [tc] <;> omega
+theorem flux_append (t h : E → V) (a b : List E) (f : V → Int) :
+    flux t h (a++b) f = flux t h a f + flux t h b f := by
+  simp [flux,tot]
+theorem flux_trace (t h : E → V) (a : List E) (f : V → Int)
+    (x y : V) (w : traceWalk t h x a y) :
+    flux t h a f = f x - f y := by
+  induction a generalizing x with
+  | nil => simp [flux,show x=y from w]
+  | cons e es ih =>
+    rw [traceWalk] at w
+    have q := ih _ w.2
+    simp only [flux,tc,w.1] at q ⊢
+    omega
+theorem flux_closed (t h : E → V) (xs : List E) (P : V → Prop)
+    (cl : ∀ e ∈ xs, P (t e) → P (h e))
+    (b : balanced t h xs) : ∀ e ∈ xs, P (t e) ↔ P (h e) := by
+  classical
+  let f : V → Int := fun v => if P v then 1 else 0
+  have le (ys : List E) (a : ∀ e ∈ ys, P (t e) → P (h e)) :
+      flux t h ys f ≤ 0 := by
+    induction ys with
+    | nil => simp [flux]
+    | cons e es ih =>
+      have l := ih fun u hu => a u (by simp [hu])
+      have p := a e (by simp)
+      change f (t e)-f (h e)+flux t h es f ≤ 0
+      by_cases k : P (t e)
+      · simpa [f,k,p k] using l
+      · simp only [f,k,ite_false] at *
+        split <;> omega
+  intro e he
+  refine ⟨cl e he,?_⟩
+  intro r
+  by_cases k : P (t e)
+  · exact k
+  obtain ⟨u,v,hv⟩ := List.append_of_mem he
+  subst xs
+  have p : (u++e::v).Perm (e::(u++v)) := List.perm_middle
+  have l := le (u++v) (fun i hi => cl i (p.mem_iff.mpr (by simp [hi])))
+  have z := b f
+  rw [flux_perm t h _ _ p] at z
+  change f (t e)-f (h e)+flux t h (u++v) f = 0 at z
+  simp only [f,k,r,ite_false,ite_true] at z l
+  omega
+theorem strong_connected (t h : E → V) (xs : List E)
+    (b : balanced t h xs) (j : joined t h xs) : pathsExist t h := by
+  intro x y
+  let P := fun v => ∃ w, traceWalk t h x w v
+  have p : P x := ⟨[],rfl⟩
+  refine j P (flux_closed t h xs P ?_ b) x y p
+  rintro e _ ⟨w,hw⟩
+  exact ⟨w++[e],(trace_join t h _ _ _ _).mpr ⟨t e,hw,by simp [traceWalk]⟩⟩
+theorem take_trail (t h : E → V) (k : Nat) (xs : List E) (l : xs.length ≤ k)
+    (a b : V) (p : ∀ f, flux t h xs f = f a - f b) :
+    ∃ w ys, xs.Perm (w++ys) ∧ traceWalk t h a w b := by
+  classical
+  induction k generalizing a xs with
+  | _ =>
+    by_cases eq : a=b
+    · exact ⟨[],xs,List.Perm.refl _,eq⟩
+    have some : ∃ e ∈ xs, t e = a := by
+      let f : V → Int := fun v => if v=a then 1 else 0
+      have aux (zs : List E) (z : 0 < flux t h zs f) : ∃ e ∈ zs, t e=a := by
+        induction zs with
+        | nil => simp [flux] at z
+        | cons e es ih =>
+          by_cases r : t e = a
+          · exact ⟨e,by simp,r⟩
+          change 0 < f (t e)-f (h e)+flux t h es f at z
+          have le : 0 ≤ f (h e) := by simp [f]; split <;> omega
+          have o : f (t e)=0 := by simp [f,r]
+          obtain ⟨i,hi,he⟩ := ih (by omega)
+          exact ⟨i,by simp [hi],he⟩
+      apply aux
+      rw [p]
+      simp [f,Ne.symm eq]
+    obtain ⟨e,he,r⟩ := some
+    obtain ⟨zs,g⟩ : ∃ zs, xs.Perm (e::zs) := ⟨_,List.perm_cons_erase he⟩
+    have len := g.length_eq
+    rw [List.length_cons] at len
+    first
+    | omega
+    | rename_i k ih
+      have d (f) : flux t h zs f = f (h e)-f b := by
+        have y := p f
+        rw [flux_perm t h _ _ g] at y
+        change f (t e)-f (h e)+flux t h zs f = f a - f b at y
+        rw [r] at y
+        omega
+      obtain ⟨w,ys,q,s⟩ := ih zs (by omega) (h e) d
+      exact ⟨e::w,ys,g.trans (q.cons e),by rw [traceWalk]; exact ⟨r.symm,s⟩⟩
+def seenVertex (t : E → V) (x : V) (w : List E) (z : V) :=
+  z=x ∨ ∃ e ∈ w, t e=z
+theorem split_seen (t h : E → V) (x z : V) (w : List E)
+    (hw : traceWalk t h x w x) (hz : seenVertex t x w z) :
+    ∃ u v, w=u++v ∧ traceWalk t h x u z ∧ traceWalk t h z v x := by
+  rcases hz with rfl | ⟨e,he,rfl⟩
+  · exact ⟨[],w,rfl,rfl,hw⟩
+  obtain ⟨u,v,eq⟩ := List.append_of_mem he
+  subst w
+  obtain ⟨y,a,b⟩ := (trace_join _ _ _ _ _ _).mp hw
+  rw [traceWalk] at b
+  exact ⟨u,e::v,rfl,b.1 ▸ a,by rw [traceWalk]; exact ⟨rfl,b.2⟩⟩
+theorem head_seen (t h : E → V) (x : V) (w : List E) (hw : traceWalk t h x w x)
+    (e : E) (he : e ∈ w) : seenVertex t x w (h e) := by
+  obtain ⟨u,v,eq⟩ := List.append_of_mem he
+  subst w
+  obtain ⟨y,_,q⟩ := (trace_join _ _ _ _ _ _).mp hw
+  rw [traceWalk] at q
+  cases v with
+  | nil => exact Or.inl q.2
+  | cons i v =>
+    have z := q.2
+    rw [traceWalk] at z
+    exact Or.inr ⟨i,by simp,z.1.symm⟩
+theorem euler_tour (t h : E → V) (xs : List E)
+    (bal : balanced t h xs) (conn : joined t h xs) (x : V) :
+    ∃ w, xs.Perm w ∧ traceWalk t h x w x := by
+  classical
+  suffices ∀ (k : Nat) (w ys : List E), ys.length ≤ k → xs.Perm (w++ys) →
+        traceWalk t h x w x → ∃ z, xs.Perm z ∧ traceWalk t h x z x from
+    this xs.length [] xs (by omega) (.refl _) rfl
+  intro k
+  induction k with
+  | zero =>
+    intro w ys l a b
+    have : ys=[] := List.length_eq_zero_iff.mp (by omega)
+    exact ⟨w,by simpa [this] using a,b⟩
+  | succ k ih =>
+    intro w ys l a b
+    have bb : balanced t h ys := by
+      intro f
+      have e := bal f
+      rw [flux_perm t h _ _ a,flux_append,flux_trace t h w f x x b] at e
+      omega
+    by_cases some : ∃ e ∈ ys, seenVertex t x w (t e)
+    · obtain ⟨e,he,p⟩ := some
+      obtain ⟨u,v,hu,pu,pv⟩ := split_seen t h x _ w b p
+      subst w
+      obtain ⟨zs,g⟩ : ∃ zs, ys.Perm (e::zs) := ⟨_,List.perm_cons_erase he⟩
+      have d (f) : flux t h zs f = f (h e)-f (t e) := by
+        have q := bb f
+        rw [flux_perm t h _ _ g] at q
+        change f (t e)-f (h e)+flux t h zs f=0 at q
+        omega
+      obtain ⟨z,rs,q,pz⟩ := take_trail t h zs.length zs (by omega) (h e) (t e) d
+      have gp : ys.Perm ((e::z)++rs) := g.trans (q.cons e)
+      refine ih (u++((e::z)++v)) rs ?_ ?_ ?_
+      · have r := gp.length_eq
+        simp only [List.length_append,List.length_cons] at r
+        omega
+      · have m := a.trans (gp.append_left (u++v))
+        have r := (List.perm_append_comm_assoc v (e::z) rs).append_left u
+        simp only [List.append_assoc] at m ⊢
+        exact m.trans r
+      · apply (trace_join _ _ _ _ _ _).mpr
+        refine ⟨t e,pu,(trace_join _ _ _ _ _ _).mpr ⟨t e,?_,pv⟩⟩
+        rw [traceWalk]
+        exact ⟨rfl,pz⟩
+    · have cl : ∀ e ∈ ys, seenVertex t x w (t e) → seenVertex t x w (h e) :=
+        fun e he p => False.elim (some ⟨e,he,p⟩)
+      have every (v : V) : seenVertex t x w v := by
+        apply conn (seenVertex t x w) _ x v (Or.inl rfl)
+        intro e he
+        rcases List.mem_append.mp (a.mem_iff.mp he) with hw|hy
+        · exact ⟨fun _ => head_seen _ _ x w b e hw,fun _ => Or.inr ⟨e,hw,rfl⟩⟩
+        · exact flux_closed t h ys _ cl bb e hy
+      cases ys with
+      | nil => exact ⟨w,by simpa using a,b⟩
+      | cons y ys => exact False.elim (some ⟨y,by simp,every _⟩)
+def diagramVisits (t : E → V) (b : E → Nat) (f : V → Fin n)
+    (xs : List E) (p : Fin n) := tot xs (fun e => arc (f (t e)) (b e) p)
+theorem diagram_mass (t : E → V) (b : E → Nat) (f : V → Fin n) (xs : List E) :
+    S (diagramVisits t b f xs) = tot xs (fun e => (b e : Int)) := by
+  induction xs with
+  | nil => change S (n:=n) (fun _ => 0) = 0; simp [scon]
+  | cons e es ih =>
+    unfold diagramVisits at *
+    simp only [tc,sadd,mass,ih]
+theorem diagram_flux (t h : E → V) (b : E → Nat) (f : V → Fin n)
+    (xs : List E) (q : respects t h (fun e => Fin.ofNat n (b e)) f) (p : Fin n) :
+    D (diagramVisits t b f xs) p = flux t h xs (fun v => hit (f v) p) := by
+  induction xs with
+  | nil => simp [diagramVisits,D,flux]
+  | cons e es ih =>
+    have he := darc (f (t e)) (b e) p
+    rw [← q e] at he
+    simp only [diagramVisits,D,flux,tc] at *
+    omega
+theorem visits_at_least (s v : Fin n) (k : Nat) (hk : 0<k) :
+    hit s v ≤ arc s k v := by
+  induction k with
+  | zero => omega
+  | succ k ih =>
+    cases k with
+    | zero => simp [arc]
+    | succ k =>
+      have a := ih (by omega)
+      have h : 0 ≤ hit (s+Fin.ofNat n (k+1)) v := by unfold hit; split <;> omega
+      change _ ≤ arc s (k+1) v + hit (s+Fin.ofNat n (k+1)) v
+      omega
+def outCount [DecidableEq V] (t : E → V) (xs : List E) (x : V) :=
+  tot xs (fun e => if t e=x then 1 else 0)
+theorem diagram_degree [DecidableEq V] (t h : E → V) (b : E → Nat)
+    (xs : List E) (a : balanced t h xs) (pos : ∀ e, 0<b e)
+    (f : V → Fin n) (q : respects t h (fun e => Fin.ofNat n (b e)) f) (v : V) :
+    n * outCount t xs v ≤ tot xs (fun e => (b e : Int)) := by
+  have d (p : Fin n) : D (diagramVisits t b f xs) p = 0 := by
+    rw [diagram_flux t h b f xs q,a]
+  have const : diagramVisits t b f xs =
+      fun _ => diagramVisits t b f xs (f v) := by
+    funext p
+    simpa [← assoc] using flat _ d (f v) (inv (f v)+p)
+  have cap (ys : List E) : outCount t ys v ≤ diagramVisits t b f ys (f v) := by
+    induction ys with
+    | nil => simp [outCount,diagramVisits]
+    | cons e es ih =>
+      have u := visits_at_least (f (t e)) (f v) (b e) (pos e)
+      simp only [outCount,diagramVisits,tc] at *
+      by_cases he : t e=v
+      · simp only [he,hit,ite_true] at u ⊢
+        omega
+      · have l : 0 ≤ hit (f (t e)) (f v) := by unfold hit; split <;> omega
+        simp only [he,ite_false]
+        omega
+  rw [← diagram_mass t b f xs,const,scon]
+  exact Int.mul_le_mul_of_nonneg_left (cap xs) (by omega)
+theorem degree_three [DecidableEq V] (t h : E → V) (b : E → Nat)
+    (xs : List E) (a : balanced t h xs) (j : joined t h xs)
+    (pos : ∀ e, 0<b e) (test : simpleTest t h (fun e => Fin.ofNat n (b e)))
+    (bound : tot xs (fun e => (b e : Int)) ≤ 3*(n:Int)) (v : V) :
+    outCount t xs v ≤ 3 := by
+  obtain ⟨f,⟨q,_⟩,_⟩ :=
+    (consistent_cycles _ _ _ (strong_connected t h xs a j) v).mp test 0
+  have u := diagram_degree t h b xs a pos f q v
+  have hn : 0 < (n:Int) := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)
+  rw [Int.mul_comm] at bound
+  by_cases e : outCount t xs v ≤ 3
+  · exact e
+  have := Int.mul_lt_mul_of_pos_left (show 3 < outCount t xs v by omega) hn
+  omega
+theorem out_count_eq [DecidableEq V] (t : E → V) (xs : List E) (v : V) :
+    outCount t xs v = ((xs.map t).count v : Int) := by
+  induction xs with
+  | nil => simp [outCount]
+  | cons e es ih =>
+    unfold outCount at *
+    simp only [tc,List.map_cons,List.count_cons,beq_iff_eq,ih]
+    split <;> omega
+theorem balance_counts [DecidableEq V] (t h : E → V) (xs : List E) :
+    balanced t h xs ↔ ∀ v, outCount t xs v = outCount h xs v := by
+  have e (f : V → Int) : flux t h xs f = tot (xs.map t) f - tot (xs.map h) f := by
+    unfold flux
+    induction xs <;> simp_all only [tc,tn,List.map_cons,List.map_nil] <;> omega
+  have c (z : E → V) (v : V) :
+      outCount z xs v = tot (xs.map z) (fun y => if y=v then 1 else 0) := by
+    simp [outCount,tot,Function.comp_def]
+  constructor
+  · intro b v
+    have p := b (fun y => if y=v then 1 else 0)
+    rw [e,← c,← c] at p
+    omega
+  · intro b f
+    have hp : (xs.map t).Perm (xs.map h) := by
+      apply List.perm_iff_count.mpr
+      intro a
+      have y := b a
+      rw [out_count_eq,out_count_eq] at y
+      omega
+    have u {x y : List V} (p : x.Perm y) : tot x f = tot y f := by
+      induction p <;> simp_all only [tc] <;> omega
+    rw [e,u hp,Int.sub_self]
+theorem cycle_mod (b : E → Nat) (w : List E) :
+    gainSum (fun i => Fin.ofNat n (b i)) w = 0 ↔ n ∣ (w.map b).sum := by
+  have e : gainSum (fun i => Fin.ofNat n (b i)) w = Fin.ofNat n (w.map b).sum := by
+    induction w with
+    | nil => simp [gainSum]
+    | cons i w ih =>
+      simp only [gainSum,ih,List.map_cons,List.sum_cons]
+      apply Fin.ext
+      exact (Nat.add_mod _ _ _).symm
+  rw [e,Nat.dvd_iff_mod_eq_zero]
+  exact ⟨fun h => congrArg Fin.val h, fun h => Fin.ext h⟩
+theorem cycle_lower (b : E → Nat) (w : List E) (pos : ∀ e, 0 < b e)
+    (ne : w ≠ []) (zero : gainSum (fun i => Fin.ofNat n (b i)) w = 0) :
+    n ≤ (w.map b).sum := by
+  apply Nat.le_of_dvd _ ((cycle_mod b w).mp zero)
+  cases w with
+  | nil => contradiction
+  | cons a w => simp only [List.map_cons,List.sum_cons]; have := pos a; omega
+def cycleList (t h : E → V) (ws : List (List E)) :=
+  ∀ w ∈ ws, w ≠ [] ∧ (w.map t).Nodup ∧ ∃ z, traceWalk t h z w z
+theorem cycle_decomposition (t h : E → V) (w : List E) (x : V)
+    (q : traceWalk t h x w x) :
+    ∃ ws : List (List E), w.Perm ws.flatten ∧ cycleList t h ws := by
+  classical
+  suffices ∀ k (v : List E) (z : V), v.length ≤ k → traceWalk t h z v z →
+      ∃ ws : List (List E), v.Perm ws.flatten ∧ cycleList t h ws from
+    this w.length w x (by omega) q
+  intro k
+  induction k with
+  | zero =>
+    intro v z l _
+    have : v=[] := List.length_eq_zero_iff.mp (by omega)
+    exact ⟨[],by simp [this],by simp [cycleList]⟩
+  | succ k ih =>
+    intro v z l p
+    by_cases en : v=[]
+    · exact ⟨[],by simp [en],by simp [cycleList]⟩
+    by_cases e : (v.map t).Nodup
+    · exact ⟨[v],by simp,by simpa [cycleList] using And.intro en (And.intro e
+        (show ∃ y, traceWalk t h y v y from ⟨z,p⟩))⟩
+    obtain ⟨a,b,c,u,o,hv,ho⟩ := split_repeat t v e
+    subst v
+    obtain ⟨r,ha,hb⟩ := (trace_join t h _ _ a _).mp p
+    obtain ⟨s,hc,hd⟩ := (trace_join t h _ _ (u::b) (o::c)).mp hb
+    have he : r = s := by
+      rw [traceWalk] at hc hd
+      exact hc.1.trans (ho.trans hd.1.symm)
+    subst s
+    simp only [List.length_append,List.length_cons] at l
+    obtain ⟨as,pa,ca⟩ := ih (u::b) r (by simp; omega) hc
+    obtain ⟨bs,pb,cb⟩ := ih (a++o::c) z (by simp; omega)
+      ((trace_join t h _ _ _ _).mpr ⟨r,ha,hd⟩)
+    refine ⟨as++bs,?_,?_⟩
+    · rw [List.flatten_append]
+      apply List.Perm.trans _ (pa.append pb)
+      simpa only [List.append_assoc,List.cons_append] using
+        (List.perm_append_comm (l₁:=a) (l₂:=u::b)).append_right (o::c)
+    · intro d hd
+      exact (List.mem_append.mp hd).elim (ca d) (cb d)
+theorem cycle_occurrences [DecidableEq V] (t h : E → V) (w : List E) (ws : List (List E))
+    (p : w.Perm ws.flatten) (c : cycleList t h ws) (v : V) :
+    outCount t w v = tot ws (fun u => if v ∈ u.map t then 1 else 0) := by
+  rw [out_count_eq,(p.map t).count_eq]
+  clear p
+  induction ws with
+  | nil => simp
+  | cons x xs ih =>
+    have nd := (c x (by simp)).2.1
+    have e := ih (fun z hz => c z (by simp [hz]))
+    rw [List.flatten_cons,List.map_append,List.count_append,Int.natCast_add,e,tc]
+    rw [nd.count]
+    split <;> simp
+end Circle

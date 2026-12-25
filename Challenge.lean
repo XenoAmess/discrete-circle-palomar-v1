@@ -478,3 +478,104 @@ theorem mask_cuts (xs : Block) :
 theorem mask_members (m : Nat) (l : List Bool) : l ∈ allMasks m ↔ l.length = m := by sorry
 theorem mask_nodup (m : Nat) : (allMasks m).Nodup := by sorry
 end Circle
+namespace Circle
+variable {V E : Type} {n : Nat} [NeZero n]
+def traceWalk (t h : E → V) : V → List E → V → Prop
+  | x, [], y => x=y
+  | x, e::es, y => x=t e ∧ traceWalk t h (h e) es y
+def gainSum (d : E → Fin n) : List E → Fin n
+  | [] => 0
+  | e::es => d e + gainSum d es
+def respects (t h : E → V) (d : E → Fin n) (f : V → Fin n) :=
+  ∀ e, f (h e) = f (t e) + d e
+def simpleTest (t h : E → V) (d : E → Fin n) :=
+  ∀ (x : V) (w : List E), traceWalk t h x w x →
+    (w.map t).Nodup → gainSum d w = 0
+def pathsExist (t h : E → V) :=
+  ∀ u v, ∃ w, traceWalk t h u w v
+omit [NeZero n] in
+theorem trace_join (t h : E → V) (x y : V) (u v : List E) :
+    traceWalk t h x (u++v) y ↔ ∃ z, traceWalk t h x u z ∧ traceWalk t h z v y := by sorry
+theorem gain_append (d : E → Fin n) (u v : List E) :
+    gainSum d (u++v) = gainSum d u + gainSum d v := by sorry
+omit [NeZero n] in
+theorem split_repeat (t : E → V) (es : List E) (h : ¬(es.map t).Nodup) :
+    ∃ a b c u v, es=a++u::(b++v::c) ∧ t u=t v := by sorry
+theorem closed_zero (t h : E → V) (d : E → Fin n) (test : simpleTest t h d)
+    (w : List E) (x : V) (hw : traceWalk t h x w x) : gainSum d w = 0 := by sorry
+theorem propagate (t h : E → V) (d : E → Fin n) (f : V → Fin n)
+    (hf : respects t h d f) (x y : V) (w : List E) (hw : traceWalk t h x w y) :
+    f y = f x + gainSum d w := by sorry
+theorem consistent_cycles (t h : E → V) (d : E → Fin n)
+    (conn : pathsExist t h) (root : V) :
+    simpleTest t h d ↔ ∀ p : Fin n, ∃ f : V → Fin n,
+      (respects t h d f ∧ f root=p) ∧
+      ∀ g : V → Fin n, respects t h d g → g root=p → g=f := by sorry
+def flux (t h : E → V) (xs : List E) (f : V → Int) :=
+  tot xs (fun e => f (t e)-f (h e))
+def balanced (t h : E → V) (xs : List E) := ∀ f, flux t h xs f = 0
+def joined (t h : E → V) (xs : List E) :=
+  ∀ P : V → Prop, (∀ e ∈ xs, P (t e) ↔ P (h e)) → ∀ x y, P x → P y
+theorem flux_perm (t h : E → V) (a b : List E) (p : a.Perm b) (f : V → Int) :
+    flux t h a f = flux t h b f := by sorry
+theorem flux_append (t h : E → V) (a b : List E) (f : V → Int) :
+    flux t h (a++b) f = flux t h a f + flux t h b f := by sorry
+theorem flux_trace (t h : E → V) (a : List E) (f : V → Int)
+    (x y : V) (w : traceWalk t h x a y) :
+    flux t h a f = f x - f y := by sorry
+theorem flux_closed (t h : E → V) (xs : List E) (P : V → Prop)
+    (cl : ∀ e ∈ xs, P (t e) → P (h e))
+    (b : balanced t h xs) : ∀ e ∈ xs, P (t e) ↔ P (h e) := by sorry
+theorem strong_connected (t h : E → V) (xs : List E)
+    (b : balanced t h xs) (j : joined t h xs) : pathsExist t h := by sorry
+theorem take_trail (t h : E → V) (k : Nat) (xs : List E) (l : xs.length ≤ k)
+    (a b : V) (p : ∀ f, flux t h xs f = f a - f b) :
+    ∃ w ys, xs.Perm (w++ys) ∧ traceWalk t h a w b := by sorry
+def seenVertex (t : E → V) (x : V) (w : List E) (z : V) :=
+  z=x ∨ ∃ e ∈ w, t e=z
+theorem split_seen (t h : E → V) (x z : V) (w : List E)
+    (hw : traceWalk t h x w x) (hz : seenVertex t x w z) :
+    ∃ u v, w=u++v ∧ traceWalk t h x u z ∧ traceWalk t h z v x := by sorry
+theorem head_seen (t h : E → V) (x : V) (w : List E) (hw : traceWalk t h x w x)
+    (e : E) (he : e ∈ w) : seenVertex t x w (h e) := by sorry
+theorem euler_tour (t h : E → V) (xs : List E)
+    (bal : balanced t h xs) (conn : joined t h xs) (x : V) :
+    ∃ w, xs.Perm w ∧ traceWalk t h x w x := by sorry
+def diagramVisits (t : E → V) (b : E → Nat) (f : V → Fin n)
+    (xs : List E) (p : Fin n) := tot xs (fun e => arc (f (t e)) (b e) p)
+theorem diagram_mass (t : E → V) (b : E → Nat) (f : V → Fin n) (xs : List E) :
+    S (diagramVisits t b f xs) = tot xs (fun e => (b e : Int)) := by sorry
+theorem diagram_flux (t h : E → V) (b : E → Nat) (f : V → Fin n)
+    (xs : List E) (q : respects t h (fun e => Fin.ofNat n (b e)) f) (p : Fin n) :
+    D (diagramVisits t b f xs) p = flux t h xs (fun v => hit (f v) p) := by sorry
+theorem visits_at_least (s v : Fin n) (k : Nat) (hk : 0<k) :
+    hit s v ≤ arc s k v := by sorry
+def outCount [DecidableEq V] (t : E → V) (xs : List E) (x : V) :=
+  tot xs (fun e => if t e=x then 1 else 0)
+theorem diagram_degree [DecidableEq V] (t h : E → V) (b : E → Nat)
+    (xs : List E) (a : balanced t h xs) (pos : ∀ e, 0<b e)
+    (f : V → Fin n) (q : respects t h (fun e => Fin.ofNat n (b e)) f) (v : V) :
+    n * outCount t xs v ≤ tot xs (fun e => (b e : Int)) := by sorry
+theorem degree_three [DecidableEq V] (t h : E → V) (b : E → Nat)
+    (xs : List E) (a : balanced t h xs) (j : joined t h xs)
+    (pos : ∀ e, 0<b e) (test : simpleTest t h (fun e => Fin.ofNat n (b e)))
+    (bound : tot xs (fun e => (b e : Int)) ≤ 3*(n:Int)) (v : V) :
+    outCount t xs v ≤ 3 := by sorry
+theorem out_count_eq [DecidableEq V] (t : E → V) (xs : List E) (v : V) :
+    outCount t xs v = ((xs.map t).count v : Int) := by sorry
+theorem balance_counts [DecidableEq V] (t h : E → V) (xs : List E) :
+    balanced t h xs ↔ ∀ v, outCount t xs v = outCount h xs v := by sorry
+theorem cycle_mod (b : E → Nat) (w : List E) :
+    gainSum (fun i => Fin.ofNat n (b i)) w = 0 ↔ n ∣ (w.map b).sum := by sorry
+theorem cycle_lower (b : E → Nat) (w : List E) (pos : ∀ e, 0 < b e)
+    (ne : w ≠ []) (zero : gainSum (fun i => Fin.ofNat n (b i)) w = 0) :
+    n ≤ (w.map b).sum := by sorry
+def cycleList (t h : E → V) (ws : List (List E)) :=
+  ∀ w ∈ ws, w ≠ [] ∧ (w.map t).Nodup ∧ ∃ z, traceWalk t h z w z
+theorem cycle_decomposition (t h : E → V) (w : List E) (x : V)
+    (q : traceWalk t h x w x) :
+    ∃ ws : List (List E), w.Perm ws.flatten ∧ cycleList t h ws := by sorry
+theorem cycle_occurrences [DecidableEq V] (t h : E → V) (w : List E) (ws : List (List E))
+    (p : w.Perm ws.flatten) (c : cycleList t h ws) (v : V) :
+    outCount t w v = tot ws (fun u => if v ∈ u.map t then 1 else 0) := by sorry
+end Circle

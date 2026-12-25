@@ -7,8 +7,8 @@ Challenge contains independent statements with the placeholders required by Comp
 Solution contains the proofs. The definitions are reproduced in both environments.
 The list in [theorems.json](theorems.json) identifies every target, including
 helper lemmas, the source file and line, and the statement and proof locations.
-The first 86 theorems come from the preprint ZIP. The partition recurrence was
-developed afterwards. In the list representation of partitions, every label
+The first 86 theorems come from the preprint ZIP. The partition recurrence and
+graph proofs were developed afterwards. In the list representation of partitions, every label
 occurrence is processed separately. The recurrence holds for arbitrary block
 weights, hence for the factorial and binomial factors of the paper as well.
 

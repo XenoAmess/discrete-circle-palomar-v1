@@ -5,7 +5,8 @@ project:
     Count placements of prescribed labelled arcs that cover every site
     on a discrete circle at least twice. We formalize the characterization
     using endpoint multisets, a recurrence when total length exceeds two
-    turns by one site, a sparse algorithm, and a partition recurrence.
+    turns by one site, a sparse algorithm, a partition recurrence,
+    and the cycle test for the graph of endpoint constraints.
   authors: [Jin Xu]
   responsible_maintainers: [Jin Xu]
   license: MIT
@@ -24,7 +25,7 @@ sources:
     note: Preprint v1 and its companion archive, with additional proofs developed after publication.
 status:
   scope: >-
-    All 110 declarations listed in theorems.json. The independent
+    All 136 declarations listed in theorems.json. The independent
     statement file imports only Std. Solution contains no placeholders.
     The correspondence table distinguishes complete claims from partial results.
   sorry_count: 0
