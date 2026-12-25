@@ -1,8 +1,71 @@
 # Statements in this proof unit
 
-Joining the finite and asymptotic results for random lengths.
+Common order of shared vertices, paired path codes, their weights and bounds on the correction order.
 
 | Declaration | Statement | Proof |
 |---|---|---|
-| Circle.baseline_all | [line 672](Challenge.lean#L672) | [line 9626](Solution.lean#L9626) |
-| Circle.typical_mean | [line 673](Challenge.lean#L673) | [line 9629](Solution.lean#L9629) |
+| Circle.appendPth | [line 266](Challenge.lean#L266) | [line 2655](Solution.lean#L2655) |
+| Circle.positivePth | [line 268](Challenge.lean#L268) | [line 2657](Solution.lean#L2657) |
+| Circle.pathGainPth | [line 273](Challenge.lean#L273) | [line 2665](Solution.lean#L2665) |
+| Circle.closedPth | [line 277](Challenge.lean#L277) | [line 2677](Solution.lean#L2677) |
+| Circle.threePth | [line 281](Challenge.lean#L281) | [line 2685](Solution.lean#L2685) |
+| Circle.oppositePth | [line 289](Challenge.lean#L289) | [line 2699](Solution.lean#L2699) |
+| Circle.inversionPth | [line 301](Challenge.lean#L301) | [line 2723](Solution.lean#L2723) |
+| Circle.liftMarkPth | [line 305](Challenge.lean#L305) | [line 2752](Solution.lean#L2752) |
+| Circle.splitBeforePth | [line 308](Challenge.lean#L308) | [line 2773](Solution.lean#L2773) |
+| Circle.commonOrderPth | [line 315](Challenge.lean#L315) | [line 2790](Solution.lean#L2790) |
+| Circle.peelPth | [line 324](Challenge.lean#L324) | [line 2829](Solution.lean#L2829) |
+| Circle.stepPth | [line 331](Challenge.lean#L331) | [line 2843](Solution.lean#L2843) |
+| Circle.segmentPth | [line 344](Challenge.lean#L344) | [line 2874](Solution.lean#L2874) |
+| Circle.nonemptyPth | [line 349](Challenge.lean#L349) | [line 2895](Solution.lean#L2895) |
+| Circle.congruentPth | [line 351](Challenge.lean#L351) | [line 2904](Solution.lean#L2904) |
+| Circle.sizePth | [line 355](Challenge.lean#L355) | [line 2918](Solution.lean#L2918) |
+| Circle.gapPth | [line 357](Challenge.lean#L357) | [line 2928](Solution.lean#L2928) |
+| Circle.classifyPth | [line 363](Challenge.lean#L363) | [line 2951](Solution.lean#L2951) |
+| Circle.pairedPathsPth | [line 370](Challenge.lean#L370) | [line 2986](Solution.lean#L2986) |
+| Circle.injectTailPth | [line 381](Challenge.lean#L381) | [line 3022](Solution.lean#L3022) |
+| Circle.interiorPth | [line 383](Challenge.lean#L383) | [line 3033](Solution.lean#L3033) |
+| Circle.traceUniquePth | [line 387](Challenge.lean#L387) | [line 3044](Solution.lean#L3044) |
+| Circle.legUniquePth | [line 393](Challenge.lean#L393) | [line 3071](Solution.lean#L3071) |
+| Circle.flatSizePth | [line 402](Challenge.lean#L402) | [line 3083](Solution.lean#L3083) |
+| Circle.injMapPth | [line 404](Challenge.lean#L404) | [line 3090](Solution.lean#L3090) |
+| Circle.flatUniquePth | [line 406](Challenge.lean#L406) | [line 3094](Solution.lean#L3094) |
+| Circle.orderCountPth | [line 412](Challenge.lean#L412) | [line 3105](Solution.lean#L3105) |
+| Circle.orderMemPth | [line 414](Challenge.lean#L414) | [line 3113](Solution.lean#L3113) |
+| Circle.orderUniquePth | [line 416](Challenge.lean#L416) | [line 3135](Solution.lean#L3135) |
+| Circle.wordsCountPth | [line 422](Challenge.lean#L422) | [line 3152](Solution.lean#L3152) |
+| Circle.wordsMemPth | [line 427](Challenge.lean#L427) | [line 3164](Solution.lean#L3164) |
+| Circle.wordsUniquePth | [line 429](Challenge.lean#L429) | [line 3173](Solution.lean#L3173) |
+| Circle.codeCountPth | [line 434](Challenge.lean#L434) | [line 3189](Solution.lean#L3189) |
+| Circle.codeMemPth | [line 436](Challenge.lean#L436) | [line 3194](Solution.lean#L3194) |
+| Circle.codeUniquePth | [line 439](Challenge.lean#L439) | [line 3198](Solution.lean#L3198) |
+| Circle.codeSignedPth | [line 441](Challenge.lean#L441) | [line 3212](Solution.lean#L3212) |
+| Circle.extPth | [line 444](Challenge.lean#L444) | [line 3221](Solution.lean#L3221) |
+| Circle.splitPth | [line 448](Challenge.lean#L448) | [line 3229](Solution.lean#L3229) |
+| Circle.crossBlocksPth | [line 453](Challenge.lean#L453) | [line 3241](Solution.lean#L3241) |
+| Circle.crossingPth | [line 458](Challenge.lean#L458) | [line 3269](Solution.lean#L3269) |
+| Circle.crossInversePth | [line 465](Challenge.lean#L465) | [line 3305](Solution.lean#L3305) |
+| Circle.crossTermPth | [line 470](Challenge.lean#L470) | [line 3348](Solution.lean#L3348) |
+| Circle.blueMassPth | [line 478](Challenge.lean#L478) | [line 3359](Solution.lean#L3359) |
+| Circle.branchBoundPth | [line 480](Challenge.lean#L480) | [line 3368](Solution.lean#L3368) |
+| Circle.orderBoundPth | [line 486](Challenge.lean#L486) | [line 3419](Solution.lean#L3419) |
+| Circle.keepTracePth | [line 495](Challenge.lean#L495) | [line 3433](Solution.lean#L3433) |
+| Circle.drawLegPth | [line 497](Challenge.lean#L497) | [line 3442](Solution.lean#L3442) |
+| Circle.keepDrawPth | [line 508](Challenge.lean#L508) | [line 3497](Solution.lean#L3497) |
+| Circle.drawChainPth | [line 515](Challenge.lean#L515) | [line 3515](Solution.lean#L3515) |
+| Circle.bothPermPth | [line 521](Challenge.lean#L521) | [line 3565](Solution.lean#L3565) |
+| Circle.drawnTracePth | [line 523](Challenge.lean#L523) | [line 3577](Solution.lean#L3577) |
+| Circle.rebuildPth | [line 526](Challenge.lean#L526) | [line 3587](Solution.lean#L3587) |
+| Circle.orderOnePth | [line 535](Challenge.lean#L535) | [line 3616](Solution.lean#L3616) |
+| Circle.slackCyclePth | [line 539](Challenge.lean#L539) | [line 3622](Solution.lean#L3622) |
+| Circle.splitSlackPth | [line 540](Challenge.lean#L540) | [line 3626](Solution.lean#L3626) |
+| Circle.baseSlackPth | [line 550](Challenge.lean#L550) | [line 3640](Solution.lean#L3640) |
+| Circle.simpleMassPth | [line 556](Challenge.lean#L556) | [line 3658](Solution.lean#L3658) |
+| Circle.cycleShapePth | [line 560](Challenge.lean#L560) | [line 3670](Solution.lean#L3670) |
+| Circle.cycleHeadPth | [line 568](Challenge.lean#L568) | [line 3702](Solution.lean#L3702) |
+| Circle.meetingPth | [line 570](Challenge.lean#L570) | [line 3712](Solution.lean#L3712) |
+| Circle.rotatePth | [line 573](Challenge.lean#L573) | [line 3726](Solution.lean#L3726) |
+| Circle.connectedPth | [line 576](Challenge.lean#L576) | [line 3734](Solution.lean#L3734) |
+| Circle.complementPth | [line 586](Challenge.lean#L586) | [line 3759](Solution.lean#L3759) |
+| Circle.powerPth | [line 592](Challenge.lean#L592) | [line 3785](Solution.lean#L3785) |
+| Circle.sumCodesPth | [line 605](Challenge.lean#L605) | [line 3817](Solution.lean#L3817) |
