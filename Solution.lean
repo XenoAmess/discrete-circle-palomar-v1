@@ -2994,6 +2994,112 @@ theorem supergraphSV (t h : E → V) (u v : A → V) (ys : List A)
   exact conn _ _ (px.symm.trans py)
 end Circle
 namespace Circle
+variable {V E A : Type} {r s n m : Nat}
+def shortResT (r s n m : Nat) (a b : Times) :=
+  ∀ xs : List Nat, xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+    (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u
+theorem nonemptyResT (a b : Times) :
+    shortResT r s n m a b ↔
+    ∀ xs : List Nat, xs ≠ [] → xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+      (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u := by
+  refine ⟨fun eq xs _ => eq xs, ?_⟩
+  intro eq xs nd sub u hu
+  by_cases h : xs = []
+  · simp [h]
+  exact eq xs h nd sub u hu
+def weightResT (n : Nat) [NeZero n] (a : Times) (label : E → Option Nat) (e : E) : Fin n :=
+  match label e with
+  | none => inv 1
+  | some i => Fin.ofNat n (a i)
+theorem gainResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E) :
+    gainSum (weightResT n a label) w + Fin.ofNat n (w.filter (fun e => (label e).isNone)).length =
+    Fin.ofNat n ((w.filterMap label).map a).sum := by
+  induction w with
+  | nil => simp [gainSum]
+  | cons e w ih =>
+    rw [gainSum,weightResT,List.filter_cons,List.filterMap_cons]
+    cases label e with
+    | none =>
+      simp only [show (none : Option Nat).isNone = true from rfl,ite_true,List.length_cons,plus_one]
+      rw [assoc,← assoc (gainSum _ _),ih,comm,assoc,ai,Fin.add_zero]
+    | some i =>
+      simp only [show (some i).isNone = false from rfl,Bool.false_eq_true,ite_false,List.map_cons,List.sum_cons]
+      rw [assoc,ih]
+      exact Fin.ext (Nat.add_mod _ _ _).symm
+theorem zeroResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E)
+    (h : (w.filter (fun e => (label e).isNone)).length < n) :
+    gainSum (weightResT n a label) w = 0 ↔
+      ((w.filterMap label).map a).sum % n = (w.filter (fun e => (label e).isNone)).length := by
+  rw [← Nat.mod_eq_of_lt h]
+  change _ ↔ (Fin.ofNat n ((w.filterMap label).map a).sum).val =
+    (Fin.ofNat n (w.filter (fun e => (label e).isNone)).length).val
+  rw [← Fin.ext_iff,← gainResT]
+  constructor
+  · intro e
+    rw [e,Fin.zero_add]
+  · intro e
+    exact ((move _ _ _).mp e).trans (ai _)
+theorem nodupResT (label : E → Option A)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (w : List E) (nd : w.Nodup) : (w.filterMap label).Nodup := by
+  refine List.Pairwise.filterMap label ?_ nd
+  rintro e f ne i p j q rfl
+  exact ne (inj e f i p q)
+theorem walkResT [NeZero n] [NeZero m] (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b)
+    (w : List E) (nd : w.Nodup) :
+    gainSum (weightResT n a label) w = 0 ↔ gainSum (weightResT m b label) w = 0 := by
+  have sub : w.filterMap label ⊆ List.range r := by
+    intro i hi
+    obtain ⟨e,_,p⟩ := List.mem_filterMap.mp hi
+    exact List.mem_range.mpr (lt e i p)
+  have bound : (w.filter (fun e => (label e).isNone)).length ≤ s := by
+    have dn : (w.filter (fun e => (label e).isNone)).Nodup := List.Pairwise.filter _ nd
+    refine Nat.le_trans (dn.length_le_of_subset ?_) size
+    intro e he
+    exact cover e (Option.isNone_iff_eq_none.mp (List.mem_filter.mp he).2)
+  rw [zeroResT a label w (Nat.lt_of_le_of_lt bound hn),
+      zeroResT b label w (Nat.lt_of_le_of_lt bound hm)]
+  exact eq _ (nodupResT label inj w nd) sub _ bound
+theorem transferResT [NeZero n] [NeZero m] (t h : E → V) (d : E → Fin n) (f : E → Fin m)
+    (test : ∀ w : List E, w.Nodup → (gainSum d w = 0 ↔ gainSum f w = 0)) :
+    simpleTest t h d ↔ simpleTest t h f := by
+  have nd (w : List E) (p : (w.map t).Nodup) : w.Nodup :=
+    List.Pairwise.of_map t (fun _ _ ne e => ne (congrArg t e)) p
+  exact ⟨fun a x w hw p => (test w (nd w p)).mp (a x w hw p),
+    fun a x w hw p => (test w (nd w p)).mpr (a x w hw p)⟩
+theorem simpleResT [NeZero n] [NeZero m] (t h : E → V) (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest t h (weightResT n a label) ↔ simpleTest t h (weightResT m b label) :=
+  transferResT t h _ _ (walkResT label back inj lt cover size a b hn hm eq)
+theorem projectResT [NeZero n] (d : E → Fin n) (ys : List A) (w : List (edgesSV E ys)) :
+    gainSum (dispSV d ys) w = gainSum d (w.filterMap Sum.getLeft?) := by
+  induction w with
+  | nil => rfl
+  | cons e w ih => cases e <;> simp [gainSum,dispSV,List.filterMap_cons,ih]
+theorem sieveResT [NeZero n] [NeZero m] (t h : E → V) (p q : A → V) (ys : List A)
+    (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT n a label) ys) ↔
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT m b label) ys) := by
+  apply transferResT
+  intro w nd
+  rw [projectResT,projectResT]
+  apply walkResT label back inj lt cover size a b hn hm eq
+  refine nodupResT _ ?_ w nd
+  intro e f i x y
+  exact (Sum.getLeft?_eq_some_iff.mp x).trans (Sum.getLeft?_eq_some_iff.mp y).symm
+end Circle
+namespace Circle
 variable {α : Type}
 def orbitSpl (p : α → α) (x y : α) :=
   ∀ F : α → Prop, F x → (∀ z, F z → F (p z)) → F y
@@ -5611,4 +5717,294 @@ theorem avd_ie (k s : Nat) (a : Times) (l : List (Nat → Fin n)) (hs : s < n)
   exact ieSV l (fun A =>
     avdMatch (List.range (k+1)) A (avdEnd A a) s (avdRead q.1) (avdRead q.2) ∧ A 0 = 0)
     (fun b A => avdHit A (avdRead q.2) b) (avdForbidden k q)
+end Circle
+namespace Circle
+abbrev VtxPT (k : Nat) (g : Times) := {p : Nat × Nat // p.1 < k+1 ∧ p.2 ≤ g p.1}
+def ptPT (k : Nat) (g : Times) (i u : Nat) : VtxPT k g :=
+  ⟨(i % (k+1), min u (g (i % (k+1)))), Nat.mod_lt _ (Nat.succ_pos _), Nat.min_le_right _ _⟩
+def tailPT (k : Nat) (e g : Times) (z : VtxPT k g) : VtxPT k g :=
+  if z.val.2 = g z.val.1 then ptPT k g (e z.val.1) 0 else ptPT k g z.val.1 (z.val.2+1)
+def labPT (k : Nat) (e g : Times) (z : VtxPT k g) : Option Nat :=
+  if z.val.2 = g z.val.1 then some (e z.val.1) else none
+theorem valPT (k : Nat) (g : Times) (i u : Nat) (hi : i < k+1) (hu : u ≤ g i) :
+    (ptPT k g i u).val = (i,u) := by
+  simp [ptPT,Nat.mod_eq_of_lt hi,Nat.min_eq_left hu]
+theorem selfPT (k : Nat) (g : Times) (z : VtxPT k g) : ptPT k g z.val.1 z.val.2 = z :=
+  Subtype.ext (valPT k g _ _ z.property.1 z.property.2)
+def rowPT (k : Nat) (g : Times) (i : Nat) :=
+  (List.range (g i+1)).map (ptPT k g i)
+theorem memPT (k : Nat) (g : Times) (z : VtxPT k g) :
+    z ∈ (List.range (k+1)).flatMap (rowPT k g) := by
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr (Nat.lt_succ_of_le z.property.2),selfPT k g z⟩
+theorem allPT (k : Nat) (g : Times) : ∃ vs : List (VtxPT k g), ∀ z, z ∈ vs :=
+  ⟨_,memPT k g⟩
+theorem rowFluxPT (k : Nat) (e g : Times) (f : VtxPT k g → Int) (i : Nat) (hi : i < k+1) :
+    flux (tailPT k e g) id (rowPT k g i) f =
+      f (ptPT k g (e i) 0) - f (ptPT k g i 0) := by
+  have steps (u : Nat) (hu : u ≤ g i) :
+      flux (tailPT k e g) id ((List.range u).map (ptPT k g i)) f =
+        f (ptPT k g i u) - f (ptPT k g i 0) := by
+    induction u with
+    | zero => simp [flux]
+    | succ u ih =>
+      have h : u ≤ g i := Nat.le_of_lt hu
+      have t : tailPT k e g (ptPT k g i u) = ptPT k g i (u+1) := by
+        simp [tailPT,valPT k g i u hi h,Nat.ne_of_lt hu]
+      rw [List.range_succ,List.map_append,flux_append,ih h]
+      simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+      omega
+  have t : tailPT k e g (ptPT k g i (g i)) = ptPT k g (e i) 0 := by
+    simp [tailPT,valPT k g i _ hi (Nat.le_refl _)]
+  rw [rowPT,List.range_succ,List.map_append,flux_append,steps _ (Nat.le_refl _)]
+  simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+  omega
+theorem revPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    reversesSV (tailPT k e g) id := by
+  apply reverseSV _ _ _ (memPT k g)
+  intro f
+  let atZero := fun i => f (ptPT k g i 0)
+  have agg (xs : List Nat) (sub : xs ⊆ List.range (k+1)) :
+      flux (tailPT k e g) id (xs.flatMap (rowPT k g)) f =
+        tot (xs.map e) atZero - tot xs atZero := by
+    induction xs with
+    | nil => simp [flux]
+    | cons x xs ih =>
+      obtain ⟨m,ss⟩ := List.cons_subset.mp sub
+      rw [List.flatMap_cons,flux_append,rowFluxPT k e g f x (List.mem_range.mp m),
+        ih ss,List.map_cons,tc,tc]
+      unfold atZero
+      omega
+  have perm (xs ys : List Nat) (h : xs.Perm ys) : tot xs atZero = tot ys atZero := by
+    induction h <;> simp_all only [tc] <;> omega
+  rw [agg _ (List.Subset.refl _),perm _ _ p,Int.sub_self]
+theorem inRangePT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) (i : Nat) (hi : i < k+1) :
+    e i < k+1 :=
+  List.mem_range.mp (p.mem_iff.mp (List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩))
+theorem injectPT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (i j : Nat) (hi : i < k+1) (hj : j < k+1) (h : e i = e j) : i = j := by
+  have d := p.symm.nodup List.nodup_range
+  apply (d.getElem_inj (i:=i) (j:=j) (hi:=by simpa) (hj:=by simpa)).mp
+  simpa using h
+theorem positivePT (k : Nat) (e g : Times) (z : VtxPT k g) (i : Nat) :
+    labPT k e g z = some i ↔ z.val.2 = g z.val.1 ∧ e z.val.1 = i := by
+  unfold labPT
+  split <;> simp [*]
+theorem uniquePT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z w : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i)
+    (hw : labPT k e g w = some i) : z = w := by
+  obtain ⟨a,b⟩ := (positivePT _ _ _ _ _).mp hz
+  obtain ⟨c,d⟩ := (positivePT _ _ _ _ _).mp hw
+  have h := injectPT k e p _ _ z.property.1 w.property.1 (b.trans d.symm)
+  exact Subtype.ext (Prod.ext h (a.trans ((congrArg g h).trans c.symm)))
+theorem limitPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i) : i < k+1 := by
+  rw [← ((positivePT _ _ _ _ _).mp hz).2]
+  exact inRangePT k e p _ z.property.1
+def backPT (k : Nat) (g : Times) (xs : List Nat) :=
+  xs.flatMap (fun i => (List.range (g i)).map (ptPT k g i))
+theorem coverPT (k : Nat) (e g : Times) (z : VtxPT k g) (hz : labPT k e g z = none) :
+    z ∈ backPT k g (List.range (k+1)) := by
+  have ne : z.val.2 ≠ g z.val.1 := by
+    intro h
+    simp [labPT,h] at hz
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr
+    (Nat.lt_of_le_of_ne z.property.2 ne),selfPT k g z⟩
+theorem lengthPT (k : Nat) (g : Times) (xs : List Nat) :
+    (backPT k g xs).length = (xs.map g).sum := by
+  unfold backPT
+  induction xs <;> simp_all
+variable {s n m : Nat} {A : Type}
+theorem sievePT [NeZero n] [NeZero m] (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (u v : A → VtxPT k g) (ys : List A) (a b : Times)
+    (hn : s < n) (hm : s < m) (eq : shortResT (k+1) s n m a b) :
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT n a (labPT k e g)) ys) ↔
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT m b (labPT k e g)) ys) :=
+  sieveResT _ _ _ _ _ _ _ (uniquePT k e g p) (limitPT k e g p) (coverPT k e g)
+    (Nat.le_of_eq ((lengthPT k g _).trans q)) a b hn hm eq
+end Circle
+namespace Circle
+theorem mark_filterPos {A : Type} (l : List A) (P : A → Prop) [DecidablePred P] :
+    tot l (fun a => markSV (P a)) = ((l.filter (fun a => decide (P a))).length : Int) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [tc,ih,List.filter_cons]
+    by_cases h : P a
+    · rw [yesSV h,decide_eq_true h,ite_eq_left rfl,List.length_cons]
+      omega
+    · rw [noSV h,decide_eq_false h]
+      simp
+theorem match_equivPos {A B : Type} (l : List A) (w : List B) (P : A → Prop) (Q : B → Prop)
+    (f : A → B) (g : B → A) (dl : l.Nodup) (dw : w.Nodup)
+    (forward : ∀ a ∈ l, P a → f a ∈ w ∧ Q (f a) ∧ g (f a)=a)
+    (back : ∀ b ∈ w, Q b → g b ∈ l ∧ P (g b) ∧ f (g b)=b) :
+    tot l (fun a => markSV (P a)) = tot w (fun b => markSV (Q b)) := by
+  classical
+  rw [mark_filterPos,mark_filterPos]
+  let u := l.filter (fun a => decide (P a))
+  let v := w.filter (fun b => decide (Q b))
+  have su (a) : a ∈ u ↔ a ∈ l ∧ P a := by simp [u]
+  have sv (b) : b ∈ v ↔ b ∈ w ∧ Q b := by simp [v]
+  have du : (u.map f).Nodup := by
+    apply List.pairwise_map.mpr
+    have d : u.Nodup := dl.sublist List.filter_sublist
+    apply List.Pairwise.imp_of_mem _ d
+    intro a b ha hb ne e
+    obtain ⟨i,j⟩ := (su a).mp ha
+    obtain ⟨k,m⟩ := (su b).mp hb
+    exact ne ((forward a i j).2.2.symm.trans ((congrArg g e).trans (forward b k m).2.2))
+  have t : (u.map f).Perm v := by
+    apply nodup_permSpl du (dw.sublist List.filter_sublist)
+    intro b
+    rw [List.mem_map,sv]
+    constructor
+    · rintro ⟨a,ha,rfl⟩
+      obtain ⟨i,j⟩ := (su a).mp ha
+      obtain ⟨k,m,_⟩ := forward a i j
+      exact ⟨k,m⟩
+    · rintro ⟨i,j⟩
+      obtain ⟨k,m,e⟩ := back b i j
+      exact ⟨g b,(su _).mpr ⟨k,m⟩,e⟩
+  have b := t.length_eq
+  rw [List.length_map] at b
+  exact congrArg Int.ofNat b
+theorem enumPos {V : Type} (n : Nat) [NeZero n] (vs : List V) (all : ∀ x, x ∈ vs) :
+    ∃ l : List (V → Fin n), l.Nodup ∧ ∀ f, f ∈ l := by
+  classical
+  obtain ⟨w,h⟩ := table_listSpl vs (List.finRange n) (fun _ => 0)
+  obtain ⟨l,d,e⟩ := unique_listSpl w
+  exact ⟨l,d,fun f => (e _).mpr (h f (fun _ _ => List.mem_finRange _) (fun x nx => False.elim (nx (all x))))⟩
+variable {n : Nat} [NeZero n]
+def domainPos (k : Nat) (x : Nat → Fin n) := ∀ i, k+1 ≤ i → x i = 0
+theorem enum_domainPos (n k : Nat) [NeZero n] :
+    ∃ l : List (Nat → Fin n), l.Nodup ∧ ∀ x, x ∈ l ↔ domainPos k x := by
+  obtain ⟨w,h⟩ := table_listSpl (List.range (k+1)) (List.finRange n) (fun _ => 0)
+  exact select_listSpl w (domainPos k) (fun x b => h x (fun _ _ => List.mem_finRange _)
+    (fun i hi => b i (Nat.le_of_not_gt (fun e => hi (List.mem_range.mpr e)))))
+def consPos (a : Fin n) (x : Nat → Fin n) (i : Nat) :=
+  if i=0 then a else x (i-1)
+omit [NeZero n] in
+theorem etaPos (x : Nat → Fin n) : consPos (x 0) (x ∘ Nat.succ) = x := by
+  funext i
+  cases i <;> simp [consPos]
+omit [NeZero n] in
+theorem cons_injPos {a b : Fin n} {x y : Nat → Fin n} (e : consPos a x = consPos b y) :
+    a=b ∧ x=y := by
+  constructor
+  · simpa [consPos] using congrFun e 0
+  · funext i
+    simpa [consPos] using congrFun e (i+1)
+omit [NeZero n] in
+theorem expand_ndPos (w : List (Nat → Fin n)) (nd : w.Nodup) :
+    ((List.finRange n).flatMap fun a => w.map (consPos a)).Nodup := by
+  apply List.pairwise_flatMap.mpr
+  constructor
+  · exact fun a _ => nodup_mapSpl nd (consPos a) (fun _ _ e => (cons_injPos e).2)
+  · apply List.Pairwise.imp _ (List.nodup_finRange n)
+    intro a b ne x hx y hy eq
+    obtain ⟨u,_,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨v,_,rfl⟩ := List.mem_map.mp hy
+    exact ne (cons_injPos eq).1
+theorem expand_memPos (k : Nat) (w : List (Nat → Fin n))
+    (hw : ∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) (x : Nat → Fin n) :
+    x ∈ ((List.finRange n).flatMap fun a => w.map (consPos a)) ↔ ∀ i, k+1 ≤ i → x i=0 := by
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨a,_,m⟩
+    obtain ⟨u,hu,rfl⟩ := List.mem_map.mp m
+    intro i hi
+    rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+    exact (hw u).mp hu _ (by omega)
+  · intro h
+    exact ⟨x 0,List.mem_finRange _,List.mem_map.mpr ⟨x ∘ Nat.succ,
+      (hw _).mpr (fun i hi => h (i+1) (by omega)),etaPos x⟩⟩
+omit [NeZero n] in
+theorem expand_totPos (v : List (Fin n)) (w : List (Nat → Fin n)) (f : (Nat → Fin n) → Int) :
+    tot (v.flatMap fun a => w.map (consPos a)) f =
+      tot v (fun a => tot w (fun x => f (consPos a x))) := by
+  induction v with
+  | nil => rfl
+  | cons a v ih =>
+    rw [List.flatMap_cons,tc,← ih]
+    simp only [tot,List.map_append,List.sum_append,List.map_map,Function.comp_def]
+theorem visits_consPos (k : Nat) (A : Times) (a : Fin n) (x : Nat → Fin n) (v : Fin n) :
+    visits ((List.range (k+1)).map fun i => (consPos a x i,A i)) v =
+      arc a (A 0) v + visits ((List.range k).map fun i => (x i,A (i+1))) v := by
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+  simp only [Function.comp_def,consPos,Nat.succ_ne_zero,ite_false,
+    Nat.succ_sub_one,ite_true,visits]
+theorem place_listPos (k : Nat) :
+    ∃ w : List (Nat → Fin n), w.Nodup ∧ (∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) ∧
+      ∀ (A : Times) (f : Profile n), placements ((List.range k).map A) f =
+        tot w (fun x => markSV (∀ v,
+          2 ≤ f v + visits ((List.range k).map fun i => (x i,A i)) v)) := by
+  induction k with
+  | zero =>
+    refine ⟨[fun _ => 0],by simp,?_,?_⟩
+    · intro x
+      simp only [List.mem_singleton,Nat.zero_le,true_implies]
+      exact ⟨fun e => by rw [e]; intro; rfl,fun e => funext e⟩
+    · intro A f
+      simp only [List.range_zero,List.map_nil,placements,covered_spec,tc,tn,Int.add_zero,visits]
+      split
+      · rename_i p
+        rw [yesSV p]
+      · rename_i p
+        rw [noSV p]
+  | succ k ih =>
+    obtain ⟨w,nd,hw,hu⟩ := ih
+    refine ⟨_,expand_ndPos w nd,expand_memPos k w hw,?_⟩
+    intro A f
+    have step : (List.range (k+1)).map A = A 0 :: (List.range k).map (A ∘ Nat.succ) := by
+      rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+    rw [step,placements,expand_totPos,S]
+    apply congrArg (tot (List.finRange n))
+    funext a
+    rw [hu]
+    apply congrArg (tot w)
+    funext x
+    apply congrSV
+    simp only [Function.comp_apply,visits_consPos,Int.add_assoc]
+theorem placementsPos (k a : Nat) (as : List Nat) (A : Times) (l : List (Nat → Fin n))
+    (dl : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (eq : (List.range (k+1)).map A = a::as) :
+    placements as (arc (0 : Fin n) a) =
+      tot l (fun x => markSV ((∀ v,
+        2 ≤ visits ((List.range (k+1)).map fun i => (x i,A i)) v) ∧ x 0=0)) := by
+  obtain ⟨w,nd,hw,t⟩ := place_listPos (n:=n) k
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map,List.cons.injEq] at eq
+  rw [← eq.1,← eq.2,t]
+  apply match_equivPos _ _ _ _ (consPos 0) (fun x => x ∘ Nat.succ) nd dl
+  · intro x hx h
+    refine ⟨(all _).mpr ?_,⟨?_,rfl⟩,?_⟩
+    · intro i hi
+      rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+      exact (hw _).mp hx _ (by omega)
+    · intro v
+      rw [visits_consPos]
+      exact h v
+    · funext i
+      simp [consPos]
+  · rintro x hx ⟨p,e⟩
+    have b : consPos 0 (x ∘ Nat.succ) = x := by rw [← e,etaPos]
+    refine ⟨(hw _).mpr ?_,?_,b⟩
+    · intro i hi
+      exact (all _).mp hx _ (Nat.succ_le_succ hi)
+    · intro v
+      have q := visits_consPos k A 0 (x ∘ Nat.succ) v
+      rw [b] at q
+      have z := p v
+      rw [q] at z
+      exact z
 end Circle
