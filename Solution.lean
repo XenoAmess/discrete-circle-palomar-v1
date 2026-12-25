@@ -1,0 +1,1386 @@
+module
+public import Std
+@[expose] public section
+namespace Circle
+abbrev Profile (n : Nat) := Fin n → Int
+def hit {n : Nat} (x y : Fin n) : Int := if x = y then 1 else 0
+def arc {n : Nat} [NeZero n] (s : Fin n) : Nat → Profile n
+  | 0 => fun _ => 0
+  | k+1 => fun y => arc s k y + hit (s + Fin.ofNat n k) y
+variable {n : Nat} [NeZero n]
+def inv (x : Fin n) := Fin.ofNat n (n - x.val)
+omit [NeZero n] in
+theorem comm (x y : Fin n) : x + y = y + x := by
+  apply Fin.ext
+  simp [Fin.val_add, Nat.add_comm]
+omit [NeZero n] in
+theorem assoc (x y z : Fin n) : x + y + z = x + (y + z) := by
+  apply Fin.ext
+  simp [Fin.val_add, Nat.add_assoc]
+@[simp] theorem ai (x : Fin n) : x + inv x = 0 := by
+  apply Fin.ext
+  change (x.val + (n - x.val) % n) % n = 0
+  rw [Nat.add_mod_mod, Nat.add_sub_of_le (Nat.le_of_lt x.isLt), Nat.mod_self]
+@[simp] theorem cancel (x y : Fin n) : x + y + inv y = x := by
+  rw [assoc, ai, Fin.add_zero]
+@[simp] theorem cancel' (x y : Fin n) : x + inv y + y = x := by
+  rw [assoc, comm (inv y), ai, Fin.add_zero]
+theorem move (x y z : Fin n) : x + y = z ↔ x = z + inv y := by
+  constructor
+  · rintro rfl
+    simp
+  · rintro rfl
+    simp
+theorem plus_one (k : Nat) :
+    Fin.ofNat n (k+1) = Fin.ofNat n k + 1 := by
+  apply Fin.ext
+  change (k+1)%n = (k%n + 1%n)%n
+  rw [← Nat.add_mod]
+def tot {α : Type} (xs : List α) (f : α → Int) := (xs.map f).sum
+@[simp] theorem tn {α : Type} (f : α → Int) : tot [] f = 0 := rfl
+@[simp] theorem tc {α : Type} (x : α) (xs : List α) (f : α → Int) :
+    tot (x::xs) f = f x + tot xs f := by simp [tot]
+def S (f : Fin n → Int) := tot (List.finRange n) f
+omit [NeZero n] in
+theorem sadd (f g : Profile n) :
+    S (fun x => f x + g x) = S f + S g := by
+  unfold S
+  induction List.finRange n <;> simp_all <;> omega
+omit [NeZero n] in
+theorem smul (a : Int) (f : Profile n) :
+    S (fun x => a * f x) = a * S f := by
+  unfold S
+  induction List.finRange n <;> simp_all [Int.mul_add]
+omit [NeZero n] in
+theorem ssub (f g : Profile n) :
+    S (fun x => f x - g x) = S f - S g := by
+  unfold S
+  induction List.finRange n <;> simp_all <;> omega
+omit [NeZero n] in
+theorem scon (a : Int) : S (n:=n) (fun _ => a) = n * a := by
+  have aux (l : List (Fin n)) : tot l (fun _ => a) = (l.length : Int) * a := by
+    induction l <;> simp_all [Int.add_mul, Int.add_comm]
+  simp [S, aux]
+omit [NeZero n] in
+theorem sum_swap (f : Fin n → Fin n → Int) :
+    S (fun x => S (f x)) = S (fun y => S (fun x => f x y)) := by
+  have aux (l : List (Fin n)) :
+      tot l (fun x => S (f x)) = S (fun y => tot l (fun x => f x y)) := by
+    induction l with
+    | nil => simp [scon]
+    | cons x xs ih => simp only [tc, sadd, ih]
+  exact aux _
+omit [NeZero n] in
+theorem pick (v : Fin n) (f : Profile n) :
+    S (fun x => hit x v * f x) = f v := by
+  have aux (l : List (Fin n)) (h : l.Nodup) :
+      tot l (fun x => hit x v * f x) = if v ∈ l then f v else 0 := by
+    induction l with
+    | nil => simp
+    | cons x xs ih =>
+      obtain ⟨a,b⟩ := List.nodup_cons.mp h
+      by_cases e : x = v
+      · subst x
+        rw [tc, ih b]
+        simp [hit, a]
+      · rw [tc, ih b]
+        simp [hit, e, Ne.symm e]
+  simpa [S, List.mem_finRange] using aux _ (List.nodup_finRange n)
+theorem shift (t : Fin n) (f : Profile n) :
+    S (fun x => f (x+t)) = S f := by
+  let h (x y : Fin n) := hit y (x+t) * f y
+  have a (y : Fin n) : S (fun x => h x y) = f y := by
+    have e (x : Fin n) : hit y (x+t) = hit x (y+inv t) := by
+      simp only [hit, eq_comm (a:=y) (b:=x+t), move x t y]
+    simp only [h, e]
+    exact pick _ (fun _ => f y)
+  have b (x : Fin n) : S (h x) = f (x+t) := pick _ _
+  simpa only [a,b] using sum_swap h
+def D (f : Profile n) (x : Fin n) := f x - f (x + inv 1)
+theorem darc (s : Fin n) (k : Nat) (x : Fin n) :
+    D (arc s k) x = hit s x - hit (s + Fin.ofNat n k) x := by
+  induction k with
+  | zero => simp [D,arc]
+  | succ k ih =>
+    have e (y : Fin n) : hit y (x + inv 1) = hit (y+1) x := by
+      simp only [hit, move y 1 x]
+    unfold D at *
+    simp only [arc, e, plus_one, ← assoc]
+    omega
+theorem mass (s : Fin n) (k : Nat) : S (arc s k) = k := by
+  induction k with
+  | zero => simp [arc, scon]
+  | succ k ih =>
+    have a (t : Fin n) : S (hit t) = 1 := by
+      have e : hit t = fun x => hit x t * 1 := by
+        funext x
+        simp [hit, eq_comm]
+      rw [e]
+      exact pick t (fun _ => 1)
+    rw [arc, sadd, ih, a]
+    simp
+theorem flat (f : Profile n) (h : ∀ v, D f v = 0) (x t : Fin n) : f (x+t) = f x := by
+  have aux (k : Nat) : f (x + Fin.ofNat n k) = f x := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [plus_one, ← assoc]
+      have e := h (x + Fin.ofNat n k + 1)
+      rw [D, cancel, ih] at e
+      omega
+  have e : Fin.ofNat n t.val = t := Fin.ext (Nat.mod_eq_of_lt t.isLt)
+  simpa only [e] using aux t.val
+abbrev Tile := Option Nat
+def tile (s : Fin n) : Tile → Profile n
+  | some k => arc s k
+  | none => fun x => -hit s x
+def len : Tile → Nat
+  | some k => k
+  | none => 1
+def sign : Tile → Int
+  | some _ => 1
+  | none => -1
+def put (f : Profile n) (a : Tile) (s : Fin n) : Profile n :=
+  fun x => f x + tile s a x
+theorem put_comm (f : Profile n) (a b : Tile) (s t : Fin n) :
+    put (put f a s) b t = put (put f b t) a s := by
+  funext x
+  unfold put
+  omega
+theorem dput (f : Profile n) (a : Tile) (s v : Fin n) :
+    D (put f a s) v = D f v + sign a * (hit s v - hit s (v + inv (Fin.ofNat n (len a)))) := by
+  cases a with
+  | some k =>
+    have h := darc s k v
+    rw [D] at h
+    simp only [hit, move s (Fin.ofNat n k) v] at h
+    simp only [D, put, tile, sign, len, Int.one_mul, hit]
+    omega
+  | none =>
+    have e : Fin.ofNat n 1 = 1 := rfl
+    simp only [D, put, tile, sign, len, e, Int.neg_mul, Int.one_mul]
+    omega
+def rot (t : Fin n) (f : Profile n) : Profile n := fun x => f (x+t)
+theorem rot_put (t : Fin n) (f : Profile n) (a : Tile) (s : Fin n) :
+    rot t (put f a (s+t)) = put (rot t f) a s := by
+  have eh (x y : Fin n) : hit (x+t) (y+t) = hit x y := by
+    simp only [hit, move x t (y+t), cancel]
+  funext x
+  simp only [rot, put]
+  cases a with
+  | none => simp only [tile, eh]
+  | some k =>
+    have e : arc (s+t) k (x+t) = arc s k x := by
+      induction k with
+      | zero => rfl
+      | succ k ih =>
+        simp only [arc, ih]
+        rw [assoc, comm t, ← assoc, eh]
+    rw [tile, tile, e]
+def exactTwo (f : Profile n) : Int :=
+  if (List.finRange n).all (fun x => f x == 2) then 1 else 0
+omit [NeZero n] in
+theorem two_spec (f : Profile n) :
+    exactTwo f = if (∀ x, f x = 2) then 1 else 0 := by
+  simp [exactTwo, List.all_eq_true, List.mem_finRange]
+theorem two_rot (f : Profile n) (t : Fin n) : exactTwo (rot t f) = exactTwo f := by
+  have e : (∀ x, rot t f x = 2) ↔ (∀ x, f x = 2) := by
+    constructor
+    · intro h x
+      simpa [rot] using h (x + inv t)
+    · exact fun h x => h (x+t)
+  simp only [two_spec, e]
+def C : List Tile → Profile n → Int
+  | [], f => exactTwo f
+  | a::as, f => S (fun s => C as (put f a s))
+theorem C_rot (as : List Tile) (f : Profile n) (t : Fin n) :
+    C as (rot t f) = C as f := by
+  induction as generalizing f with
+  | nil => exact two_rot f t
+  | cons a as ih =>
+    rw [C,C, ← shift t (fun s => C as (put f a s))]
+    simp only [← rot_put, ih]
+theorem C_flat (a : Tile) (as : List Tile) (f : Profile n)
+    (h : ∀ v, D f v = 0) : C (a::as) f = n * C as (put f a 0) := by
+  have e (t : Fin n) : C as (put f a t) = C as (put f a 0) := by
+    have hf : rot t f = f := funext fun x => flat f h x t
+    have q := C_rot as (put f a (0+t)) t
+    rwa [rot_put, hf, comm 0 t, Fin.add_zero, eq_comm] at q
+  rw [C]
+  simp only [e, scon]
+def omitSum : List Tile → (Tile → List Tile → Int) → Int
+  | [], _ => 0
+  | a::as, F => F a as + omitSum as (fun b bs => F b (a::bs))
+omit [NeZero n] in
+theorem omit_exchange (as : List Tile) (F : Fin n → Tile → List Tile → Int) :
+    S (fun s => omitSum as (F s)) = omitSum as (fun a bs => S (fun s => F s a bs)) := by
+  induction as generalizing F with
+  | nil => simp [omitSum,scon]
+  | cons a as ih =>
+    simp only [omitSum, sadd]
+    rw [ih (fun s b bs => F s b (a::bs))]
+abbrev Counter (n : Nat) := List Tile → Profile n → Int
+def term (K : Counter n) (v : Fin n) (f : Profile n) (a : Tile) (bs : List Tile) :=
+  sign a * (K bs (put f a (v + inv (Fin.ofNat n (len a)))) - K bs (put f a v))
+theorem sum_term (v : Fin n) (f : Profile n) (a b : Tile) (bs : List Tile) :
+    S (fun s => term C v (put f a s) b bs) = term C v f b (a::bs) := by
+  simp only [term, put_comm f a, smul, ssub, C]
+theorem strip (v : Fin n) (f : Profile n) (a : Tile) (as : List Tile) :
+    S (fun s => D (put f a s) v * C as (put f a s)) =
+      D f v * C (a::as) f - term C v f a as := by
+  simp only [dput, Int.add_mul, Int.mul_assoc, Int.sub_mul, sadd, smul, ssub, pick, C, term]
+  rw [Int.mul_sub,Int.mul_sub]
+  omega
+theorem conservation (as : List Tile) (f : Profile n) (v : Fin n) :
+    D f v * C as f = omitSum as (term C v f) := by
+  induction as generalizing f with
+  | nil =>
+    simp only [C, two_spec, omitSum]
+    split
+    · rename_i h
+      simp [D,h]
+    · simp
+  | cons a as ih =>
+    have e := strip v f a as
+    simp only [ih, omit_exchange, sum_term] at e
+    rw [omitSum]
+    omega
+def pivot (f : Profile n) : Option (Fin n) :=
+  (List.finRange n).find? (fun v => D f v != 0)
+def solve : Nat → Counter n
+  | 0, _, f => exactTwo f
+  | _+1, [], f => exactTwo f
+  | k+1, a::as, f =>
+    match pivot f with
+    | none => (n : Int) * solve k as (put f a 0)
+    | some v => omitSum (a::as) (term (solve k) v f) / D f v
+theorem omit_congr (as : List Tile) (F G : Tile → List Tile → Int)
+    (h : ∀ a bs, bs.length + 1 = as.length → F a bs = G a bs) :
+    omitSum as F = omitSum as G := by
+  induction as generalizing F G with
+  | nil => rfl
+  | cons a as ih =>
+    rw [omitSum,omitSum,h a as rfl]
+    congr 1
+    apply ih
+    intro b bs hbs
+    apply h
+    simp [hbs]
+theorem solve_correct (k : Nat) (as : List Tile) (f : Profile n) (h : as.length ≤ k) :
+    solve k as f = C as f := by
+  induction k generalizing as f with
+  | zero =>
+    have : as = [] := by simpa using h
+    subst as
+    rfl
+  | succ k ih =>
+    cases as with
+    | nil => rfl
+    | cons a as =>
+      simp only [List.length_cons, Nat.succ_le_succ_iff] at h
+      rw [solve]
+      cases hp : pivot f with
+      | none =>
+        have hf : ∀ v, D f v = 0 := by
+          simpa [pivot, List.find?_eq_none, List.mem_finRange] using hp
+        simp only [ih as _ h, C_flat a as f hf]
+      | some v =>
+        have hv : D f v ≠ 0 := by
+          simpa using List.find?_some (show (List.finRange n).find? (fun y => D f y != 0) = some v from hp)
+        have he : omitSum (a::as) (term (solve k) v f) = omitSum (a::as) (term C v f) := by
+          apply omit_congr
+          intro b bs hb
+          have le : bs.length ≤ k := by simp at hb; omega
+          simp only [term, ih bs _ le]
+        simp only [he, ← conservation, Int.mul_ediv_cancel_left _ hv]
+def covered (f : Profile n) : Int :=
+  if (List.finRange n).all (fun x => 2 ≤ f x) then 1 else 0
+omit [NeZero n] in
+theorem covered_spec (f : Profile n) :
+    covered f = if (∀ x, 2 ≤ f x) then 1 else 0 := by
+  simp [covered, List.all_eq_true, List.mem_finRange]
+omit [NeZero n] in
+theorem vanishes (g : Profile n) (h : ∀ x, 0 ≤ g x) (z : S g = 0) (x : Fin n) : g x = 0 := by
+  have pos (l : List (Fin n)) : 0 ≤ tot l g := by
+    induction l with
+    | nil => simp
+    | cons a l ih => rw [tc]; exact Int.add_nonneg (h a) ih
+  have aux (l : List (Fin n)) (hl : x ∈ l) : g x ≤ tot l g := by
+    induction l with
+    | nil => simp at hl
+    | cons a l ih =>
+      rw [tc]
+      rcases List.mem_cons.mp hl with e | e
+      · rw [e]
+        have := pos l
+        omega
+      · have := h a
+        have := ih e
+        omega
+  have hx : g x ≤ S g := aux _ (List.mem_finRange x)
+  have := h x
+  omega
+theorem excess (f : Profile n) (m : S f = 2 * (n : Int) + 1)
+    (h : ∀ x, 2 ≤ f x) (s : Fin n) :
+    exactTwo (put f none s) = f s - 2 := by
+  rw [two_spec]
+  by_cases e : f s = 2
+  · have no : ¬ ∀ y, put f none s y = 2 := by
+      intro a
+      have := a s
+      simp [put,tile,hit,e] at this
+    simp [no,e]
+  · let g : Profile n := fun x => (f x - 2) - hit s x
+    have hg (x : Fin n) : 0 ≤ g x := by
+      have := h x
+      simp only [g, hit]
+      split <;> subst_vars <;> omega
+    have hs : S (hit s) = 1 := by
+      have a : hit s = fun x => hit x s * 1 := by funext x; simp [hit, eq_comm]
+      rw [a]
+      exact pick s (fun _ => 1)
+    have hz : S g = 0 := by
+      unfold g
+      rw [ssub, ssub, m, scon, hs]
+      omega
+    have he (x : Fin n) : put f none s x = 2 := by
+      have := vanishes g hg hz x
+      unfold g at this
+      simp only [put,tile]
+      omega
+    have hs' := he s
+    simp [put,tile,hit] at hs'
+    rw [ite_eq_left he]
+    omega
+theorem completion (f : Profile n) (m : S f = 2 * (n : Int) + 1) :
+    C [none] f = covered f := by
+  rw [C, covered_spec]
+  simp only [C]
+  split
+  · rename_i h
+    simp only [excess f m h, ssub, scon, m]
+    omega
+  · rename_i h
+    have bad (s : Fin n) : exactTwo (put f none s) = 0 := by
+      rw [two_spec, ite_eq_right]
+      intro e
+      apply h
+      intro x
+      have := e x
+      simp only [put,tile,hit] at this
+      split at this <;> omega
+    simp [bad,scon]
+def placements : List Nat → Profile n → Int
+  | [], f => covered f
+  | a::as, f => S (fun s => placements as (fun x => f x + arc s a x))
+def augment (ls : List Nat) := ls.map some ++ [none]
+theorem reduce_cover (ls : List Nat) (f : Profile n)
+    (m : S f + (ls.sum : Int) = 2 * (n : Int) + 1) :
+    C (augment ls) f = placements ls f := by
+  induction ls generalizing f with
+  | nil =>
+    simp at m
+    exact completion f m
+  | cons a as ih =>
+    simp only [augment, List.map_cons, List.cons_append, C, placements]
+    congr 1
+    funext s
+    apply ih
+    change S (fun x => f x + arc s a x) + _ = _
+    rw [sadd, mass]
+    simp only [List.sum_cons, Int.natCast_add] at m
+    omega
+def count (n : Nat) [NeZero n] (a : Nat) (ls : List Nat) : Int :=
+  solve (ls.length+1) (augment ls) (arc (0 : Fin n) a)
+theorem exact_count (n : Nat) [NeZero n] (a : Nat) (ls : List Nat)
+    (h : a + ls.sum = 2*n + 1) :
+    count n a ls = placements ls (arc (0 : Fin n) a) := by
+  unfold count
+  rw [solve_correct _ _ _ (by simp [augment])]
+  apply reduce_cover
+  rw [mass]
+  omega
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem overlap : placements [2,4,4] (arc (0 : Fin 5) 1) = 24 := by
+  rw [← exact_count _ _ _ (by decide)]
+  decide +kernel
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem units : placements [1,1,1,1] (arc (0 : Fin 2) 1) = 10 := by
+  rw [← exact_count _ _ _ (by decide)]
+  decide +kernel
+theorem all_starts (n : Nat) [NeZero n] (a : Nat) (ls : List Nat)
+    (h : a + ls.sum = 2*n + 1) :
+    placements (a::ls) (fun _ : Fin n => 0) = (n : Int) * count n a ls := by
+  rw [← reduce_cover _ _ (by simp only [scon, List.sum_cons]; omega)]
+  change C (some a :: augment ls) (fun _ : Fin n => 0) = _
+  rw [C_flat _ _ _ (fun _ => by simp [D])]
+  unfold count
+  rw [solve_correct _ _ _ (by simp [augment])]
+  have he : put (fun _ : Fin n => 0) (some a) 0 = arc 0 a := by
+    funext x
+    simp [put,tile]
+  rw [he]
+theorem full_walk (s : Fin n) (x : Fin n) : arc s n x = 1 := by
+  have h (v : Fin n) : D (arc s n) v = 0 := by simp [darc]
+  have hf : arc s n = fun _ => arc s n x := by
+    funext y
+    have a := flat (arc s n) h x (inv x + y)
+    rwa [← assoc, ai, comm 0, Fin.add_zero] at a
+  have m := mass s n
+  conv at m => lhs; arg 1; rw [hf]
+  rw [scon] at m
+  have z : (n : Int) ≠ 0 := by exact_mod_cast NeZero.ne n
+  have b := congrArg (fun t : Int => t / n) m
+  simpa only [Int.mul_ediv_cancel_left _ z, Int.ediv_self z] using b
+theorem complement (s x : Fin n) : arc (s+1) (n-1) x = 1 - hit s x := by
+  have hn := NeZero.ne n
+  have h : (n-1)+1 = n := by omega
+  have e : (1 : Fin n) + Fin.ofNat n (n-1) = 0 := by
+    rw [comm, ← plus_one, h]
+    exact Fin.ext (Nat.mod_self _)
+  have a : arc (s+1) ((n-1)+1) x = 1 := by rw [h, full_walk]
+  rw [arc, assoc, e, Fin.add_zero] at a
+  change arc (s+1) (n-1) x + hit s x = 1 at a
+  omega
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem higher : placements [2,2,2,2,3] (arc (0 : Fin 6) 2) = 420 := by
+  rw [← exact_count _ _ _ (by decide)]
+  decide +kernel
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem three_groups : placements [2,4,4,6] (arc (0 : Fin 8) 1) = 144 := by
+  rw [← exact_count _ _ _ (by decide)]
+  decide +kernel
+end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+structure Jumps (n : Nat) where
+  sites : List (Fin n)
+  value : Profile n
+def Jumps.valid (j : Jumps n) (f : Profile n) : Prop :=
+  (∀ x, j.value x = D f x) ∧ ∀ x, x ∉ j.sites → j.value x = 0
+def Jumps.add (j : Jumps n) (a : Tile) (s : Fin n) : Jumps n :=
+  let t := s + Fin.ofNat n (len a)
+  ⟨s::t::j.sites, fun x => j.value x + sign a * (hit s x - hit t x)⟩
+def Jumps.find (j : Jumps n) :=
+  j.sites.find? (fun v => j.value v != 0)
+theorem Jumps.extend {j : Jumps n} {f : Profile n} (h : j.valid f)
+    (a : Tile) (s : Fin n) : (j.add a s).valid (put f a s) := by
+  constructor
+  · intro x
+    simp only [add, dput, h.1, hit, move s (Fin.ofNat n (len a)) x]
+  · intro x hx
+    simp only [add, List.mem_cons, not_or] at hx
+    simp [add, h.2 x hx.2.2, hit, Ne.symm hx.1, Ne.symm hx.2.1]
+theorem Jumps.no_jump {j : Jumps n} {f : Profile n} (h : j.valid f)
+    (p : j.find = none) (v : Fin n) : D f v = 0 := by
+  rw [← h.1]
+  by_cases hv : v ∈ j.sites
+  · simpa using List.find?_eq_none.mp p v hv
+  · exact h.2 _ hv
+theorem Jumps.nonzero {j : Jumps n} {f : Profile n} (h : j.valid f) (v : Fin n)
+    (p : j.find = some v) : D f v ≠ 0 := by
+  rw [← h.1]
+  simpa using List.find?_some (show j.sites.find? (fun y => j.value y != 0) = some v from p)
+def remaining (ls : List Tile) :=
+  tot ls (fun a => sign a * (len a : Int))
+theorem mass_put (f : Profile n) (a : Tile) (s : Fin n) :
+    S (put f a s) = S f + sign a * (len a : Int) := by
+  change S (fun x => f x + tile s a x) = _
+  rw [sadd]
+  cases a with
+  | some k => simp only [tile, sign, len, mass, Int.one_mul]
+  | none =>
+    have e : tile s none = fun x => (-1:Int) * arc s 1 x := by
+      funext x
+      simp [tile,arc]
+    rw [e, smul, mass]
+    rfl
+theorem omit_mass (ls : List Tile) (F G : Tile → List Tile → Int)
+    (h : ∀ a bs, bs.length + 1 = ls.length →
+      remaining bs + sign a * (len a : Int) = remaining ls → F a bs = G a bs) :
+    omitSum ls F = omitSum ls G := by
+  induction ls generalizing F G with
+  | nil => rfl
+  | cons a ls ih =>
+    rw [omitSum,omitSum,h a ls rfl (by simp [remaining,Int.add_comm])]
+    congr 1
+    apply ih
+    intro b bs hb hm
+    apply h
+    · simp [hb]
+    · simp only [remaining,tc] at hm ⊢
+      omega
+structure Stats where
+  answer : Int
+  leaves : Nat
+  nodes : Nat
+  deriving Repr
+def collect : List Tile → (Tile → List Tile → Stats) → Stats
+  | [], _ => ⟨0,0,0⟩
+  | a::as, F =>
+    let x := F a as
+    let y := collect as (fun b bs => F b (a::bs))
+    ⟨x.answer+y.answer, x.leaves+y.leaves, x.nodes+y.nodes⟩
+theorem collect_sum (ls : List Tile) (F : Tile → List Tile → Stats) :
+    (collect ls F).answer = omitSum ls (fun a bs => (F a bs).answer) := by
+  induction ls generalizing F with
+  | nil => rfl
+  | cons a ls ih => simp only [collect,omitSum,ih]
+abbrev Runner (n : Nat) := List Tile → Jumps n → Stats
+def children (K : Runner n) (v : Fin n) (j : Jumps n) (a : Tile) (bs : List Tile) : Stats :=
+  let p := K bs (j.add a (v + inv (Fin.ofNat n (len a))))
+  let q := K bs (j.add a v)
+  ⟨sign a * (p.answer-q.answer), p.leaves+q.leaves, p.nodes+q.nodes⟩
+def leaf (j : Jumps n) : Stats := ⟨if j.find.isNone then 1 else 0,1,1⟩
+def run : Nat → Runner n
+  | 0, _, j => leaf j
+  | _+1, [], j => leaf j
+  | k+1, a::as, j =>
+    match j.find with
+    | none =>
+      let x := run k as (j.add a 0)
+      ⟨(n : Int) * x.answer, x.leaves, 1+x.nodes⟩
+    | some v =>
+      let x := collect (a::as) (children (run k) v j)
+      ⟨x.answer / j.value v, x.leaves, 1+x.nodes⟩
+theorem leaf_correct (j : Jumps n) (f : Profile n) (h : j.valid f)
+    (m : S f + remaining [] = 2 * (n : Int)) : (leaf j).answer = C [] f := by
+  rw [C,two_spec]
+  cases p : j.find with
+  | none =>
+    have e (x : Fin n) : f x = 2 := by
+      have hf : f = fun _ => f x := by
+        funext y
+        have a := flat f (Jumps.no_jump h p) x (inv x + y)
+        rwa [← assoc, ai, comm 0, Fin.add_zero] at a
+      conv at m => lhs; lhs; arg 1; rw [hf]
+      simp only [scon, remaining, tn, Int.add_zero] at m
+      apply Int.eq_of_mul_eq_mul_left (a:=(n:Int)) (by exact_mod_cast NeZero.ne n)
+      rwa [Int.mul_comm (n:Int) 2]
+    simp [leaf,p,e]
+  | some v =>
+    have neq : ¬ ∀ x, f x = 2 := by
+      intro a
+      apply Jumps.nonzero h v p
+      simp [D,a]
+    simp [leaf,p,neq]
+theorem run_correct (k : Nat) (ls : List Tile) (j : Jumps n) (f : Profile n)
+    (hj : j.valid f) (m : S f + remaining ls = 2 * (n : Int)) (hk : ls.length ≤ k) :
+    (run k ls j).answer = C ls f := by
+  induction k generalizing ls j f with
+  | zero =>
+    have : ls = [] := by simpa using hk
+    subst ls
+    exact leaf_correct j f hj m
+  | succ k ih =>
+    cases ls with
+    | nil => exact leaf_correct j f hj m
+    | cons a as =>
+      simp at hk
+      rw [run]
+      cases p : j.find with
+      | none =>
+        have h : S (put f a 0) + remaining as = 2 * (n : Int) := by
+          simp only [mass_put,remaining,tc] at m ⊢
+          omega
+        simp only [ih _ _ _ (Jumps.extend hj a 0) h hk, C_flat a as f (Jumps.no_jump hj p)]
+      | some v =>
+        have he : (collect (a::as) (children (run k) v j)).answer =
+            omitSum (a::as) (term C v f) := by
+          rw [collect_sum]
+          apply omit_mass
+          intro b bs hb hm
+          have h (s : Fin n) : S (put f b s) + remaining bs = 2 * (n : Int) := by
+            rw [mass_put]
+            omega
+          have le : bs.length ≤ k := by simp at hb; omega
+          have it (s : Fin n) := ih bs _ _ (Jumps.extend hj b s) (h s) le
+          simp only [children, term, it]
+        simp only [he, hj.1, ← conservation, Int.mul_ediv_cancel_left _ (Jumps.nonzero hj v p)]
+theorem rem_aug (ls : List Nat) : remaining (augment ls) = (ls.sum : Int) - 1 := by
+  induction ls with
+  | nil => decide
+  | cons a as ih =>
+    simp only [remaining,augment,List.map_cons,List.cons_append,tc,sign,len,
+               Int.one_mul,List.sum_cons, Int.natCast_add] at ih ⊢
+    omega
+def fast (n : Nat) [NeZero n] (a : Nat) (ls : List Nat) :=
+  let j : Jumps n := ⟨[],fun _ => 0⟩
+  run (ls.length+1) (augment ls) (j.add (some a) 0)
+theorem fast_correct (n : Nat) [NeZero n] (a : Nat) (ls : List Nat)
+    (h : a + ls.sum = 2*n+1) :
+    (fast n a ls).answer = placements ls (arc (0 : Fin n) a) := by
+  have m : S (arc (0 : Fin n) a) + (ls.sum : Int) = 2*(n:Int)+1 := by rw [mass]; omega
+  rw [← reduce_cover _ _ m]
+  unfold fast
+  apply run_correct
+  · have e : put (fun _ : Fin n => 0) (some a) 0 = arc 0 a := by
+      funext x
+      simp [put,tile]
+    rw [← e]
+    apply Jumps.extend
+    simp [Jumps.valid,D]
+  · rw [rem_aug]; omega
+  · simp [augment]
+def leavesMax : Nat → Nat
+  | 0 => 1
+  | k+1 => (k+1)*(leavesMax k+leavesMax k)
+def nodesMax : Nat → Nat
+  | 0 => 1
+  | k+1 => 1+(k+1)*(nodesMax k+nodesMax k)
+def factorial : Nat → Nat
+  | 0 => 1
+  | k+1 => (k+1) * factorial k
+theorem full_leaves (k : Nat) : leavesMax k = 2^k * factorial k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [leavesMax, ih, ← Nat.two_mul, factorial, Nat.pow_succ]
+    ac_rfl
+theorem collect_bound (ls : List Tile) (F : Tile → List Tile → Stats)
+    (l m : Nat) (h : ∀ a bs, bs.length+1 = ls.length →
+      (F a bs).leaves ≤ l ∧ (F a bs).nodes ≤ m) :
+    (collect ls F).leaves ≤ ls.length*l ∧ (collect ls F).nodes ≤ ls.length*m := by
+  induction ls generalizing F with
+  | nil => simp [collect]
+  | cons a as ih =>
+    have ht := ih (fun b bs => F b (a::bs)) (fun b bs e => h b _ (by simp [e]))
+    have hh := h a as rfl
+    simp only [collect,List.length_cons,Nat.succ_mul]
+    omega
+theorem run_size (k : Nat) (ls : List Tile) (j : Jumps n) (he : ls.length = k) :
+    (run k ls j).leaves ≤ leavesMax k ∧ (run k ls j).nodes ≤ nodesMax k := by
+  induction k generalizing ls j with
+  | zero => simp [run,leaf,leavesMax,nodesMax]
+  | succ k ih =>
+    cases ls with
+    | nil => simp at he
+    | cons a as =>
+      simp at he
+      rw [run, leavesMax, nodesMax]
+      cases p : j.find with
+      | none =>
+        have e := ih as (j.add a 0) he
+        simp only [Nat.succ_mul]
+        omega
+      | some v =>
+        have e := collect_bound (a::as) (children (run k) v j)
+          (leavesMax k+leavesMax k) (nodesMax k+nodesMax k) (by
+            intro b bs h
+            simp [he] at h
+            have u := ih bs (j.add b (v + inv (Fin.ofNat n (len b)))) h
+            have w := ih bs (j.add b v) h
+            simp only [children]
+            omega)
+        simp only [List.length_cons, he] at e
+        exact ⟨e.1, Nat.add_le_add_left e.2 1⟩
+theorem fast_size (n : Nat) [NeZero n] (a : Nat) (ls : List Nat) :
+    (fast n a ls).leaves ≤ 2^(ls.length+1) * factorial (ls.length+1) ∧
+    (fast n a ls).nodes ≤ nodesMax (ls.length+1) := by
+  rw [← full_leaves]
+  exact run_size _ (augment ls) _ (by simp [augment])
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem trillion :
+    placements [500000000000,500000000000,500000000001]
+      (arc (0 : Fin 1000000000000) 500000000000) = 5999999999994 := by
+  rw [← fast_correct _ _ _ (by decide)]
+  decide +kernel
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 5000000 in
+theorem opposite_signs :
+    let f := arc (0 : Fin 4) 3
+    term C 0 f (some 1) [some 3,some 2,none] = 5 ∧
+    term C 0 f none [some 3,some 2,some 1] = 4 ∧
+    placements [3,2,1] f = 18 := by
+  decide +kernel
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 10000000 in
+theorem reversal :
+    placements [2,4,5] (arc (0 : Fin 6) 2) = 26 ∧
+    placements [3,3,5] (arc (0 : Fin 6) 2) = 24 ∧
+    placements [3,4,4] (arc (0 : Fin 6) 2) = 26 ∧
+    placements [3,3,4] (arc (0 : Fin 6) 3) = 30 := by
+  refine ⟨?_,?_,?_,?_⟩ <;> rw [← fast_correct _ _ _ (by decide)] <;> decide +kernel
+def pairs (n a b c d : Nat) :=
+  (if a+b=n then 1 else 0)+(if a+c=n then 1 else 0)+
+  (if a+d=n then 1 else 0)+(if b+c=n then 1 else 0)+
+  (if b+d=n then 1 else 0)+(if c+d=n then 1 else 0)+
+  (if a=1 then 1 else 0)+(if b=1 then 1 else 0)+
+  (if c=1 then 1 else 0)+(if d=1 then 1 else 0)
+theorem pair_moves (t : Nat) (h : 3 ≤ t) :
+    pairs (2*t) (t-1) (t-1) (t+1) (t+2) = 2 ∧
+    pairs (2*t) (t-1) t t (t+2) = 1 ∧
+    pairs (2*t) (t-1) t (t+1) (t+1) = 2 ∧
+    pairs (2*t) t t t (t+1) = 3 := by
+  unfold pairs
+  grind
+set_option maxHeartbeats 3000000 in
+theorem pair_range (n a b c d : Nat)
+    (ha : 0 < a ∧ a < n) (hb : 0 < b ∧ b < n)
+    (hc : 0 < c ∧ c < n) (hd : 0 < d ∧ d < n)
+    (h : a + b + c + d = 2*n+1) :
+    let p := pairs n a b c d
+    (n=3 ∧ p=4) ∨ (n=4 ∧ p=3) ∨ (n=5 ∧ 2≤p ∧ p≤3) ∨
+    (n=6 ∧ 1≤p ∧ p≤3) ∨ (7≤n ∧ p≤3) := by
+  simp only [pairs]
+  grind (branches := 10000)
+def score (n p : Nat) : Int := 24 + (2*(n:Int)-12)*p + (p:Int)*(p-1 : Int)
+theorem score_range (n a b c d : Nat)
+    (ha : 0 < a ∧ a < n) (hb : 0 < b ∧ b < n)
+    (hc : 0 < c ∧ c < n) (hd : 0 < d ∧ d < n)
+    (h : a + b + c + d = 2*n+1) :
+    let p := pairs n a b c d
+    let x := score n p
+    (n=3 → x=12) ∧ (n=4 → x=18) ∧
+    (n=5 → (x=22 ∧ p=2) ∨ (x=24 ∧ p=3)) ∧
+    (n=6 → (x=24 ∧ p=1) ∨ (x=26 ∧ p=2) ∨ (x=30 ∧ p=3)) ∧
+    (7≤n → 24 ≤ x ∧ x ≤ 6*(n:Int)-6 ∧
+      (x=24 ↔ p=0) ∧ (x=6*(n:Int)-6 ↔ p=3)) := by
+  have e := pair_range n a b c d ha hb hc hd h
+  generalize pairs n a b c d = p at e ⊢
+  have eq : p=0 ∨ p=1 ∨ p=2 ∨ p=3 ∨ p=4 := by omega
+  rcases eq with rfl|rfl|rfl|rfl|rfl <;> simp [score,Int.sub_mul] <;> omega
+theorem score_witness (n : Nat) :
+    (4 ≤ n → pairs n 1 2 (n-1) (n-1) = 3) ∧
+    (7 ≤ n → pairs n 3 3 (n-4) (n-1) = 0) ∧
+    pairs 5 2 2 3 4 = 2 ∧ pairs 6 2 3 3 5 = 1 := by
+  unfold pairs
+  grind
+theorem score_moves (t : Nat) (h : 3 ≤ t) :
+    score (2*t) (pairs (2*t) (t-1) t t (t+2)) <
+      score (2*t) (pairs (2*t) (t-1) (t-1) (t+1) (t+2)) ∧
+    score (2*t) (pairs (2*t) (t-1) t (t+1) (t+1)) <
+      score (2*t) (pairs (2*t) t t t (t+1)) := by
+  obtain ⟨h1,h2,h3,h4⟩ := pair_moves t h
+  rw [h1,h2,h3,h4]
+  simp [score, Int.sub_mul]
+  omega
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+theorem unit_transfer :
+    placements [699,400,602] (arc (0 : Fin 1000) 300) = 24 ∧
+    placements [700,400,601] (arc (0 : Fin 1000) 300) = 2012 ∧
+    placements [13,8,14] (arc (0 : Fin 20) 6) = 52 ∧
+    placements [14,8,13] (arc (0 : Fin 20) 6) = 52 := by
+  refine ⟨?_,?_,?_,?_⟩ <;> rw [← fast_correct _ _ _ (by decide)] <;> decide +kernel
+end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+abbrev Walks (n : Nat) := List (Fin n × Nat)
+def visits : Walks n → Profile n
+  | [] => fun _ => 0
+  | (x,k)::w => fun y => arc x k y + visits w y
+def ends (w : Walks n) := w.map fun p => p.1 + Fin.ofNat n p.2
+def span (w : Walks n) := (w.map Prod.snd).sum
+def ticks (a : List (Fin n)) (v : Fin n) := tot a (fun x => hit x v)
+omit [NeZero n] in
+theorem ticks_perm {a b : List (Fin n)} (h : a.Perm b) (v : Fin n) :
+    ticks a v = ticks b v := by
+  unfold ticks
+  induction h <;> simp_all only [tc] <;> omega
+omit [NeZero n] in
+theorem ticks_pos (a : List (Fin n)) (v : Fin n) : 0 ≤ ticks a v := by
+  unfold ticks
+  induction a with
+  | nil => simp
+  | cons x a ih => rw [tc]; apply Int.add_nonneg _ ih; unfold hit; split <;> omega
+omit [NeZero n] in
+theorem ticks_missing (a : List (Fin n)) (v : Fin n) (h : v ∉ a) : ticks a v = 0 := by
+  unfold ticks
+  induction a with
+  | nil => simp
+  | cons x a ih =>
+    simp only [List.mem_cons,not_or] at h
+    rw [tc,ih h.2]
+    simp [hit,Ne.symm h.1]
+theorem visits_mass (w : Walks n) : S (visits w) = span w := by
+  induction w with
+  | nil => simp [visits,span,scon]
+  | cons p w ih =>
+    obtain ⟨x,k⟩ := p
+    rw [visits,sadd,mass,ih]
+    simp [span]
+theorem visits_nonneg (w : Walks n) (v : Fin n) : 0 ≤ visits w v := by
+  induction w with
+  | nil => simp [visits]
+  | cons p w ih =>
+    obtain ⟨x,k⟩ := p
+    rw [visits]
+    apply Int.add_nonneg _ ih
+    clear ih
+    induction k with
+    | zero => simp [arc]
+    | succ k ih => simp only [arc,hit]; split <;> omega
+theorem visits_flow (w : Walks n) (v : Fin n) :
+    D (visits w) v = ticks (w.map Prod.fst) v - ticks (ends w) v := by
+  induction w with
+  | nil => simp [D,visits,ticks,ends]
+  | cons p w ih =>
+    obtain ⟨x,k⟩ := p
+    have e := darc x k v
+    simp only [D,visits,ticks,ends,List.map_cons,tc] at *
+    omega
+theorem same_flow (f g : Profile n) (m : S f = S g)
+    (d : ∀ v, D f v = D g v) : f = g := by
+  let h := fun v => f v - g v
+  have dh (v) : D h v = 0 := by
+    have := d v
+    unfold D at *
+    unfold h
+    omega
+  funext x
+  have he : h = fun _ => h x := by
+    funext y
+    have e := flat h dh x (inv x + y)
+    simpa [← assoc] using e
+  have hs : S h = 0 := by unfold h; rw [ssub,m]; omega
+  rw [he,scon,Int.mul_eq_zero] at hs
+  have hn : (n : Int) ≠ 0 := by exact_mod_cast NeZero.ne n
+  have := hs.resolve_left hn
+  unfold h at this
+  omega
+theorem reach (f : Profile n) (x : Fin n) (a b : List (Fin n))
+    (d : ∀ v, D f v = ticks (x::a) v - ticks b v)
+    (k fuel : Nat) (m : S f = (k : Int) + fuel)
+    (ok : ∀ v, arc x k v ≤ f v) :
+    ∃ j : Nat, x + Fin.ofNat n j ∈ b ∧ ∀ v, arc x j v ≤ f v := by
+  induction fuel generalizing k with
+  | _ =>
+    by_cases h : x + Fin.ofNat n k ∈ b
+    · exact ⟨k,h,ok⟩
+    let y := x + Fin.ofNat n k
+    have e := d y
+    rw [ticks_missing b y h] at e
+    have p := ticks_pos a y
+    have g := darc x k y
+    change D (arc x k) y = hit x y - hit y y at g
+    have t : hit y y = 1 := by simp [hit]
+    have o := ok (y + inv 1)
+    simp only [ticks,tc,D] at e g p
+    have lt : arc x k y < f y := by omega
+    first
+    | have z := vanishes (fun v => f v - arc x k v)
+        (fun v => Int.sub_nonneg.mpr (ok v)) (by rw [ssub,m,mass]; omega) y
+      omega
+    | rename_i l ih
+      apply ih (k+1) (by omega)
+      intro v
+      rw [arc]
+      by_cases hv : y = v
+      · subst v
+        change arc x k y + hit y y ≤ f y
+        omega
+      · have := ok v
+        change arc x k v + hit y v ≤ f v
+        simp [hit,hv,this]
+theorem decompose (a b : List (Fin n)) (f : Profile n)
+    (d : ∀ v, D f v = ticks a v - ticks b v)
+    (h : ∀ v, 0 ≤ f v) (m : S f < n) (len : a.length = b.length) :
+    ∃ w : Walks n, w.map Prod.fst = a ∧ (ends w).Perm b ∧ visits w = f := by
+  induction a generalizing b f with
+  | nil =>
+    have be : b = [] := List.length_eq_zero_iff.mp len.symm
+    subst b
+    simp only [ticks,tn,Int.sub_self] at d
+    refine ⟨[],rfl,List.Perm.refl _,?_⟩
+    funext x
+    have he : f = fun _ => f x := by
+      funext y
+      simpa [← assoc] using flat f d x (inv x+y)
+    rw [he,scon] at m
+    have := h x
+    change 0 = f x
+    by_cases bad : 0 = f x
+    · exact bad
+    have := Int.mul_le_mul_of_nonneg_left (show 1 ≤ f x by omega)
+      (show (0:Int) ≤ n by omega)
+    omega
+  | cons x a ih =>
+    have pos : 0 ≤ S f := by
+      unfold S
+      induction List.finRange n with
+      | nil => simp
+      | cons v l h' => rw [tc]; exact Int.add_nonneg (h v) h'
+    obtain ⟨k,hk,ok⟩ := reach f x a b d 0 (S f).toNat (by omega) (by simpa [arc])
+    let y := x + Fin.ofNat n k
+    have pb : b.Perm (y::b.erase y) := List.perm_cons_erase hk
+    let g := fun v => f v - arc x k v
+    have dg (v) : D g v = ticks a v - ticks (b.erase y) v := by
+      have e := d v
+      rw [ticks_perm pb v] at e
+      have z := darc x k v
+      simp only [ticks,tc,D,g,y] at *
+      omega
+    have l := pb.length_eq
+    simp only [List.length_cons] at l len
+    obtain ⟨w,u,t,p⟩ := ih (b.erase y) g dg (fun v => Int.sub_nonneg.mpr (ok v))
+      (by unfold g; rw [ssub,mass]; omega) (by omega)
+    refine ⟨(x,k)::w, by simp [u], (t.cons y).trans pb.symm, ?_⟩
+    funext v
+    simp only [visits,p,g]
+    omega
+theorem slack_matching (w : Walks n) (s : Nat) (m : span w = 2*n+s) (hs : s < n) :
+    (∀ v, 2 ≤ visits w v) ↔
+    ∃ g : Walks n, g.map Prod.fst = w.map Prod.fst ∧ (ends g).Perm (ends w) ∧ span g = s := by
+  let f := fun v => visits w v - 2
+  have mf : S f = s := by unfold f; rw [ssub,visits_mass,scon]; omega
+  have df (v) : D f v = ticks (w.map Prod.fst) v - ticks (ends w) v := by
+    have := visits_flow w v
+    unfold D at *
+    unfold f
+    omega
+  constructor
+  · intro h
+    obtain ⟨g,p,q,e⟩ := decompose _ _ f df (fun v => Int.sub_nonneg.mpr (h v))
+      (by omega) (by simp [ends])
+    refine ⟨g,p,q,?_⟩
+    have := visits_mass g
+    rw [e,mf] at this
+    omega
+  · rintro ⟨g,p,q,t⟩ v
+    have e : f = visits g := same_flow _ _ (by rw [visits_mass,mf,t]) (fun x => by
+      rw [df,visits_flow,p,ticks_perm q])
+    have z := visits_nonneg g v
+    rw [← e] at z
+    unfold f at z
+    omega
+theorem exchange_contact (x y : Fin n) (i j a b : Nat)
+    (h : x + Fin.ofNat n i = y + Fin.ofNat n j) :
+    let old : Walks n := [(x,i+a),(y,j+b)]
+    let alt : Walks n := [(x,i+b),(y,j+a)]
+    span old = span alt ∧ (ends old).Perm (ends alt) ∧ visits old = visits alt := by
+  have step (u v : Nat) : Fin.ofNat n (u+v) = Fin.ofNat n u + Fin.ofNat n v := by
+    apply Fin.ext
+    exact Nat.add_mod u v n
+  intro old alt
+  have m : span old = span alt := by simp [old,alt,span]; omega
+  have p : (ends old).Perm (ends alt) := by
+    simp only [old,alt,ends,List.map_cons,List.map_nil,step,← assoc,h]
+    exact List.Perm.swap _ _ _
+  refine ⟨m,p,same_flow _ _ (by rw [visits_mass,visits_mass,m]) ?_⟩
+  intro v
+  rw [visits_flow,visits_flow,ticks_perm p]
+  rfl
+def multiplicity (xs : List Nat) := (xs.map Nat.succ).prod
+theorem few_choices (xs : List Nat) (h : xs.sum ≤ 1) :
+    multiplicity xs = xs.sum+1 := by
+  induction xs with
+  | nil => simp [multiplicity]
+  | cons x xs ih =>
+    rw [List.sum_cons] at h
+    have e := ih (by omega)
+    change (xs.map Nat.succ).prod = _ at e
+    simp only [multiplicity,List.map_cons,List.prod_cons,List.sum_cons,e]
+    rcases Nat.eq_zero_or_pos x with hx|hx
+    · simp [hx]
+    · have : xs.sum = 0 := by omega
+      simp [this]
+theorem contact_bound (xs : List Nat) :
+    2*(multiplicity xs-1) ≤ multiplicity xs * xs.sum ∧
+    (2*(multiplicity xs-1) = multiplicity xs * xs.sum ↔ xs.sum ≤ 1) := by
+  by_cases e : xs.sum ≤ 1
+  · rw [few_choices xs e]
+    have h : xs.sum = 0 ∨ xs.sum = 1 := by omega
+    rcases h with h|h <;> simp [h]
+  · have p : 0 < multiplicity xs := by
+      clear e
+      induction xs with
+      | nil => simp [multiplicity]
+      | cons x xs ih => exact Nat.mul_pos (Nat.succ_pos x) ih
+    have g := Nat.mul_le_mul_left (multiplicity xs) (show 2 ≤ xs.sum by omega)
+    omega
+theorem block_budget (n s : Nat) (h : 0 < n) (xs : List Nat)
+    (positive : ∀ x ∈ xs, 0 < x) (mass_eq : xs.sum = 2*n+s)
+    (feasible : (xs.map (fun x => x % n)).sum = s) :
+    (xs.map (fun x => x / n)).sum = 2 ∧ xs.length ≤ 2+s := by
+  have e (ys : List Nat) : ys.sum =
+      (ys.map (fun x => x % n)).sum + n*(ys.map (fun x => x / n)).sum := by
+    induction ys with
+    | nil => simp
+    | cons y ys ih =>
+      simp only [List.map_cons,List.sum_cons,Nat.mul_add]
+      have := Nat.mod_add_div y n
+      omega
+  have eq : (xs.map (fun x => x / n)).sum = 2 := by
+    apply Nat.eq_of_mul_eq_mul_left h
+    have := e xs
+    omega
+  have l (ys : List Nat) (p : ∀ x ∈ ys, 0 < x) :
+      ys.length ≤ (ys.map (fun x => x / n)).sum + (ys.map (fun x => x % n)).sum := by
+    induction ys with
+    | nil => simp
+    | cons y ys ih =>
+      have a := p y (by simp)
+      have b := ih (fun x hx => p x (by simp [hx]))
+      have c : 0 < y/n ∨ 0 < y%n := by
+        by_cases d : y/n = 0
+        · have z := Nat.mod_add_div y n
+          rw [d,Nat.mul_zero] at z
+          omega
+        · exact Or.inl (Nat.pos_of_ne_zero d)
+      have nn := Nat.zero_le (y/n)
+      have nr := Nat.zero_le (y%n)
+      simp only [List.map_cons,List.sum_cons,List.length_cons]
+      omega
+  exact ⟨eq,by have := l xs positive; omega⟩
+def smallResidue (n s w : Nat) :=
+  w ≤ s ∨ (n ≤ w ∧ w ≤ n+s) ∨ (2*n ≤ w ∧ w ≤ 2*n+s)
+theorem residue_intervals (n s w : Nat) (hs : s < n) (hw : w ≤ 2*n+s) :
+    w%n ≤ s ↔ smallResidue n s w := by
+  unfold smallResidue
+  by_cases h : w<n
+  · rw [Nat.mod_eq_of_lt h]
+    omega
+  rw [Nat.mod_eq_sub_mod (by omega)]
+  by_cases h' : w-n<n
+  · rw [Nat.mod_eq_of_lt h']
+    omega
+  rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)]
+  omega
+theorem transfer_splits (t s u : Nat) (hs : s<t) (hu : u≤s+1) :
+    let n := 10*t
+    let a := 3*t
+    let b := 7*t+u-1
+    let c := 4*t
+    let d := 6*t+s+1-u
+    a+b+c+d = 2*n+s ∧
+    (0<a ∧ a<n ∧ 0<b ∧ b<n ∧ 0<c ∧ c<n ∧ 0<d ∧ d<n) ∧
+    ¬smallResidue n s a ∧ ¬smallResidue n s b ∧
+    ¬smallResidue n s c ∧ ¬smallResidue n s d ∧
+    (smallResidue n s (a+b) ↔ 0<u) ∧ ¬smallResidue n s (a+c) ∧
+    (smallResidue n s (a+d) ↔ u=0 ∧ s+1=t) := by
+  simp only [smallResidue]
+  omega
+theorem placements_rot (ls : List Nat) (f : Profile n) (t : Fin n) :
+    placements ls (rot t f) = placements ls f := by
+  induction ls generalizing f with
+  | nil =>
+    have e : (∀ x, 2 ≤ rot t f x) ↔ (∀ x, 2 ≤ f x) := by
+      constructor
+      · intro h x
+        simpa [rot] using h (x + inv t)
+      · exact fun h x => h (x+t)
+    simp only [placements,covered_spec,e]
+  | cons a ls ih =>
+    change S (fun s => placements ls (put (rot t f) (some a) s)) =
+      S (fun s => placements ls (put f (some a) s))
+    rw [← shift t (fun s => placements ls (put f (some a) s))]
+    simp only [← rot_put, ih]
+theorem any_total (a : Nat) (ls : List Nat) :
+    placements (a::ls) (fun _ : Fin n => 0) =
+    (n:Int)*placements ls (arc 0 a : Profile n) := by
+  have e (t : Fin n) :
+      placements ls (put (fun _ => 0) (some a) t) =
+      placements ls (arc (0 : Fin n) a) := by
+    have q := placements_rot ls (put (fun _ => 0) (some a) (0+t)) t
+    rw [rot_put,comm 0 t,Fin.add_zero] at q
+    rw [← q]
+    congr 1
+    funext x
+    simp [put,rot,tile]
+  change S (fun t : Fin n => placements ls (put (fun _ => 0) (some a) t)) = _
+  simp only [e,scon]
+end Circle
+namespace Circle
+abbrev Block := List Nat
+abbrev Blocks := List Block
+def cuts : Block → List (Block × Block)
+  | [] => [([],[])]
+  | x::xs => (cuts xs).map (fun p => (x::p.1,p.2)) ++
+              (cuts xs).map (fun p => (p.1,x::p.2))
+def sigma {α : Type} (l : List α) (g : α → Nat) := (l.map g).sum
+theorem cuts_size (xs : Block) : (cuts xs).length = 2^xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [cuts,ih,Nat.pow_succ]; omega
+theorem split_data (xs : Block) (p : Block × Block) (hp : p ∈ cuts xs) :
+    p.1.sum + p.2.sum = xs.sum ∧ p.1.length + p.2.length = xs.length := by
+  induction xs generalizing p with
+  | nil => simp [cuts] at hp; subst p; simp
+  | cons x xs ih =>
+    simp only [cuts,List.mem_append,List.mem_map] at hp
+    rcases hp with ⟨q,h,rfl⟩|⟨q,h,rfl⟩ <;>
+      have := ih q h <;> simp only [List.sum_cons,List.length_cons] <;> omega
+theorem sigma_mul {α : Type} (xs : List α) (f : α → Nat) (c : Nat) :
+    sigma xs (fun x => c*f x) = c*sigma xs f := by
+  induction xs <;> simp_all [sigma,Nat.mul_add]
+theorem choices_all (xs : Block) :
+    sigma (cuts xs) (fun p => (cuts p.1).length) = 3^xs.length := by
+  have e (ys : Block) : sigma (cuts ys) (fun p => 2^p.1.length) = 3^ys.length := by
+    induction ys with
+    | nil => rfl
+    | cons y ys ih =>
+      have t := sigma_mul (cuts ys) (fun p => 2^p.1.length) 2
+      simp only [sigma,cuts,List.map_append,List.sum_append,List.map_map,
+        Function.comp_def,List.length_cons,Nat.pow_succ,Nat.mul_comm _ 2] at *
+      omega
+  simp only [cuts_size,e]
+def partitions : Nat → Block → List Blocks
+  | _, [] => [[]]
+  | 0, _::_ => []
+  | k+1, x::xs =>
+    (cuts xs).flatMap fun p => (partitions k p.2).map ((x::p.1) :: ·)
+def res (n : Nat) (a : Block) := a.sum % n
+theorem parts_data (n k : Nat) (xs : Block) (bs : Blocks)
+    (h : bs ∈ partitions k xs) :
+    sigma bs List.length = xs.length ∧ sigma bs (res n) % n = res n xs := by
+  induction k generalizing xs bs with
+  | zero =>
+    cases xs with
+    | nil => simp [partitions] at h; subst bs; simp [sigma,res]
+    | cons => simp [partitions] at h
+  | succ k ih =>
+    cases xs with
+    | nil => simp [partitions] at h; subst bs; simp [sigma,res]
+    | cons x xs =>
+      simp only [partitions,List.mem_flatMap,List.mem_map] at h
+      obtain ⟨p,hp,ys,hy,rfl⟩ := h
+      obtain ⟨hl,hr⟩ := ih p.2 ys hy
+      obtain ⟨hs,he⟩ := split_data xs p hp
+      constructor
+      · simp only [sigma,List.map_cons,List.sum_cons,List.length_cons] at *
+        omega
+      · change (res n (x::p.1) + sigma ys (res n)) % n = _
+        rw [← Nat.add_mod_mod, hr]
+        unfold res
+        rw [Nat.mod_add_mod,Nat.add_mod_mod,List.sum_cons,List.sum_cons,Nat.add_assoc,hs]
+theorem feasible_step (n : Nat) (_hn : 0<n) (a : Block) (v s t : Nat)
+    (h : v%n = t) (hs : s<n) :
+    res n a + v = s ↔ res n a + t = s ∧ v=t := by
+  constructor
+  · intro e
+    rw [Nat.mod_eq_of_lt (show v<n by omega)] at h
+    omega
+  · omega
+def interaction (n : Nat) (a b : Block) : Nat :=
+  (a.length+res n a)*b.length+a.length*res n b
+def pairSum (n : Nat) : Blocks → Nat
+  | [] => 0
+  | a::bs => sigma bs (interaction n a) + pairSum n bs
+def crossWeight (n : Nat) (a v : Block) : Nat :=
+  (a.length+res n a)*v.length+a.length*res n v
+theorem cross_sum (n : Nat) (a : Block) (ys : Blocks) :
+    sigma ys (interaction n a) =
+      (a.length+res n a)*sigma ys List.length+a.length*sigma ys (res n) := by
+  induction ys with
+  | nil => simp [sigma]
+  | cons b ys ih =>
+    unfold sigma at *
+    rw [List.map_cons,List.sum_cons,ih]
+    simp only [interaction,List.map_cons,List.sum_cons,Nat.mul_add]
+    omega
+def blockMass (n : Nat) (w : Block → Nat) (bs : Blocks) : Nat :=
+  n^bs.length * (bs.map w).prod
+def directPair (n : Nat) (w : Block → Nat) (s : Nat) (bs : Blocks) : Nat × Nat :=
+  if sigma bs (res n) = s then
+    (blockMass n w bs, blockMass n w bs * pairSum n bs)
+  else (0,0)
+def bump (k c : Nat) (p : Nat × Nat) := (k*p.1, k*(p.2+c*p.1))
+def liftBlock (n : Nat) (w : Block → Nat) (s : Nat) (a v : Block) (p : Nat × Nat) :=
+  if res n a + res n v = s then bump (n*w a) (crossWeight n a v) p else (0,0)
+theorem direct_step (n : Nat) (hn : 0<n) (w : Block → Nat) (s : Nat) (hs : s<n)
+    (a v : Block) (k : Nat) (bs : Blocks) (hb : bs ∈ partitions k v) :
+    directPair n w s (a::bs) =
+    liftBlock n w s a v (directPair n w (res n v) bs) := by
+  obtain ⟨hl,hr⟩ := parts_data n k v bs hb
+  have test := feasible_step n hn a _ s _ hr hs
+  have weight : blockMass n w (a::bs) = n*w a*blockMass n w bs := by
+    simp only [blockMass,List.length_cons,List.map_cons,List.prod_cons,Nat.pow_succ]
+    ac_rfl
+  have e : sigma (a::bs) (res n) = res n a + sigma bs (res n) := by simp [sigma]
+  simp only [directPair,liftBlock,e,test,weight]
+  by_cases p : res n a + res n v = s
+  · by_cases q : sigma bs (res n) = res n v
+    · simp only [p,q,and_self,ite_true,bump,pairSum,cross_sum,hl,crossWeight]
+      simp only [Nat.mul_add,Nat.add_mul]
+      apply Prod.ext
+      · rfl
+      · dsimp
+        ac_rfl
+    · simp [p,q,bump]
+  · simp [p]
+def plusPair (x y : Nat × Nat) := (x.1+y.1,x.2+y.2)
+def sumPairs {α : Type} (l : List α) (f : α → Nat × Nat) :=
+  (sigma l fun x => (f x).1, sigma l fun x => (f x).2)
+theorem pair_cons {α : Type} (x : α) (l : List α) (f : α → Nat × Nat) :
+    sumPairs (x::l) f = plusPair (f x) (sumPairs l f) := by
+  simp [sumPairs,sigma,plusPair]
+theorem pair_map {α β : Type} (l : List α) (g : α → β) (f : β → Nat × Nat) :
+    sumPairs (l.map g) f = sumPairs l (fun a => f (g a)) := by
+  simp [sumPairs,sigma,Function.comp_def]
+theorem pair_flat {α β : Type} (l : List α) (g : α → List β) (f : β → Nat × Nat) :
+    sumPairs (l.flatMap g) f = sumPairs l (fun a => sumPairs (g a) f) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.flatMap_cons,pair_cons,← ih]
+    simp [sumPairs,plusPair,sigma]
+theorem pair_congr {α : Type} (l : List α) (f g : α → Nat × Nat)
+    (h : ∀ x ∈ l, f x = g x) : sumPairs l f = sumPairs l g := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [pair_cons,pair_cons,h a (by simp),ih (fun x hx => h x (by simp [hx]))]
+theorem lift_sum (n : Nat) (w : Block → Nat) (s : Nat) (a v : Block)
+    (ys : List Blocks) (f : Blocks → Nat × Nat) :
+    sumPairs ys (fun bs => liftBlock n w s a v (f bs)) =
+    liftBlock n w s a v (sumPairs ys f) := by
+  induction ys with
+  | nil => simp [sumPairs,sigma,liftBlock,bump]
+  | cons y ys ih =>
+    rw [pair_cons,ih,pair_cons]
+    unfold liftBlock
+    split
+    · simp only [plusPair,bump,Nat.mul_add]; congr 1; ac_rfl
+    · rfl
+def partDP (n : Nat) (w : Block → Nat) : Nat → Block → Nat × Nat
+  | _, [] => (1,0)
+  | 0, _::_ => (0,0)
+  | k+1, x::xs => sumPairs (cuts xs) (fun p =>
+      liftBlock n w (res n (x::xs)) (x::p.1) p.2 (partDP n w k p.2))
+theorem dp_exact (n : Nat) (hn : 0<n) (w : Block → Nat) (k : Nat) (xs : Block) :
+    partDP n w k xs =
+    sumPairs (partitions k xs) (directPair n w (res n xs)) := by
+  induction k generalizing xs with
+  | zero =>
+    cases xs <;> simp [partDP,partitions,directPair,sumPairs,sigma,res,blockMass,pairSum]
+  | succ k ih =>
+    cases xs with
+    | nil => simp [partDP,partitions,directPair,sumPairs,sigma,res,blockMass,pairSum]
+    | cons x xs =>
+      rw [partDP,partitions,pair_flat]
+      apply pair_congr
+      intro p _
+      rw [ih,pair_map,← lift_sum]
+      apply pair_congr
+      intro b hb
+      exact (direct_step n hn w _ (Nat.mod_lt _ hn) _ _ k _ hb).symm
+theorem flat_eq {α β : Type} (l : List α) (f g : α → List β)
+    (h : ∀ x ∈ l, f x = g x) : l.flatMap f = l.flatMap g := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.flatMap_cons,List.flatMap_cons,h a (by simp),ih (fun x hx => h x (by simp [hx]))]
+theorem partitions_stable (xs : Block) (k : Nat) (h : xs.length ≤ k) :
+    partitions k xs = partitions xs.length xs := by
+  have stable (i j : Nat) (ys : Block) (u : ys.length ≤ i) (v : ys.length ≤ j) :
+      partitions i ys = partitions j ys := by
+    induction i generalizing j ys with
+    | zero =>
+      have := List.length_eq_zero_iff.mp (show ys.length=0 by omega)
+      subst ys
+      cases j <;> rfl
+    | succ i ih =>
+      cases ys with
+      | nil => cases j <;> rfl
+      | cons y ys =>
+        simp only [List.length_cons] at u v
+        cases j with
+        | zero => omega
+        | succ j =>
+          rw [partitions,partitions]
+          apply flat_eq
+          intro p hp
+          have e := (split_data ys p hp).2
+          rw [ih j p.2 (by omega) (by omega)]
+  exact stable k _ xs h (by omega)
+def unscaled (n : Nat) (w : Block → Nat) (s : Nat) (bs : Blocks) : Nat × Nat :=
+  if sigma bs (res n) = s then
+    (n^(bs.length-1)*(bs.map w).prod,
+     n^(bs.length-2)*(bs.map w).prod * pairSum n bs)
+  else (0,0)
+theorem scale_blocks (n : Nat) (w : Block → Nat) (s : Nat) (bs : Blocks)
+    (h : bs ≠ []) :
+    directPair n w s bs =
+    let r := unscaled n w s bs
+    (n*r.1,n^2*r.2) := by
+  unfold directPair unscaled
+  split
+  · simp only [blockMass]
+    cases bs with
+    | nil => exact False.elim (h rfl)
+    | cons a bs =>
+      cases bs with
+      | nil => simp [pairSum,sigma]
+      | cons b bs =>
+        simp only [List.length_cons,Nat.succ_sub_one,
+                   Nat.pow_succ,Nat.pow_zero]
+        apply Prod.ext <;> dsimp <;> ac_rfl
+  · simp
+theorem scale_sum (n : Nat) (w : Block → Nat) (s : Nat) (L : List Blocks)
+    (h : ∀ bs ∈ L, bs ≠ []) :
+    sumPairs L (directPair n w s) =
+    let r := sumPairs L (unscaled n w s)
+    (n*r.1,n^2*r.2) := by
+  induction L with
+  | nil => simp [sumPairs,sigma]
+  | cons a L ih =>
+    simp only [pair_cons,plusPair,scale_blocks n w s a (h a (by simp)),
+      ih (fun b hb => h b (by simp [hb])),Nat.mul_add]
+theorem partition_bounds_dp (n : Nat) (hn : 0<n) (w : Block → Nat) (xs : Block)
+    (h : xs ≠ []) :
+    let r := sumPairs (partitions xs.length xs) (unscaled n w (res n xs))
+    partDP n w xs.length xs = (n*r.1,n^2*r.2) := by
+  rw [dp_exact n hn]
+  apply scale_sum
+  intro bs hb hnil
+  have u := (parts_data n xs.length xs bs hb).1
+  subst bs
+  exact h (List.length_eq_zero_iff.mp u.symm)
+def firstChoices : Block → Nat
+  | [] => 0
+  | _::xs => (cuts xs).length
+theorem first_bound (xs : Block) :
+    sigma (cuts xs) (fun p => firstChoices p.1) ≤ 3^xs.length := by
+  rw [← choices_all]
+  have b (x : Block) : firstChoices x ≤ (cuts x).length := by
+    cases x with
+    | nil => simp [firstChoices]
+    | cons x xs => rw [firstChoices,cuts_size,cuts_size,List.length_cons,Nat.pow_succ]; omega
+  generalize cuts xs = l
+  induction l with
+  | nil => exact Nat.le_refl _
+  | cons a l ih =>
+    simp only [sigma,List.map_cons,List.sum_cons] at *
+    exact Nat.add_le_add (b a.1) ih
+theorem pair_kernel (n : Nat) (a b : Block) :
+    interaction n a b =
+    a.length*b.length + b.length*res n a + a.length*res n b := by
+  simp only [interaction,Nat.add_mul,Nat.mul_comm (res n a)]
+def splitMask : Block → List Bool → Block × Block
+  | [], _ => ([],[])
+  | _::_, [] => ([],[])
+  | x::xs, b::bs =>
+    let t := splitMask xs bs
+    if b then (x::t.1,t.2) else (t.1,x::t.2)
+def allMasks : Nat → List (List Bool)
+  | 0 => [[]]
+  | k+1 => (allMasks k).map (true::·) ++ (allMasks k).map (false::·)
+theorem mask_cuts (xs : Block) :
+    cuts xs = (allMasks xs.length).map (splitMask xs) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [cuts,ih,List.length_cons,allMasks,List.map_append,List.map_map]
+    rfl
+theorem mask_members (m : Nat) (l : List Bool) : l ∈ allMasks m ↔ l.length = m := by
+  induction m generalizing l with
+  | zero => simp [allMasks]
+  | succ m ih =>
+    cases l with
+    | nil => simp [allMasks]
+    | cons b l => cases b <;> simp [allMasks,ih]
+theorem mask_nodup (m : Nat) : (allMasks m).Nodup := by
+  induction m with
+  | zero => simp [allMasks]
+  | succ m ih =>
+    simp only [allMasks,List.nodup_append]
+    refine ⟨ih.map (true::·) (by intro x y h e; exact h (List.cons.inj e).2),
+      ih.map (false::·) (by intro x y h e; exact h (List.cons.inj e).2),?_⟩
+    simp
+end Circle

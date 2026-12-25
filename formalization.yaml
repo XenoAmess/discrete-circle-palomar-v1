@@ -1,0 +1,50 @@
+version: "v0.4"
+project:
+  name: Exact Counts for Double Coverage of a Discrete Circle
+  description: >-
+    Count placements of prescribed labelled arcs that cover every site
+    on a discrete circle at least twice. We formalize the characterization
+    using endpoint multisets, a recurrence when total length exceeds two
+    turns by one site, a sparse algorithm, and a partition recurrence.
+  authors: [Jin Xu]
+  responsible_maintainers: [Jin Xu]
+  license: MIT
+repository:
+  role: substantive-development
+classification:
+  arxiv: [math.CO, math.PR]
+  msc2020: [60D05, 05A15, 05A05]
+sources:
+  - title: Exact Counts for Double Coverage of a Discrete Circle
+    type: article
+    id: 10.5281/zenodo.25625007
+    location: https://doi.org/10.5281/zenodo.25625007
+    relationship: formalizes
+    authors: [Jin Xu]
+    note: Preprint v1 and its companion archive, with additional proofs developed after publication.
+status:
+  scope: >-
+    All 110 declarations listed in theorems.json. The independent
+    statement file imports only Std. Solution contains no placeholders.
+    The correspondence table distinguishes complete claims from partial results.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: [propext, Classical.choice, Quot.sound]
+automation:
+  methods:
+    - method: agent
+      models: [GPT-6]
+      framework: OpenAI Codex
+      tool_setup: >-
+        Codex assisted with mathematical research, literature searches, proofs,
+        the paper, Lean development, computation, module port and verification.
+        The proofs use Lean 4.37.1 and its bundled Std.
+  notes: Jin Xu is the responsible maintainer.
+review:
+  status: self-assessed
+fidelity:
+  divergences: >-
+    Slots in a list distinguish arc labels even with equal lengths. Endpoints
+    are compared as multisets for the existence criterion. A block is encoded
+    by choosing occurrences in a list. The development is partial. It does
+    not claim the full probabilistic limit laws or all diagram identities.
