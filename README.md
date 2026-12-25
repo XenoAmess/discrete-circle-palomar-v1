@@ -1,18 +1,73 @@
 # Exact Counts for Double Coverage of a Discrete Circle
 
-Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
+Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [PDF](https://zenodo.org/records/25625007/preview/main.pdf) · [Proof map](verification.json)
 
-The inputs with a third-order correction in Appendix C.
+For labelled arcs of total length 2n + s, with 0 ≤ s < n, fix the first start and count placements covering each site at least twice. The table links the results in the paper to their formal statements and proofs. Each proof link points to a fixed commit.
 
-This proof unit covers the named theorems of HigherCheck. The source includes
-their transitive dependencies. Run `lake build` with Lean 4.37.1.
-The statement file contains the placeholders required by Comparator.
-Solution contains the proofs. Both modules import only Std.
-The list in [theorems.json](theorems.json) links each target to source locations.
+The 25 successful full Palomar preflights below cover 1,976 distinct Lean declarations, including supporting lemmas. The map groups the mathematical results of the paper, examples and appendices into 18 topics. The Zenodo v1 archive contains the initial 86 declarations. This repository records the subsequent proof work against the same paper.
 
-The formalization is partial. This snapshot is one of several units checked
-separately. See [earlier scope](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/44c8694901464b327b29f307d22ad1bf4bfe7e7b/RESULTS.md),
-[previous preflight](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51768096150)
-and the public [check history](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions).
-Mechanical checks cover the named statements. See formalization.yaml for AI use.
-The proof code is licensed under MIT.
+## Reading the proofs
+
+| Part of the paper | Lean entry points |
+| --- | --- |
+| §2.1. Matching with slack arcs | [`slack_matching`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L927) |
+| Theorem 1. Bounds and both equality conditions | [`bounds_placements`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/c9f6846386e0b0c38894376bb80263ccc6c35145/Solution.lean#L8844), [`uniformSh`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/c9f6846386e0b0c38894376bb80263ccc6c35145/Solution.lean#L8763) |
+| §2. Partition recurrence and cost | [`partition_bounds_dp`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L1325), [`first_bound`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L1338) |
+| Theorem 2. Integer polynomial, degree and leading term | [`exact_polynomialTP`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/f3a255c7236df5aef0a3f9ba2eb3b7af37a4878b/Solution.lean#L8081), [`degree_exactTP`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/f3a255c7236df5aef0a3f9ba2eb3b7af37a4878b/Solution.lean#L8048) |
+| §4.1. Moving one unit of length | [`transfer_ratio`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/15c80a60cec064149d90b49bd1107d87492a66b9/Solution.lean#L4266), [`transfer_finite`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/15c80a60cec064149d90b49bd1107d87492a66b9/Solution.lean#L4386) |
+| Theorem 3. Typical counts, averages and conditioning | [`typical_mean`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/74183be5313a65207371facf2973edeee6b4f601/Solution.lean#L9629), [`abstractAvg`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/d41e49569be3afe735d784e38cc3a2b56105081a/Solution.lean#L5845) |
+| Theorem 9. Signed recurrence | [`exact_count`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L395), [`fast_correct`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L614) |
+| Translation, excess and complementation | [`all_starts`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L413), [`excess`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L323), [`complement`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L437) |
+| Appendix B. Recursion size | [`fast_size`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L681) |
+| §§3 and 5. Cycle constraints | [`cycle_mod`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L1785), [`cycle_occurrences`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L1844) |
+| Theorem 4. Quadratic and positivity | [`dQuadratic_input`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/0a3b542e0f77a3ad1c370fd0e2a27e2b290505db/Solution.lean#L4928), [`dQuad_positive`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/0a3b542e0f77a3ad1c370fd0e2a27e2b290505db/Solution.lean#L4635) |
+| Theorem 5. Unordered pairings and crossings | [`pPairedInput`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/557a2cf6efb9ac8cb6e0cb10cb83a73fb38b0c08/Solution.lean#L8444), [`xPlacements`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/73add6055df2c826ab878700943a9bf1fe31079d/Solution.lean#L9418), [`inputEnl`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/e461cd6e0e32ff7e2b4445973676277e8cb0f6f8/Solution.lean#L8628), [`pOrderBounds`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/557a2cf6efb9ac8cb6e0cb10cb83a73fb38b0c08/Solution.lean#L8096) |
+| Corollary 7. At most three splits | [`corollarySevenFinish`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/73add6055df2c826ab878700943a9bf1fe31079d/Solution.lean#L9715), [`totalWeightThree`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/e13477cc4f180b4985a32e9ef157d44df09fcf6d/Solution.lean#L9862), [`individualWeightThree`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/e13477cc4f180b4985a32e9ef157d44df09fcf6d/Solution.lean#L9881) |
+| Theorem 8. Four arcs and extrema | [`four_count`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L2371), [`four_extremes`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L2404) |
+| Appendix A. Balancing on even circles | [`balance_moves`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L2440) |
+| Proposition 6. Unbounded correction order | [`regular_formula`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L3091), [`last_nonzero`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L3498) |
+| Examples and counterexamples | [`trillion`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L688), [`reversal`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L703), [`unit_transfer`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/9d8b71d1a89cbe452c5141e0b76b39df1138299e/Solution.lean#L765) |
+| Appendix C. Tables and direct counts | [`tab_totals`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/caf34aca7e837b4984831d0ea2fda2ba5919bebd/Solution.lean#L407), [`bit_result_correct`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/aa844ff43000a15675696e613781bcb8f4159830/Solution.lean#L1271), [`bit_unique_count`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/aa844ff43000a15675696e613781bcb8f4159830/Solution.lean#L1889), [`higher_entry`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/16e5d23cd0628f42c6353eda223400cf6af733dd/Solution.lean#L1083), [`higher_totals`](https://github.com/XenoAmess/discrete-circle-palomar-v1/blob/16e5d23cd0628f42c6353eda223400cf6af733dd/Solution.lean#L1067) |
+
+In Appendix C the two tests have 1,677 and 1,117 inputs. The 254 common inputs are checked once, leaving 2,540 distinct direct counts. The higher-order test establishes the existence of a correction of order at least three on exactly 37 of the 878 inputs without a three-way partition. The checks use Lean definitions of the mathematical objects. They do not certify a Python runtime or the translation from prose to Lean.
+
+## Reproduction and scope
+
+Each snapshot is a self-contained project. Select a commit below, check it out in a fresh directory and run `lake build` and `lake env leanchecker Solution` with Lean 4.37.1 and the bundled standard library. Repeat for the other snapshots to reproduce the full set. A build of the default branch alone checks only the most recent unit.
+
+* `Challenge.lean` provides statement placeholders for Comparator. `Solution.lean` contains the actual proofs. The two modules import Std independently. Some units exceed the preferred size for human review of the statement file. These warnings are recorded in the reports.
+* Each result link above opens the proof in a fixed file. The label on an individual snapshot describes only that unit. Use this index to find the other parts of the paper.
+* The full preflights use the default Lean kernel, con-ron with `--verified`, and nanoda. They establish the formal statements and do not imply permanent registration or peer review. The workflow uses the [pinned Palomar pipeline](https://github.com/PalomarRegistry/PalomarSubmission/commit/b3d78093e93301e243d36678236afbfa3bced66a).
+* In [verification.json](verification.json), look up a declaration under `proofs` to find the immutable commit and the line numbers in both Lean files. Each item in `checks` identifies the workflow and SHA-256 of its report. Early units overlap. Counts in the last column include repeated targets.
+
+## Verified snapshots
+
+| Scope | Source | Full preflight | Targets |
+| --- | --- | --- | ---: |
+| Matching, recurrences, partition counts and polynomial construction | [`9d8b71d1`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/9d8b71d1a89cbe452c5141e0b76b39df1138299e) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51763468881) | 261 |
+| Four arcs and the regular family | [`15c80a60`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/15c80a60cec064149d90b49bd1107d87492a66b9) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51766877788) | 182 |
+| Transfer and length averages | [`44c86949`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/44c8694901464b327b29f307d22ad1bf4bfe7e7b) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51768096150) | 176 |
+| Sieve, Residue | [`a3ff4f62`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/a3ff4f6275e6ac609b51f7549617f70d2728f9d0) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51770484905) | 29 |
+| Splice, Crossing | [`e0d54852`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/e0d54852c844b0a9955d734f82592427a4e816cf) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51770716171) | 95 |
+| Spacing, Drops | [`81fb8b19`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/81fb8b19ce922bb39d527ac87e32426a593267a4) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771116991) | 144 |
+| Separated, Mean | [`d41e4956`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/d41e49569be3afe735d784e38cc3a2b56105081a) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771285031) | 100 |
+| Orders, Avoid | [`bcc00ac4`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/bcc00ac42614028979a34ac5a27afc16fb1ca32b) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771347506) | 119 |
+| Points, Positions | [`54eebdf6`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/54eebdf65f38dc329a59ec87374c948c604cb2c4) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771409176) | 26 |
+| Diagram | [`0a3b542e`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/0a3b542e0f77a3ad1c370fd0e2a27e2b290505db) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771996978) | 108 |
+| Paths | [`e1d0a890`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/e1d0a8904771ee99eb87bd446879a0b2cd8ae403) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51772421861) | 65 |
+| Unsplit | [`7b76a829`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/7b76a8290968cde620c14023a225a875a4d2a83b) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771689855) | 28 |
+| Fibres, Interaction, Sharp, Bounds | [`c9f68463`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/c9f6846386e0b0c38894376bb80263ccc6c35145) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51772639073) | 78 |
+| Polynomial | [`c5e5f8b6`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/c5e5f8b6165e1b42df1ada8dfc9a9827c5d16d16) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51771740416) | 15 |
+| Tables | [`caf34aca`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/caf34aca7e837b4984831d0ea2fda2ba5919bebd) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51772034557) | 12 |
+| Glue | [`74183be5`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/74183be5313a65207371facf2973edeee6b4f601) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51772100013) | 2 |
+| Leading, Maximal, Orbits, CandidateLayer, Top | [`f3a255c7`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/f3a255c7236df5aef0a3f9ba2eb3b7af37a4878b) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51772671601) | 67 |
+| Bits, BitCases | [`aa844ff4`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/aa844ff43000a15675696e613781bcb8f4159830) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774715231) | 237 |
+| Few | [`f20399ab`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/f20399ab300a3e36e60858762884610396a3e4cf) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774461645) | 96 |
+| Enlarge | [`e461cd6e`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/e461cd6e0e32ff7e2b4445973676277e8cb0f6f8) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774529219) | 48 |
+| Recover, Draw | [`4eba877d`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/4eba877d67849dafc542b33a07edffc85aa8ea49) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774411837) | 79 |
+| PairSum | [`557a2cf6`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/557a2cf6efb9ac8cb6e0cb10cb83a73fb38b0c08) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774569590) | 66 |
+| PairCross, FewFinish | [`73add605`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/73add6055df2c826ab878700943a9bf1fe31079d) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51774641559) | 51 |
+| FewShapes | [`e13477cc`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/e13477cc4f180b4985a32e9ef157d44df09fcf6d) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51775333712) | 48 |
+| HigherCheck | [`16e5d23c`](https://github.com/XenoAmess/discrete-circle-palomar-v1/tree/16e5d23cd0628f42c6353eda223400cf6af733dd) | [pass](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51775571841) | 86 |
+
+The mathematical source is the linked preprint. AI assistance is disclosed in the paper and in each snapshot's `formalization.yaml`. The proof code is licensed under MIT.
