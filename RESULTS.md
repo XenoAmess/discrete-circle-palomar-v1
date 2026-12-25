@@ -1,32 +1,34 @@
 # Statements in this proof unit
 
-The finite vertex and placement models, and relabelling of counts.
+Unsplit data and the one-cycle count.
 
 | Declaration | Statement | Proof |
 |---|---|---|
-| Circle.valPT | [line 448](Challenge.lean#L448) | [line 5729](Solution.lean#L5729) |
-| Circle.selfPT | [line 450](Challenge.lean#L450) | [line 5732](Solution.lean#L5732) |
-| Circle.memPT | [line 453](Challenge.lean#L453) | [line 5736](Solution.lean#L5736) |
-| Circle.allPT | [line 455](Challenge.lean#L455) | [line 5740](Solution.lean#L5740) |
-| Circle.rowFluxPT | [line 456](Challenge.lean#L456) | [line 5742](Solution.lean#L5742) |
-| Circle.revPT | [line 459](Challenge.lean#L459) | [line 5762](Solution.lean#L5762) |
-| Circle.inRangePT | [line 462](Challenge.lean#L462) | [line 5782](Solution.lean#L5782) |
-| Circle.injectPT | [line 465](Challenge.lean#L465) | [line 5786](Solution.lean#L5786) |
-| Circle.positivePT | [line 468](Challenge.lean#L468) | [line 5792](Solution.lean#L5792) |
-| Circle.uniquePT | [line 470](Challenge.lean#L470) | [line 5796](Solution.lean#L5796) |
-| Circle.limitPT | [line 474](Challenge.lean#L474) | [line 5804](Solution.lean#L5804) |
-| Circle.coverPT | [line 479](Challenge.lean#L479) | [line 5811](Solution.lean#L5811) |
-| Circle.lengthPT | [line 481](Challenge.lean#L481) | [line 5819](Solution.lean#L5819) |
-| Circle.sievePT | [line 484](Challenge.lean#L484) | [line 5824](Solution.lean#L5824) |
-| Circle.mark_filterPos | [line 495](Challenge.lean#L495) | [line 5837](Solution.lean#L5837) |
-| Circle.match_equivPos | [line 497](Challenge.lean#L497) | [line 5848](Solution.lean#L5848) |
-| Circle.enumPos | [line 502](Challenge.lean#L502) | [line 5882](Solution.lean#L5882) |
-| Circle.enum_domainPos | [line 506](Challenge.lean#L506) | [line 5890](Solution.lean#L5890) |
-| Circle.etaPos | [line 511](Challenge.lean#L511) | [line 5898](Solution.lean#L5898) |
-| Circle.cons_injPos | [line 513](Challenge.lean#L513) | [line 5902](Solution.lean#L5902) |
-| Circle.expand_ndPos | [line 516](Challenge.lean#L516) | [line 5909](Solution.lean#L5909) |
-| Circle.expand_memPos | [line 518](Challenge.lean#L518) | [line 5919](Solution.lean#L5919) |
-| Circle.expand_totPos | [line 522](Challenge.lean#L522) | [line 5933](Solution.lean#L5933) |
-| Circle.visits_consPos | [line 525](Challenge.lean#L525) | [line 5941](Solution.lean#L5941) |
-| Circle.place_listPos | [line 528](Challenge.lean#L528) | [line 5947](Solution.lean#L5947) |
-| Circle.placementsPos | [line 533](Challenge.lean#L533) | [line 5979](Solution.lean#L5979) |
+| Circle.filterCutsUspl | [line 492](Challenge.lean#L492) | [line 6490](Solution.lean#L6490) |
+| Circle.feasibleUspl | [line 494](Challenge.lean#L494) | [line 6507](Solution.lean#L6507) |
+| Circle.disjointUspl | [line 497](Challenge.lean#L497) | [line 6522](Solution.lean#L6522) |
+| Circle.words_memUspl | [line 505](Challenge.lean#L505) | [line 6552](Solution.lean#L6552) |
+| Circle.words_uniqueUspl | [line 507](Challenge.lean#L507) | [line 6558](Solution.lean#L6558) |
+| Circle.anchor_uniqueUspl | [line 510](Challenge.lean#L510) | [line 6566](Solution.lean#L6566) |
+| Circle.anchor_memUspl | [line 512](Challenge.lean#L512) | [line 6569](Solution.lean#L6569) |
+| Circle.site_mapUspl | [line 514](Challenge.lean#L514) | [line 6576](Solution.lean#L6576) |
+| Circle.map_siteUspl | [line 516](Challenge.lean#L516) | [line 6580](Solution.lean#L6580) |
+| Circle.walkUspl | [line 518](Challenge.lean#L518) | [line 6586](Solution.lean#L6586) |
+| Circle.product_totUspl | [line 520](Challenge.lean#L520) | [line 6594](Solution.lean#L6594) |
+| Circle.fullUspl | [line 523](Challenge.lean#L523) | [line 6598](Solution.lean#L6598) |
+| Circle.tot_congrUspl | [line 526](Challenge.lean#L526) | [line 6606](Solution.lean#L6606) |
+| Circle.anchoredUspl | [line 528](Challenge.lean#L528) | [line 6609](Solution.lean#L6609) |
+| Circle.swapUspl | [line 531](Challenge.lean#L531) | [line 6627](Solution.lean#L6627) |
+| Circle.countUspl | [line 533](Challenge.lean#L533) | [line 6638](Solution.lean#L6638) |
+| Circle.fin_readUspl | [line 539](Challenge.lean#L539) | [line 6668](Solution.lean#L6668) |
+| Circle.fin_walkUspl | [line 541](Challenge.lean#L541) | [line 6672](Solution.lean#L6672) |
+| Circle.fin_siteUspl | [line 544](Challenge.lean#L544) | [line 6680](Solution.lean#L6680) |
+| Circle.fin_headUspl | [line 546](Challenge.lean#L546) | [line 6683](Solution.lean#L6683) |
+| Circle.placementsUspl | [line 548](Challenge.lean#L548) | [line 6691](Solution.lean#L6691) |
+| Circle.rowUspl | [line 555](Challenge.lean#L555) | [line 6720](Solution.lean#L6720) |
+| Circle.uniqueUspl | [line 560](Challenge.lean#L560) | [line 6732](Solution.lean#L6732) |
+| Circle.columnUspl | [line 566](Challenge.lean#L566) | [line 6749](Solution.lean#L6749) |
+| Circle.match_countUspl | [line 569](Challenge.lean#L569) | [line 6770](Solution.lean#L6770) |
+| Circle.chooseUspl | [line 575](Challenge.lean#L575) | [line 6779](Solution.lean#L6779) |
+| Circle.singleUspl | [line 576](Challenge.lean#L576) | [line 6783](Solution.lean#L6783) |
+| Circle.baselineUspl | [line 581](Challenge.lean#L581) | [line 6794](Solution.lean#L6794) |
