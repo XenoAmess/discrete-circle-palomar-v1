@@ -2994,6 +2994,112 @@ theorem supergraphSV (t h : E → V) (u v : A → V) (ys : List A)
   exact conn _ _ (px.symm.trans py)
 end Circle
 namespace Circle
+variable {V E A : Type} {r s n m : Nat}
+def shortResT (r s n m : Nat) (a b : Times) :=
+  ∀ xs : List Nat, xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+    (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u
+theorem nonemptyResT (a b : Times) :
+    shortResT r s n m a b ↔
+    ∀ xs : List Nat, xs ≠ [] → xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+      (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u := by
+  refine ⟨fun eq xs _ => eq xs, ?_⟩
+  intro eq xs nd sub u hu
+  by_cases h : xs = []
+  · simp [h]
+  exact eq xs h nd sub u hu
+def weightResT (n : Nat) [NeZero n] (a : Times) (label : E → Option Nat) (e : E) : Fin n :=
+  match label e with
+  | none => inv 1
+  | some i => Fin.ofNat n (a i)
+theorem gainResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E) :
+    gainSum (weightResT n a label) w + Fin.ofNat n (w.filter (fun e => (label e).isNone)).length =
+    Fin.ofNat n ((w.filterMap label).map a).sum := by
+  induction w with
+  | nil => simp [gainSum]
+  | cons e w ih =>
+    rw [gainSum,weightResT,List.filter_cons,List.filterMap_cons]
+    cases label e with
+    | none =>
+      simp only [show (none : Option Nat).isNone = true from rfl,ite_true,List.length_cons,plus_one]
+      rw [assoc,← assoc (gainSum _ _),ih,comm,assoc,ai,Fin.add_zero]
+    | some i =>
+      simp only [show (some i).isNone = false from rfl,Bool.false_eq_true,ite_false,List.map_cons,List.sum_cons]
+      rw [assoc,ih]
+      exact Fin.ext (Nat.add_mod _ _ _).symm
+theorem zeroResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E)
+    (h : (w.filter (fun e => (label e).isNone)).length < n) :
+    gainSum (weightResT n a label) w = 0 ↔
+      ((w.filterMap label).map a).sum % n = (w.filter (fun e => (label e).isNone)).length := by
+  rw [← Nat.mod_eq_of_lt h]
+  change _ ↔ (Fin.ofNat n ((w.filterMap label).map a).sum).val =
+    (Fin.ofNat n (w.filter (fun e => (label e).isNone)).length).val
+  rw [← Fin.ext_iff,← gainResT]
+  constructor
+  · intro e
+    rw [e,Fin.zero_add]
+  · intro e
+    exact ((move _ _ _).mp e).trans (ai _)
+theorem nodupResT (label : E → Option A)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (w : List E) (nd : w.Nodup) : (w.filterMap label).Nodup := by
+  refine List.Pairwise.filterMap label ?_ nd
+  rintro e f ne i p j q rfl
+  exact ne (inj e f i p q)
+theorem walkResT [NeZero n] [NeZero m] (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b)
+    (w : List E) (nd : w.Nodup) :
+    gainSum (weightResT n a label) w = 0 ↔ gainSum (weightResT m b label) w = 0 := by
+  have sub : w.filterMap label ⊆ List.range r := by
+    intro i hi
+    obtain ⟨e,_,p⟩ := List.mem_filterMap.mp hi
+    exact List.mem_range.mpr (lt e i p)
+  have bound : (w.filter (fun e => (label e).isNone)).length ≤ s := by
+    have dn : (w.filter (fun e => (label e).isNone)).Nodup := List.Pairwise.filter _ nd
+    refine Nat.le_trans (dn.length_le_of_subset ?_) size
+    intro e he
+    exact cover e (Option.isNone_iff_eq_none.mp (List.mem_filter.mp he).2)
+  rw [zeroResT a label w (Nat.lt_of_le_of_lt bound hn),
+      zeroResT b label w (Nat.lt_of_le_of_lt bound hm)]
+  exact eq _ (nodupResT label inj w nd) sub _ bound
+theorem transferResT [NeZero n] [NeZero m] (t h : E → V) (d : E → Fin n) (f : E → Fin m)
+    (test : ∀ w : List E, w.Nodup → (gainSum d w = 0 ↔ gainSum f w = 0)) :
+    simpleTest t h d ↔ simpleTest t h f := by
+  have nd (w : List E) (p : (w.map t).Nodup) : w.Nodup :=
+    List.Pairwise.of_map t (fun _ _ ne e => ne (congrArg t e)) p
+  exact ⟨fun a x w hw p => (test w (nd w p)).mp (a x w hw p),
+    fun a x w hw p => (test w (nd w p)).mpr (a x w hw p)⟩
+theorem simpleResT [NeZero n] [NeZero m] (t h : E → V) (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest t h (weightResT n a label) ↔ simpleTest t h (weightResT m b label) :=
+  transferResT t h _ _ (walkResT label back inj lt cover size a b hn hm eq)
+theorem projectResT [NeZero n] (d : E → Fin n) (ys : List A) (w : List (edgesSV E ys)) :
+    gainSum (dispSV d ys) w = gainSum d (w.filterMap Sum.getLeft?) := by
+  induction w with
+  | nil => rfl
+  | cons e w ih => cases e <;> simp [gainSum,dispSV,List.filterMap_cons,ih]
+theorem sieveResT [NeZero n] [NeZero m] (t h : E → V) (p q : A → V) (ys : List A)
+    (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT n a label) ys) ↔
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT m b label) ys) := by
+  apply transferResT
+  intro w nd
+  rw [projectResT,projectResT]
+  apply walkResT label back inj lt cover size a b hn hm eq
+  refine nodupResT _ ?_ w nd
+  intro e f i x y
+  exact (Sum.getLeft?_eq_some_iff.mp x).trans (Sum.getLeft?_eq_some_iff.mp y).symm
+end Circle
+namespace Circle
 variable {α : Type}
 def orbitSpl (p : α → α) (x y : α) :=
   ∀ F : α → Prop, F x → (∀ z, F z → F (p z)) → F y
@@ -3717,880 +3823,6 @@ theorem no_split_contactSpl (A : Fin r → Nat) (s : Nat) (hs : s<n)
   · obtain ⟨P,u,_⟩ := cut_of_contactSpl A s hs x p g anchor v i j (Fin.ne_of_lt a) b d
     exact ⟨P,u⟩
   exact ⟨_,orbit_feasibleSpl A s hs _ _ _ _ v i j d⟩
-end Circle
-namespace Circle
-def chooseSpc : Nat → Nat → Nat
-  | _, 0 => 1
-  | 0, _+1 => 0
-  | n+1, k+1 => chooseSpc n k + chooseSpc n (k+1)
-theorem chooseSpc_zero {n k : Nat} (e : n < k) : chooseSpc n k = 0 := by
-  induction n generalizing k with
-  | zero => cases k <;> simp_all [chooseSpc]
-  | succ n ih =>
-    cases k with
-    | zero => omega
-    | succ k => rw [chooseSpc,ih (show n < k by omega),ih (show n < k+1 by omega)]
-theorem chooseSpc_self (n : Nat) : chooseSpc n n = 1 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [chooseSpc,ih,chooseSpc_zero (Nat.lt_succ_self n)]
-theorem chooseSpc_next (n : Nat) : chooseSpc (n+1) n = n+1 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [chooseSpc,ih,chooseSpc_self]
-def fallSpc (n : Nat) : Nat → Nat
-  | 0 => 1
-  | k+1 => (n-k) * fallSpc n k
-theorem chooseSpc_fall (n k : Nat) : factorial k * chooseSpc n k = fallSpc n k := by
-  induction n generalizing k with
-  | zero =>
-    cases k with
-    | zero => rfl
-    | succ k => simp [chooseSpc,fallSpc]
-  | succ n ih =>
-    cases k with
-    | zero => simp [chooseSpc,fallSpc,factorial]
-    | succ k =>
-      rw [chooseSpc,Nat.mul_add,ih,factorial,Nat.mul_assoc,ih,fallSpc]
-      by_cases h : k ≤ n
-      · have e : fallSpc (n+1) (k+1) = (n+1) * fallSpc n k := by
-          clear ih h
-          induction k with
-          | zero => simp [fallSpc]
-          | succ j hj =>
-            rw [fallSpc,hj,fallSpc,Nat.succ_sub_succ_eq_sub]
-            ac_rfl
-        rw [e,← Nat.add_mul,show k+1+(n-k)=n+1 by omega]
-      · rw [← ih,chooseSpc_zero (show n < k by omega),fallSpc]
-        simp [show n+1-k=0 by omega]
-theorem nodupMapSpc {α β : Type} {L : List α} (f : α → β)
-    (nd : L.Nodup) (inj : ∀ a ∈ L, ∀ b ∈ L, f a = f b → a=b) :
-    (L.map f).Nodup := by
-  apply List.pairwise_map.mpr
-  exact nd.imp_of_mem (fun ha hb ne e => ne (inj _ ha _ hb e))
-theorem subsetSpc {α : Type} {L R : List α} (nd : L.Nodup) (sub : ∀ a ∈ L, a ∈ R) :
-    L.length ≤ R.length := by
-  classical
-  induction L generalizing R with
-  | nil => simp
-  | cons a L ih =>
-    obtain ⟨m,q⟩ := List.nodup_cons.mp nd
-    have h := sub a List.mem_cons_self
-    have e := ih (R := R.erase a) q (fun b hb =>
-      (List.mem_erase_of_ne (show b ≠ a by rintro rfl; exact m hb)).mpr
-        (sub b (List.mem_cons_of_mem a hb)))
-    rw [List.length_erase_of_mem h] at e
-    have := List.length_pos_of_mem h
-    simp only [List.length_cons]
-    omega
-def addSpc : Nat → Nat → Block → Block
-  | _, _, [] => []
-  | 0, b, x::xs => (x+b)::xs
-  | k+1, b, x::xs => x :: addSpc k b xs
-theorem addSpc_inj (k b : Nat) (xs ys : Block) :
-    addSpc k b xs = addSpc k b ys → xs=ys := by
-  induction k generalizing xs ys with
-  | zero => cases xs <;> cases ys <;> simp [addSpc]
-  | succ k ih =>
-    cases xs <;> cases ys <;> simp [addSpc]
-    grind
-def posSpc (xs : Block) := ∀ a ∈ xs, 0 < a
-def compsSpc : Nat → Nat → List Block
-  | 0, 0 => [[]]
-  | 0, _+1 => []
-  | _+1, 0 => []
-  | r+1, t+1 => (compsSpc r t).map (1 :: ·) ++
-      (compsSpc (r+1) t).map (addSpc 0 1)
-theorem mem_compsSpc (r t : Nat) (xs : Block) :
-    xs ∈ compsSpc r t ↔ xs.length = r ∧ xs.sum = t ∧ posSpc xs := by
-  induction t generalizing r xs with
-  | zero =>
-    cases r <;> cases xs with
-    | nil => simp [compsSpc,posSpc]
-    | cons a l =>
-      simp [compsSpc,posSpc] <;> omega
-  | succ t ih =>
-    cases r with
-    | zero => cases xs <;> simp [compsSpc]
-    | succ r =>
-      rw [compsSpc,List.mem_append,List.mem_map,List.mem_map]
-      constructor
-      · rintro (⟨l,m,rfl⟩ | ⟨l,m,rfl⟩)
-        · obtain ⟨q,g,h⟩ := (ih _ _).mp m
-          simp [q,g,posSpc, Nat.add_comm]
-          exact h
-        · obtain ⟨q,g,h⟩ := (ih _ _).mp m
-          cases l with
-          | nil => simp at q
-          | cons a l =>
-            simp only [addSpc,List.length_cons,List.sum_cons] at *
-            refine ⟨q,by omega,?_⟩
-            simp [posSpc] at *
-            exact h.2
-      · cases xs with
-        | nil => simp
-        | cons a l =>
-          simp only [List.length_cons,List.sum_cons,posSpc,List.forall_mem_cons]
-          rintro ⟨e,g,h,p⟩
-          by_cases one : a=1
-          · subst a
-            exact Or.inl ⟨l,(ih _ _).mpr ⟨by omega, by omega,p⟩,rfl⟩
-          · refine Or.inr ⟨(a-1)::l,(ih _ _).mpr ⟨e,?_,?_⟩,?_⟩
-            · rw [List.sum_cons]; omega
-            · simp only [posSpc,List.forall_mem_cons]; exact ⟨by omega,p⟩
-            · simp [addSpc,show a-1+1=a by omega]
-theorem nodup_compsSpc (r t : Nat) : (compsSpc r t).Nodup := by
-  induction t generalizing r with
-  | zero => cases r <;> simp [compsSpc]
-  | succ t ih =>
-    cases r with
-    | zero => simp [compsSpc]
-    | succ r =>
-      rw [compsSpc,List.nodup_append]
-      refine ⟨nodupMapSpc _ (ih _) (by simp),nodupMapSpc _ (ih _) (fun a _ b _ => addSpc_inj _ _ a b),?_⟩
-      intro a ha b hb
-      obtain ⟨xs,_,rfl⟩ := List.mem_map.mp ha
-      obtain ⟨ys,hm,rfl⟩ := List.mem_map.mp hb
-      obtain ⟨u,_,p⟩ := (mem_compsSpc _ _ _).mp hm
-      cases ys with
-      | nil => simp at u
-      | cons y ys =>
-        have := p y List.mem_cons_self
-        simp [addSpc]
-        omega
-theorem count_compsSpc (r t : Nat) (h : 0<r) (ht : 0<t) :
-    (compsSpc r t).length = chooseSpc (t-1) (r-1) := by
-  induction t generalizing r with
-  | zero => omega
-  | succ t ih =>
-    cases r with
-    | zero => omega
-    | succ r =>
-      rw [compsSpc,List.length_append,List.length_map,List.length_map]
-      cases t with
-      | zero => cases r <;> simp [compsSpc,chooseSpc]
-      | succ t =>
-        rw [ih (r+1) (by omega) (by omega)]
-        cases r with
-        | zero => simp [compsSpc,chooseSpc]
-        | succ r => rw [ih (r+1) (by omega) (by omega)]; simp [chooseSpc]
-def weakSpc (r t : Nat) := (compsSpc r (t+r)).map (List.map Nat.pred)
-theorem shiftSumSpc (xs : Block) (b : Nat) :
-    (xs.map (· + b)).sum = xs.sum + xs.length*b := by
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    rw [List.map_cons,List.sum_cons,ih,List.length_cons,Nat.succ_mul,List.sum_cons]
-    omega
-theorem shiftPosSpc (xs : Block) (h : posSpc xs) :
-    (xs.map Nat.pred).map (· + 1) = xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [posSpc,List.forall_mem_cons] at h
-    rw [List.map_cons,List.map_cons,ih h.2, show x.pred+1=x from Nat.succ_pred_eq_of_pos h.1]
-theorem mem_weakSpc (r t : Nat) (xs : Block) :
-    xs ∈ weakSpc r t ↔ xs.length = r ∧ xs.sum = t := by
-  rw [weakSpc,List.mem_map]
-  constructor
-  · rintro ⟨ys,m,rfl⟩
-    obtain ⟨p,q,h⟩ := (mem_compsSpc _ _ _).mp m
-    have e := shiftSumSpc (ys.map Nat.pred) 1
-    rw [shiftPosSpc ys h,List.length_map] at e
-    rw [List.length_map]
-    omega
-  · rintro ⟨p,q⟩
-    refine ⟨xs.map (·+1),(mem_compsSpc _ _ _).mpr ?_,?_⟩
-    · rw [List.length_map,shiftSumSpc]
-      simp [p,q,posSpc]
-    · simp [Function.comp_def]
-theorem nodup_weakSpc (r t : Nat) : (weakSpc r t).Nodup := by
-  apply nodupMapSpc _ (nodup_compsSpc _ _)
-  intro a ha b hb e
-  have q := congrArg (List.map (·+1)) e
-  rw [shiftPosSpc a ((mem_compsSpc _ _ _).mp ha).2.2,
-    shiftPosSpc b ((mem_compsSpc _ _ _).mp hb).2.2] at q
-  exact q
-theorem count_weakSpc (r t : Nat) (h : 0 < r) :
-    (weakSpc r t).length = chooseSpc (t+r-1) (r-1) := by
-  rw [weakSpc,List.length_map,count_compsSpc r (t+r) h (by omega)]
-def capSpc (n : Nat) : Nat → Block → Bool
-  | 0, _ => true
-  | _+1, [] => true
-  | k+1, x::xs => decide (x < n) && capSpc n k xs
-def boundedSpc (n k r t : Nat) := (compsSpc r t).filter (capSpc n k)
-def admSpc (n r s : Nat) := boundedSpc n r r (2*n+s)
-theorem capSpc_all (n : Nat) (xs : Block) :
-    capSpc n xs.length xs ↔ ∀ x ∈ xs, x < n := by
-  induction xs <;> simp_all [capSpc]
-theorem admSpc_iff (n r s : Nat) (xs : Block) :
-    xs ∈ admSpc n r s ↔ xs.length = r ∧ xs.sum = 2*n+s ∧
-      ∀ a ∈ xs, 0 < a ∧ a < n := by
-  rw [admSpc,boundedSpc,List.mem_filter,mem_compsSpc]
-  by_cases e : xs.length = r
-  · subst r
-    rw [capSpc_all]
-    unfold posSpc
-    grind
-  · simp [e]
-theorem boundedSpc_nodup (n k r t : Nat) : (boundedSpc n k r t).Nodup :=
-  (nodup_compsSpc r t).filter _
-theorem capSpc_push (n k : Nat) (xs : Block) (h : k < xs.length)
-    (p : posSpc xs) (c : capSpc n k xs) :
-    (addSpc k (n-1) xs).length = xs.length ∧
-    (addSpc k (n-1) xs).sum = xs.sum + (n-1) ∧
-    posSpc (addSpc k (n-1) xs) ∧
-    capSpc n k (addSpc k (n-1) xs) ∧ ¬capSpc n (k+1) (addSpc k (n-1) xs) := by
-  induction k generalizing xs with
-  | zero =>
-    cases xs with
-    | nil => simp at h
-    | cons x xs =>
-      simp [addSpc,capSpc,posSpc] at *
-      grind
-  | succ k ih =>
-    cases xs with
-    | nil => simp at h
-    | cons x xs =>
-      simp only [capSpc,Bool.and_eq_true,decide_eq_true_eq,posSpc,List.forall_mem_cons,
-        List.length_cons] at c p h
-      obtain ⟨l,m,u,v,w⟩ := ih xs (by omega) p.2 c.2
-      simp only [addSpc,capSpc,Bool.and_eq_true,decide_eq_true_eq,posSpc,List.forall_mem_cons,
-        List.sum_cons,List.length_cons]
-      exact ⟨by omega,by omega,⟨p.1,u⟩,⟨c.1,v⟩,fun e => w e.2⟩
-theorem capSpc_pull (n k : Nat) (xs : Block) (p : posSpc xs) (c : capSpc n k xs) :
-    capSpc n (k+1) xs ∨
-    ∃ ys, ys.length = xs.length ∧ ys.sum + (n-1) = xs.sum ∧ posSpc ys ∧
-      capSpc n k ys ∧ addSpc k (n-1) ys = xs := by
-  induction k generalizing xs with
-  | zero =>
-    cases xs with
-    | nil => left; rfl
-    | cons x xs =>
-      by_cases e : x < n
-      · left; simp [capSpc,e]
-      right
-      refine ⟨(x-(n-1))::xs,?_⟩
-      simp only [List.length_cons,List.sum_cons,posSpc,List.forall_mem_cons,capSpc,addSpc] at *
-      grind
-  | succ k ih =>
-    cases xs with
-    | nil => left; rfl
-    | cons x xs =>
-      simp only [capSpc,Bool.and_eq_true,decide_eq_true_eq,posSpc,List.forall_mem_cons] at c p
-      rcases ih xs p.2 c.2 with e|⟨ys,l,u,v,w,q⟩
-      · left; simp [capSpc,c.1,e]
-      right
-      refine ⟨x::ys,?_⟩
-      simp only [capSpc,Bool.and_eq_true,decide_eq_true_eq,addSpc,List.sum_cons,
-        List.length_cons,posSpc,List.forall_mem_cons] at *
-      grind
-theorem capSpc_down (n k : Nat) (xs : Block) (e : capSpc n (k+1) xs) :
-    capSpc n k xs := by
-  induction k generalizing xs with
-  | zero => rfl
-  | succ k ih =>
-    cases xs with
-    | nil => rfl
-    | cons x xs =>
-      simp only [capSpc,Bool.and_eq_true] at *
-      exact ⟨e.1,ih _ e.2⟩
-theorem boundedSpc_step (n k r t : Nat) (h : k<r) :
-    (boundedSpc n (k+1) r (t+(n-1))).length + (boundedSpc n k r t).length =
-      (boundedSpc n k r (t+(n-1))).length := by
-  let A := boundedSpc n (k+1) r (t+(n-1))
-  let B := (boundedSpc n k r t).map (addSpc k (n-1))
-  let C := boundedSpc n k r (t+(n-1))
-  have ab (x) (m : x ∈ B) : x ∈ C ∧ ¬capSpc n (k+1) x := by
-    obtain ⟨ys,y,rfl⟩ := List.mem_map.mp m
-    obtain ⟨p,c⟩ := List.mem_filter.mp y
-    obtain ⟨u,v,w⟩ := (mem_compsSpc _ _ _).mp p
-    obtain ⟨l,s,z,d,e⟩ := capSpc_push n k ys (by omega) w c
-    exact ⟨List.mem_filter.mpr ⟨(mem_compsSpc _ _ _).mpr ⟨l.trans u,by omega,z⟩,d⟩,e⟩
-  have nd : (A ++ B).Nodup := by
-    rw [List.nodup_append]
-    refine ⟨boundedSpc_nodup _ _ _ _,nodupMapSpc _ (boundedSpc_nodup _ _ _ _)
-      (fun x _ y _ => addSpc_inj _ _ x y),?_⟩
-    rintro x a y b rfl
-    exact (ab x b).2 (List.mem_filter.mp a).2
-  have e : (A ++ B).length = C.length := by
-    apply Nat.le_antisymm
-    · apply subsetSpc nd
-      intro x m
-      rcases List.mem_append.mp m with a|b
-      · obtain ⟨p,c⟩ := List.mem_filter.mp a
-        exact List.mem_filter.mpr ⟨p,capSpc_down _ _ _ c⟩
-      · exact (ab x b).1
-    · apply subsetSpc (boundedSpc_nodup _ _ _ _)
-      intro x m
-      obtain ⟨p,c⟩ := List.mem_filter.mp m
-      obtain ⟨u,v,w⟩ := (mem_compsSpc _ _ _).mp p
-      rw [List.mem_append]
-      rcases capSpc_pull n k x w c with d|⟨ys,l,g,z,j,a⟩
-      · exact Or.inl (List.mem_filter.mpr ⟨p,d⟩)
-      · exact Or.inr (List.mem_map.mpr ⟨ys,List.mem_filter.mpr
-          ⟨(mem_compsSpc _ _ _).mpr ⟨l.trans u,by omega,z⟩,j⟩,a⟩)
-  rw [List.length_append,List.length_map] at e
-  exact e
-theorem capSpc_early (n k : Nat) (xs : Block) (p : posSpc xs)
-    (h : xs.sum+1 < n + xs.length) : capSpc n k xs := by
-  induction xs generalizing k with
-  | nil => cases k <;> rfl
-  | cons x xs ih =>
-    cases k with
-    | zero => rfl
-    | succ k =>
-      have aux (l : Block) (q : posSpc l) : l.length ≤ l.sum := by
-        induction l with
-        | nil => simp
-        | cons y l j =>
-          simp only [posSpc,List.forall_mem_cons] at q
-          have := j q.2
-          rw [List.length_cons,List.sum_cons]; omega
-      simp only [List.sum_cons,List.length_cons,posSpc,List.forall_mem_cons] at h p
-      have := aux xs p.2
-      simp only [capSpc,Bool.and_eq_true,decide_eq_true_eq]
-      exact ⟨by omega,ih _ p.2 (by omega)⟩
-theorem boundedSpc_base (n k r t : Nat) (hr : 0<r) (ht : 0<t)
-    (h : k=0 ∨ t+1<n+r) :
-    (boundedSpc n k r t).length = chooseSpc (t-1) (r-1) := by
-  have e : boundedSpc n k r t = compsSpc r t := by
-    rw [boundedSpc,List.filter_eq_self]
-    intro x m
-    obtain ⟨q,s,p⟩ := (mem_compsSpc _ _ _).mp m
-    rcases h with rfl|h
-    · rfl
-    · exact capSpc_early _ _ _ p (by omega)
-  rw [e,count_compsSpc _ _ hr ht]
-theorem chooseSpc_one (k : Nat) : chooseSpc k 1 = k := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [chooseSpc,chooseSpc,ih,Nat.add_comm]
-theorem boundedSpc_low (n k r s : Nat) (h : k ≤ r) (hr : 3 ≤ r) (hs : s<n) :
-    (boundedSpc n k r (n+s+1)).length + k*chooseSpc (s+1) (r-1) =
-      chooseSpc (n+s) (r-1) := by
-  induction k with
-  | zero => simp [boundedSpc_base n 0 r (n+s+1) (by omega) (by omega) (Or.inl rfl)]
-  | succ k ih =>
-    have e := boundedSpc_step n k r (s+2) h
-    rw [show s+2+(n-1)=n+s+1 by omega,boundedSpc_base n k r (s+2) (by omega) (by omega)
-      (Or.inr (by omega)),show s+2-1=s+1 by omega] at e
-    rw [Nat.succ_mul]
-    have := ih (by omega)
-    omega
-theorem boundedSpc_high (n k r s : Nat) (h : k ≤ r) (hr : 3 ≤ r) (hs : s<n) :
-    (boundedSpc n k r (2*n+s)).length + k*chooseSpc (n+s) (r-1) =
-      chooseSpc (2*n+s-1) (r-1) + chooseSpc k 2 * chooseSpc (s+1) (r-1) := by
-  induction k with
-  | zero => simp [boundedSpc_base n 0 r (2*n+s) (by omega) (by omega) (Or.inl rfl),chooseSpc]
-  | succ k ih =>
-    have e := boundedSpc_step n k r (n+s+1) h
-    rw [show n+s+1+(n-1)=2*n+s by omega] at e
-    have := ih (by omega)
-    have := boundedSpc_low n k r s (by omega) hr hs
-    rw [Nat.succ_mul k,show chooseSpc (k+1) 2 = k+chooseSpc k 2 by rw [chooseSpc,chooseSpc_one],
-      Nat.add_mul k]
-    omega
-theorem count_admSpc (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
-    (admSpc n r s).length + r*chooseSpc (n+s) (r-1) =
-      chooseSpc (2*n+s-1) (r-1) + chooseSpc r 2 * chooseSpc (s+1) (r-1) :=
-  boundedSpc_high n r r s (Nat.le_refl _) hr hs
-def masksSpc := allMasks
-def weaveSpc : List Bool → Block → Block → Block
-  | true::l, x::xs, ys => x::weaveSpc l xs ys
-  | false::l, xs, y::ys => y::weaveSpc l xs ys
-  | _, _, _ => []
-theorem mask_weaveSpc (a : Block) (m : List Bool) (h : m.length=a.length) :
-    m.count true = (splitMask a m).1.length ∧
-    weaveSpc m (splitMask a m).1 (splitMask a m).2 = a := by
-  induction a generalizing m with
-  | nil => simp at h; simp [h,splitMask,weaveSpc]
-  | cons z a ih =>
-    cases m with
-    | nil => simp at h
-    | cons b m =>
-      obtain ⟨e,q⟩ := ih m (by simpa using h)
-      cases b <;> simp [splitMask,weaveSpc,e,q]
-theorem mask_cutsSpc (a x y : Block) (p : (x,y) ∈ cuts a) :
-    ∃ m ∈ masksSpc a.length, m.count true = x.length ∧ weaveSpc m x y = a := by
-  rw [mask_cuts] at p
-  obtain ⟨m,h,q⟩ := List.mem_map.mp p
-  have e := mask_weaveSpc a m ((mask_members _ _).mp h)
-  rw [q] at e
-  exact ⟨m,h,e⟩
-theorem masks_lengthSpc (r : Nat) : (masksSpc r).length = 2^r := by
-  induction r with
-  | zero => rfl
-  | succ r ih => unfold masksSpc at *; simp [allMasks,ih,Nat.pow_succ]; omega
-theorem flat_sizeSpc {α β : Type} (l : List α) (f : α → List β) (m : Nat)
-    (h : ∀ x ∈ l, (f x).length = m) :
-    (l.flatMap f).length = l.length * m := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    rw [List.flatMap_cons,List.length_append,h _ List.mem_cons_self,
-      ih (fun y p => h _ (List.mem_cons_of_mem x p)),List.length_cons,Nat.succ_mul,Nat.add_comm]
-def wordsSpc (n : Nat) : Nat → List Block
-  | 0 => [[]]
-  | k+1 => (List.range n).flatMap fun x => (wordsSpc n k).map (x :: ·)
-theorem words_lengthSpc (n k : Nat) : (wordsSpc n k).length = n^k := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [wordsSpc,flat_sizeSpc _ _ (n^k) (by simp [ih]),List.length_range,Nat.pow_succ,Nat.mul_comm]
-theorem words_memSpc (n k : Nat) (xs : Block) :
-    xs ∈ wordsSpc n k ↔ xs.length = k ∧ ∀ x ∈ xs, x < n := by
-  induction k generalizing xs with
-  | zero => cases xs <;> simp [wordsSpc]
-  | succ k ih =>
-    cases xs with
-    | nil => simp [wordsSpc]
-    | cons x xs =>
-      simp only [wordsSpc,List.mem_flatMap,List.mem_map,List.mem_range,ih,List.cons.injEq,
-        List.length_cons,List.forall_mem_cons]
-      grind
-def sumsSpc (n s : Nat) : Block :=
-  (List.range 3).flatMap fun j => (List.range (s+1)).map (fun b => j*n+b)
-theorem sums_countSpc (n s : Nat) : (sumsSpc n s).length = 3*(s+1) := by
-  rw [sumsSpc,flat_sizeSpc _ _ (s+1) (by simp),List.length_range]
-theorem sums_coverSpc (n s t : Nat) (hs : s<n) (u : t ≤ 2*n+s) (p : t%n ≤ s) :
-    t ∈ sumsSpc n s := by
-  have e := Nat.div_add_mod t n
-  have q : t/n < 3 := by
-    exact (Nat.div_lt_iff_lt_mul (by omega)).mpr (by omega)
-  refine List.mem_flatMap.mpr ⟨t/n,List.mem_range.mpr q,
-    List.mem_map.mpr ⟨t%n,List.mem_range.mpr (by omega),?_⟩⟩
-  rw [Nat.mul_comm]; exact e
-def decodeSpc (n s : Nat) (m : List Bool) (t : Nat) (w : Block) : Block :=
-  let u := w.take (m.count true - 1)
-  let v := w.drop (m.count true - 1)
-  weaveSpc m ((t-u.sum)::u) ((2*n+s-t-v.sum)::v)
-def overSpc (n r s : Nat) :=
-  (masksSpc r).flatMap fun m =>
-    (sumsSpc n s).flatMap fun t => (wordsSpc n (r-2)).map (decodeSpc n s m t)
-theorem over_countSpc (n r s : Nat) :
-    (overSpc n r s).length = 2^r * (3*(s+1)) * n^(r-2) := by
-  rw [overSpc,flat_sizeSpc _ _ (3*(s+1)*n^(r-2)),masks_lengthSpc,Nat.mul_assoc (2^r)]
-  intro x _
-  rw [flat_sizeSpc _ _ (n^(r-2)),sums_countSpc]
-  simp [words_lengthSpc]
-theorem cuts_memSpc (a x y : Block) (p : (x,y) ∈ cuts a) (z : Nat) (h : z ∈ x ∨ z ∈ y) :
-    z ∈ a := by
-  induction a generalizing x y with
-  | nil => simp [cuts] at p; simp [p.1,p.2] at h
-  | cons k a ih =>
-    simp only [cuts,List.mem_append,List.mem_map] at p
-    rcases p with ⟨⟨u,v⟩,p,hp⟩|⟨⟨u,v⟩,p,hp⟩ <;>
-      cases hp <;> simp only [List.mem_cons] at h ⊢ <;> grind
-def splitSpc (n s : Nat) (a : Block) : Bool :=
-  (cuts a).any fun p => !p.1.isEmpty && !p.2.isEmpty && decide (res n p.1 ≤ s)
-theorem split_iffSpc (n s : Nat) (a : Block) :
-    splitSpc n s a ↔ ∃ x y, (x,y) ∈ cuts a ∧ x ≠ [] ∧ y ≠ [] ∧ x.sum % n ≤ s := by
-  simp only [splitSpc,List.any_eq_true,Bool.and_eq_true,Bool.not_eq_true',
-    List.isEmpty_eq_false_iff,res]
-  constructor
-  · rintro ⟨⟨x,y⟩,p,⟨u,v⟩,e⟩; exact ⟨x,y,p,u,v,of_decide_eq_true e⟩
-  · rintro ⟨x,y,p,u,v,e⟩; exact ⟨(x,y),p,⟨u,v⟩,decide_eq_true e⟩
-theorem cut_decodeSpc (n r s : Nat) (a x y : Block) (b : List Bool)
-    (p : a ∈ admSpc n r s) (m : (x,y) ∈ cuts a) (u : x ≠ []) (v : y ≠ [])
-    (c : b.count true = x.length) (w : weaveSpc b x y = a) :
-    a ∈ (wordsSpc n (r-2)).map (decodeSpc n s b x.sum) := by
-  obtain ⟨l,g,d⟩ := (admSpc_iff _ _ _ _).mp p
-  obtain ⟨q,f⟩ := split_data a (x,y) m
-  cases x with
-  | nil => contradiction
-  | cons x xs =>
-    cases y with
-    | nil => contradiction
-    | cons y ys =>
-      simp only [List.sum_cons,List.length_cons] at q f c
-      refine List.mem_map.mpr ⟨xs++ys,?_,?_⟩
-      · rw [words_memSpc,List.length_append]
-        refine ⟨by omega,?_⟩
-        intro z hz
-        apply (d _ (cuts_memSpc _ _ _ m z ?_)).2
-        simp only [List.mem_append] at hz
-        simp only [List.mem_cons]
-        grind
-      · simp only [decodeSpc,List.sum_cons,c,Nat.add_sub_cancel,List.take_left,List.drop_left]
-        rw [show 2*n+s-(x+xs.sum)-ys.sum=y by omega]
-        exact w
-theorem fixed_boundSpc (n r s t : Nat) (b : List Bool) (l : b.length=r) :
-    ((admSpc n r s).filter (fun a =>
-      let p := splitMask a b
-      !p.1.isEmpty && !p.2.isEmpty && (p.1.sum == t))).length ≤ n^(r-2) := by
-  have size : ((wordsSpc n (r-2)).map (decodeSpc n s b t)).length = n^(r-2) := by
-    rw [List.length_map,words_lengthSpc]
-  rw [← size]
-  apply subsetSpc ((boundedSpc_nodup _ _ _ _).filter _)
-  intro a ha
-  obtain ⟨p,q⟩ := List.mem_filter.mp ha
-  have h := ((admSpc_iff _ _ _ _).mp p).1
-  have w := mask_weaveSpc a b (l.trans h.symm)
-  have m : splitMask a b ∈ cuts a := by
-    rw [mask_cuts]
-    exact List.mem_map.mpr ⟨b,(mask_members _ _).mpr (l.trans h.symm),rfl⟩
-  simp only [Bool.and_eq_true,Bool.not_eq_true',List.isEmpty_eq_false_iff,beq_iff_eq] at q
-  rw [← q.2]
-  exact cut_decodeSpc n r s a _ _ b p m q.1.1 q.1.2 w.1 w.2
-theorem over_allSpc (n r s : Nat) (hs : s<n) (a : Block)
-    (p : a ∈ admSpc n r s) (h : splitSpc n s a) : a ∈ overSpc n r s := by
-  obtain ⟨l,g,_⟩ := (admSpc_iff _ _ _ _).mp p
-  obtain ⟨x,y,m,u,v,e⟩ := (split_iffSpc _ _ _).mp h
-  have q : x.sum+y.sum=a.sum := (split_data a (x,y) m).1
-  obtain ⟨b,hb,c,w⟩ := mask_cutsSpc a x y m
-  rw [l] at hb
-  exact List.mem_flatMap.mpr ⟨b,hb,List.mem_flatMap.mpr ⟨x.sum,
-    sums_coverSpc n s _ hs (by omega) e,cut_decodeSpc n r s a x y b p m u v c w⟩⟩
-theorem split_boundSpc (n r s : Nat) (hs : s<n) :
-    ((admSpc n r s).filter (splitSpc n s)).length ≤ 2^r * (3*(s+1)) * n^(r-2) := by
-  rw [← over_countSpc]
-  apply subsetSpc ((boundedSpc_nodup _ _ _ _).filter _)
-  intro a m
-  obtain ⟨p,h⟩ := List.mem_filter.mp m
-  exact over_allSpc n r s hs a p h
-def legsSpc (n s : Nat) : Nat → Block → Prop
-  | x, [] => x+s<n
-  | x, y::ys => x+s<y ∧ legsSpc n s y ys
-def distSpc (n s : Nat) : Nat → Block → Block
-  | x, [] => [n-x-s]
-  | x, y::ys => (y-x-s)::distSpc n s y ys
-def sitesSpc (s : Nat) : Nat → Block → Block
-  | _, [] => []
-  | _, [_] => []
-  | x, a::b::l => (x+s+a)::sitesSpc s (x+s+a) (b::l)
-theorem legs_lowerSpc (n s x : Nat) (ys : Block) (h : legsSpc n s x ys) :
-    x+s<n ∧ ∀ y ∈ ys, x+s<y := by
-  induction ys generalizing x with
-  | nil => simp [legsSpc] at *; exact h
-  | cons y ys ih =>
-    rw [legsSpc] at h
-    obtain ⟨e,f⟩ := ih y h.2
-    rw [List.forall_mem_cons]
-    exact ⟨by omega,h.1,fun z hz => Nat.lt_trans (by omega) (f z hz)⟩
-theorem legs_orderSpc (n s x : Nat) (ys : Block) :
-    legsSpc n s x ys ↔ (∀ y ∈ x::ys, y+s<n) ∧
-      (x::ys).Pairwise (fun u v => u+s<v) := by
-  induction ys generalizing x with
-  | nil => simp [legsSpc]
-  | cons y ys ih =>
-    rw [List.forall_mem_cons,List.pairwise_cons,← and_assoc]
-    constructor
-    · intro e
-      obtain ⟨p,q⟩ := legs_lowerSpc n s x _ e
-      rw [legsSpc] at e
-      obtain ⟨a,b⟩ := (ih y).mp e.2
-      exact ⟨⟨⟨p,a⟩,q⟩,b⟩
-    · rintro ⟨⟨⟨_,a⟩,q⟩,b⟩
-      exact ⟨q y List.mem_cons_self,(ih y).mpr ⟨a,b⟩⟩
-theorem legs_buildSpc (n s x : Nat) (ys : Block) (h : legsSpc n s x ys) :
-    (distSpc n s x ys).length = ys.length+1 ∧ posSpc (distSpc n s x ys) ∧
-    x+(ys.length+1)*s+(distSpc n s x ys).sum=n ∧ sitesSpc s x (distSpc n s x ys)=ys := by
-  induction ys generalizing x with
-  | nil =>
-    rw [legsSpc] at h
-    simp [distSpc,posSpc,sitesSpc]
-    omega
-  | cons y ys ih =>
-    rw [legsSpc] at h
-    obtain ⟨p,q,e,f⟩ := ih y h.2
-    rw [distSpc,List.length_cons,List.length_cons,List.sum_cons,Nat.succ_mul (ys.length+1)]
-    refine ⟨by omega,?_,by omega,?_⟩
-    · simp only [posSpc,List.forall_mem_cons]
-      exact ⟨by omega,q⟩
-    · generalize distSpc n s y ys = a at *
-      cases a with
-      | nil => simp at p
-      | cons b l =>
-        rw [sitesSpc,show x+s+(y-x-s)=y by omega,f]
-theorem legs_distSpc (n s x : Nat) (as : Block) (p : posSpc as)
-    (q : as ≠ []) (e : x+as.length*s+as.sum=n) :
-    (sitesSpc s x as).length+1 = as.length ∧ legsSpc n s x (sitesSpc s x as) ∧
-      distSpc n s x (sitesSpc s x as)=as := by
-  induction as generalizing x with
-  | nil => contradiction
-  | cons a l ih =>
-    simp only [posSpc,List.forall_mem_cons] at p
-    cases l with
-    | nil =>
-      simp only [List.sum_cons,List.sum_nil,List.length_cons,List.length_nil] at e
-      simp [sitesSpc,legsSpc,distSpc]
-      omega
-    | cons b l =>
-      rw [List.length_cons,Nat.succ_mul,List.sum_cons] at e
-      obtain ⟨d,h,g⟩ := ih (x+s+a) p.2 (by simp) (by omega)
-      rw [sitesSpc,legsSpc,distSpc,List.length_cons,List.length_cons,g,d]
-      exact ⟨rfl,⟨by omega,h⟩,by congr 1; omega⟩
-def rowsSpc (n r s : Nat) := (compsSpc r (n-r*s)).map (sitesSpc s 0)
-theorem gap_dataSpc (n r s : Nat) (hr : 0<r) (a : Block) (h : a ∈ compsSpc r (n-r*s)) :
-    (sitesSpc s 0 a).length+1=r ∧ legsSpc n s 0 (sitesSpc s 0 a) ∧
-      distSpc n s 0 (sitesSpc s 0 a)=a := by
-  obtain ⟨l,e,p⟩ := (mem_compsSpc _ _ _).mp h
-  have u : 0<a.sum := by
-    cases a with
-    | nil => simp at l; omega
-    | cons a as => have := p a List.mem_cons_self; rw [List.sum_cons]; omega
-  have g := legs_distSpc n s 0 a p (fun f => by simp [f] at u) (by rw [l]; omega)
-  rwa [l] at g
-theorem rows_nodupSpc (n r s : Nat) (hr : 0<r) : (rowsSpc n r s).Nodup := by
-  apply nodupMapSpc _ (nodup_compsSpc _ _)
-  intro a ha b hb e
-  have q := (gap_dataSpc n r s hr a ha).2.2
-  rw [e,(gap_dataSpc n r s hr b hb).2.2] at q
-  exact q.symm
-theorem rows_memSpc (n r s : Nat) (hr : 0<r) (ys : Block) :
-    ys ∈ rowsSpc n r s ↔ ys.length+1=r ∧ legsSpc n s 0 ys := by
-  rw [rowsSpc,List.mem_map]
-  constructor
-  · rintro ⟨a,p,rfl⟩
-    obtain ⟨l,h,_⟩ := gap_dataSpc n r s hr a p
-    exact ⟨l,h⟩
-  · rintro ⟨l,h⟩
-    obtain ⟨q,u,e,v⟩ := legs_buildSpc n s 0 ys h
-    rw [l] at e
-    exact ⟨_,(mem_compsSpc _ _ _).mpr ⟨by omega,by omega,u⟩,v⟩
-theorem rows_countSpc (n r s : Nat) (hr : 2 ≤ r) :
-    (rowsSpc n r s).length = chooseSpc (n-r*s-1) (r-1) := by
-  rw [rowsSpc,List.length_map]
-  by_cases h : 0<n-r*s
-  · exact count_compsSpc _ _ (by omega) h
-  · rw [chooseSpc_zero (show n-r*s-1 < r-1 by omega),show n-r*s=0 by omega]
-    cases r with
-    | zero => omega
-    | succ r => rfl
-theorem nodupFlatSpc {α β : Type} (l : List α) (f : α → List β) (q : l.Nodup)
-    (nd : ∀ x ∈ l, (f x).Nodup)
-    (dis : ∀ x ∈ l, ∀ y ∈ l, ∀ z ∈ f x, z ∈ f y → x=y) : (l.flatMap f).Nodup := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    obtain ⟨m,d⟩ := List.nodup_cons.mp q
-    rw [List.flatMap_cons,List.nodup_append]
-    simp only [List.forall_mem_cons] at nd dis
-    refine ⟨nd.1,ih d nd.2 (fun y hy => (dis.2 y hy).2),?_⟩
-    rintro z hz a ha rfl
-    obtain ⟨y,p,u⟩ := List.mem_flatMap.mp ha
-    exact m ((dis.1.2 y p _ hz u).symm ▸ p)
-def anchorSpc (n r : Nat) := (wordsSpc n (r-1)).map (0 :: ·)
-theorem nodup_wordsSpc (n k : Nat) : (wordsSpc n k).Nodup := by
-  induction k with
-  | zero => simp [wordsSpc]
-  | succ k ih =>
-    rw [wordsSpc]
-    apply nodupFlatSpc _ _ List.nodup_range
-    · intro x _
-      exact nodupMapSpc _ ih (by simp)
-    · intro x _ y _ z hx hy
-      obtain ⟨a,_,rfl⟩ := List.mem_map.mp hx
-      obtain ⟨b,_,e⟩ := List.mem_map.mp hy
-      exact (List.cons.inj e).1.symm
-theorem nodup_anchorSpc (n r : Nat) : (anchorSpc n r).Nodup :=
-  nodupMapSpc _ (nodup_wordsSpc _ _) (by simp)
-theorem count_anchorSpc (n r : Nat) : (anchorSpc n r).length = n^(r-1) := by
-  rw [anchorSpc,List.length_map,words_lengthSpc]
-def shuffleSpc (ys : Block) :=
-  (schedules (fun _ => 0) ys (List.replicate ys.length 0)).map (0 :: ·)
-theorem shuffle_memSpc (a ys : Block) :
-    a ∈ shuffleSpc ys ↔ ∃ xs, a=0::xs ∧ xs.Perm ys := by
-  have eq (xs) : xs ∈ schedules (fun _ => 0) ys (List.replicate ys.length 0) ↔
-      xs.Perm ys := by
-    rw [schedule_iff _ _ _ _ (by simp)]
-    refine and_iff_left_of_imp (fun h => ?_)
-    rw [← h.length_eq]
-    clear h
-    induction xs <;> simp_all [List.replicate_succ,allowedD]
-  rw [shuffleSpc,List.mem_map]
-  simp only [eq]
-  grind
-theorem shuffle_sizeSpc (ys : Block) : (shuffleSpc ys).length = factorial ys.length := by
-  rw [shuffleSpc,List.length_map]
-  generalize e : ys.length = k
-  induction k generalizing ys with
-  | zero => rfl
-  | succ k ih =>
-    rw [List.replicate_succ,schedules,flat_sizeSpc _ _ (factorial k)]
-    · rw [show readyD (fun _ => 0) ys 0 = ys by simp [readyD],e,factorial]
-    · intro i h
-      rw [List.length_map,ih]
-      rw [List.length_erase_of_mem ((ready_iff _ _ _ _).mp h).1,e]
-      simp
-def startsSpc (n r s : Nat) := (rowsSpc n r s).flatMap shuffleSpc
-theorem mem_startsSpc (n r s : Nat) (a : Block) (hr : 0<r) :
-    a ∈ startsSpc n r s ↔ ∃ u v : Block, a=0::u ∧ u.Perm v ∧ (0::v).length=r ∧
-      (∀ x ∈ 0::v, x+s<n) ∧ (0::v).Pairwise (fun x y => x+s<y) := by
-  rw [startsSpc,List.mem_flatMap]
-  simp only [rows_memSpc n r s hr,shuffle_memSpc,legs_orderSpc,List.length_cons]
-  constructor
-  · rintro ⟨v,⟨l,g⟩,u,e,p⟩
-    exact ⟨u,v,e,p,l,g⟩
-  · rintro ⟨u,v,e,p,l,g⟩
-    exact ⟨v,⟨l,g⟩,u,e,p⟩
-theorem subset_startsSpc (n r s : Nat) (hr : 0<r) : startsSpc n r s ⊆ anchorSpc n r := by
-  intro a h
-  obtain ⟨u,v,rfl,p,l,b,_⟩ := (mem_startsSpc n r s _ hr).mp h
-  refine List.mem_map.mpr ⟨u,(words_memSpc _ _ _).mpr ⟨?_,?_⟩,rfl⟩
-  · rw [p.length_eq,← l]; simp
-  · intro x hx
-    have := b x (List.mem_cons_of_mem 0 (p.mem_iff.mp hx))
-    omega
-theorem nodup_startsSpc (n r s : Nat) (hr : 0<r) : (startsSpc n r s).Nodup := by
-  have ord (v) (h : v ∈ rowsSpc n r s) : v.Pairwise (fun x y => x+s<y) :=
-    (List.pairwise_cons.mp ((legs_orderSpc n s 0 v).mp ((rows_memSpc _ _ _ hr v).mp h).2).2).2
-  apply nodupFlatSpc _ _ (rows_nodupSpc _ _ _ hr)
-  · intro x hx
-    have nd : x.Nodup := (ord x hx).imp (by intro a b h; omega)
-    exact nodupMapSpc _ (schedule_nodup _ _ _ nd) (by simp)
-  · intro x hx y hy a u v
-    obtain ⟨l,rfl,p⟩ := (shuffle_memSpc _ _).mp u
-    obtain ⟨b,e,q⟩ := (shuffle_memSpc _ _).mp v
-    cases e
-    exact List.Perm.eq_of_pairwise (by intros; omega) (ord x hx) (ord y hy) (p.symm.trans q)
-theorem count_startsSpc (n r s : Nat) (hr : 2 ≤ r) :
-    (startsSpc n r s).length = factorial (r-1) * chooseSpc (n-r*s-1) (r-1) := by
-  rw [startsSpc,flat_sizeSpc _ _ (factorial (r-1)),rows_countSpc _ _ _ hr,Nat.mul_comm]
-  intro x h
-  have e := ((rows_memSpc _ _ _ (by omega) x).mp h).1
-  rw [shuffle_sizeSpc,show x.length=r-1 by omega]
-theorem empty_startsSpc (n r s : Nat) (hr : 2 ≤ r) (e : n<r*(s+1)) :
-    startsSpc n r s = [] := by
-  rw [Nat.mul_add,Nat.mul_one] at e
-  rw [← List.length_eq_zero_iff,count_startsSpc _ _ _ hr,
-    chooseSpc_zero (show n-r*s-1 < r-1 by omega),Nat.mul_zero]
-theorem split_resSpc (n s u v : Nat) (hs : s<n) (e : u+v=2*n+s) :
-    u%n ≤ s ↔ u%n + v%n = s := by
-  have q : (u%n + v%n)%n=s := by
-    rw [← Nat.add_mod,e,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
-  have a := Nat.mod_lt u (show 0<n by omega)
-  have b := Nat.mod_lt v (show 0<n by omega)
-  by_cases c : u%n + v%n < n
-  · rw [Nat.mod_eq_of_lt c] at q; omega
-  · rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)] at q; omega
-theorem flip_cutSpc (a u v : Block) (h : (u,v) ∈ cuts a) : (v,u) ∈ cuts a := by
-  induction a generalizing u v with
-  | nil => simp [cuts] at *; exact h.symm
-  | cons x xs ih =>
-    rw [cuts,List.mem_append,List.mem_map,List.mem_map] at h ⊢
-    rcases h with ⟨⟨b,c⟩,p,k⟩|⟨⟨b,c⟩,p,k⟩
-    · cases k
-      exact Or.inr ⟨(c,b),ih _ _ p,rfl⟩
-    · cases k
-      exact Or.inl ⟨(c,b),ih _ _ p,rfl⟩
-theorem unit_cutSpc (a : Block) :
-    (cuts a).filter (fun p => p.2.isEmpty) = [(a,[])] := by
-  induction a with
-  | nil => rfl
-  | cons x xs ih => simp [cuts,List.filter_map,Function.comp_def,ih]
-theorem unit_partSpc (k : Nat) (a : Block) (h : a ≠ []) : [a] ∈ partitions (k+1) a := by
-  cases a with
-  | nil => contradiction
-  | cons x xs =>
-    have q : (xs,[]) ∈ (cuts xs).filter (fun p => p.2.isEmpty) := by rw [unit_cutSpc]; simp
-    rw [partitions,List.mem_flatMap]
-    refine ⟨(xs,[]),(List.mem_filter.mp q).1,List.mem_map.mpr ⟨[],?_,rfl⟩⟩
-    cases k <;> simp [partitions]
-theorem split_existsSpc (n s : Nat) (a : Block) (hs : s<n) (mass : a.sum=2*n+s) :
-    splitSpc n s a ↔ ∃ bs ∈ partitions a.length a, bs.length=2 ∧ sigma bs (res n)=s := by
-  cases a with
-  | nil => simp at mass; omega
-  | cons x xs =>
-    rw [← partitions_stable (x::xs) (xs.length+2) (by simp),split_iffSpc]
-    constructor
-    · rintro ⟨u,v,p,eu,ev,c⟩
-      have q := (split_data _ _ p).1
-      have e := (split_resSpc n s u.sum v.sum hs (q.trans mass)).mp c
-      have go (b d : Block) (m : (b,d) ∈ cuts xs) (ne : d ≠ [])
-          (w : (x::b).sum%n + d.sum%n = s) :
-          ∃ bs ∈ partitions (xs.length+2) (x::xs), bs.length=2 ∧ sigma bs (res n)=s := by
-        refine ⟨[x::b,d],?_,rfl,?_⟩
-        · rw [partitions,List.mem_flatMap]
-          exact ⟨(b,d),m,List.mem_map.mpr ⟨[d],unit_partSpc _ d ne,rfl⟩⟩
-        · simpa only [sigma,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,
-            Nat.add_zero,res] using w
-      rw [cuts,List.mem_append,List.mem_map,List.mem_map] at p
-      rcases p with ⟨⟨b,d⟩,m,k⟩|⟨⟨b,d⟩,m,k⟩
-      · cases k
-        exact go b d m ev e
-      · cases k
-        exact go d b (flip_cutSpc _ _ _ m) eu (by rw [Nat.add_comm]; exact e)
-    · rintro ⟨bs,m,l,e⟩
-      rw [partitions,List.mem_flatMap] at m
-      obtain ⟨⟨b,d⟩,p,j⟩ := m
-      obtain ⟨t,q,rfl⟩ := List.mem_map.mp j
-      have ne : d ≠ [] := by
-        rintro rfl
-        simp only [partitions,List.mem_singleton] at q
-        simp [q] at l
-      refine ⟨x::b,d,?_,by simp,ne,?_⟩
-      · rw [cuts,List.mem_append,List.mem_map]
-        exact Or.inl ⟨(b,d),p,rfl⟩
-      · change (x::b).sum%n + sigma t (res n) = s at e
-        omega
-theorem nosplit_filterSpc (n s : Nat) (a : Block) (hs : s<n)
-    (mass : a.sum=2*n+s) (h : splitSpc n s a = false) :
-    (partitions a.length a).filter (fun bs => sigma bs (res n) == s) = [[a]] := by
-  cases a with
-  | nil => simp at mass; omega
-  | cons x xs =>
-    let test := fun bs => sigma bs (res n) == s
-    let F := fun (p : Block × Block) =>
-      ((partitions xs.length p.2).map ((x::p.1) :: ·)).filter test
-    have step (p : Block × Block) (hp : p ∈ cuts xs) :
-        F p = if p.2.isEmpty then [[x::xs]] else [] := by
-      rcases p with ⟨u,v⟩
-      cases v with
-      | nil =>
-        have q : (u,[]) ∈ (cuts xs).filter (fun p => p.2.isEmpty) :=
-          List.mem_filter.mpr ⟨hp,rfl⟩
-        rw [unit_cutSpc,List.mem_singleton] at q
-        have m : res n (x::xs)=s := by
-          rw [res,mass,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
-        have j : partitions xs.length [] = [[]] := by cases xs.length <;> rfl
-        simp [F,test,(Prod.mk.inj q).1,j,sigma,m]
-      | cons y ys =>
-        change F (u,y::ys) = []
-        apply List.filter_eq_nil_iff.mpr
-        intro bs hb
-        obtain ⟨t,_,rfl⟩ := List.mem_map.mp hb
-        have k : ¬ res n (x::u) ≤ s := by
-          intro c
-          have g : splitSpc n s (x::xs) := by
-            rw [split_iffSpc]
-            refine ⟨x::u,y::ys,?_,by simp,by simp,c⟩
-            rw [cuts,List.mem_append,List.mem_map]
-            exact Or.inl ⟨(u,y::ys),hp,rfl⟩
-          simp [h] at g
-        change ¬ (res n (x::u) + sigma t (res n) == s) = true
-        simp; omega
-    have aux (l : List (Block × Block)) :
-        (l.flatMap (fun p => if p.2.isEmpty then [[x::xs]] else [])) =
-          (l.filter (fun p => p.2.isEmpty)).map (fun _ => [x::xs]) := by
-      induction l with
-      | nil => rfl
-      | cons p l ih =>
-        rw [List.flatMap_cons,List.filter_cons,ih]
-        split <;> simp
-    rw [List.length_cons,partitions,List.filter_flatMap]
-    change (cuts xs).flatMap F = _
-    rw [flat_eq _ F _ step,aux,unit_cutSpc]
-    rfl
-theorem nosplit_sumSpc (n s : Nat) (a : Block) (w : Block → Nat) (hs : s<n)
-    (mass : a.sum=2*n+s) (h : splitSpc n s a = false) :
-    sumPairs (partitions a.length a) (unscaled n w s) = (w a,0) := by
-  have aux (l : List Blocks) :
-      sumPairs l (unscaled n w s) =
-        sumPairs (l.filter (fun bs => sigma bs (res n) == s)) (unscaled n w s) := by
-    induction l with
-    | nil => rfl
-    | cons b l ih =>
-      rw [pair_cons,List.filter_cons]
-      by_cases e : sigma b (res n)=s
-      · rw [beq_iff_eq.mpr e,ite_eq_left rfl,pair_cons,ih]
-      · simp [e,unscaled,plusPair] at ih ⊢
-        exact ih
-  have m : res n a=s := by
-    rw [res,mass,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
-  rw [aux,nosplit_filterSpc n s a hs mass h]
-  simp [sumPairs,unscaled,sigma,pairSum,m]
 end Circle
 namespace Circle
 def ordProduct {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ) :=
@@ -6487,319 +5719,479 @@ theorem avd_ie (k s : Nat) (a : Times) (l : List (Nat → Fin n)) (hs : s < n)
     (fun b A => avdHit A (avdRead q.2) b) (avdForbidden k q)
 end Circle
 namespace Circle
-theorem filterCutsUspl {α : Type} (l : List α) (A : α → Nat) (p : α → Bool) :
-    ((l.filter p).map A, (l.filter (fun z => !(p z))).map A) ∈ cuts (l.map A) := by
-  induction l with
-  | nil => simp [cuts]
-  | cons i l ih =>
-    rw [List.map_cons,cuts,List.mem_append]
-    cases h : p i with
-    | true =>
-      left
-      simp only [List.filter_cons,h,ite_true,Bool.not_true, Bool.false_eq_true,
-        ite_false,List.map_cons]
-      exact List.mem_map.mpr ⟨_,ih,rfl⟩
-    | false =>
-      right
-      simp only [List.filter_cons,h,Bool.false_eq_true,ite_false,Bool.not_false,
-        ite_true,List.map_cons]
-      exact List.mem_map.mpr ⟨_,ih,rfl⟩
-theorem feasibleUspl {n r s : Nat} (A : Fin r → Nat) (P : Fin r → Prop)
-    (h : feasibleSpl n A s P) : splitSpc n s ((List.finRange r).map A) := by
-  classical
-  obtain ⟨⟨i,hi⟩,⟨j,hj⟩,t⟩ := h
-  let p := fun z => decide (P z)
-  apply (split_iffSpc _ _ _).mpr
-  refine ⟨_,_,filterCutsUspl _ A p,?_,?_,?_⟩
-  · have e : A i ∈ ((List.finRange r).filter p).map A := by
-      exact List.mem_map.mpr ⟨i,List.mem_filter.mpr ⟨List.mem_finRange _,decide_eq_true hi⟩,rfl⟩
-    exact List.ne_nil_of_mem e
-  · have e : A j ∈ ((List.finRange r).filter (fun z => !(p z))).map A := by
-      exact List.mem_map.mpr ⟨j,List.mem_filter.mpr ⟨List.mem_finRange _,by simp [p,hj]⟩,rfl⟩
-    exact List.ne_nil_of_mem e
-  · exact Nat.le.intro t
-variable {n r s : Nat} [NeZero n]
-theorem disjointUspl (a : Times) (A : Nat → Fin n) (hr : 0 < r) (hs : s < n)
-    (no : splitSpc n s ((List.range r).map a) = false) (f g : Times)
-    (m : ordLabelled a (List.range r) s f (fun i => (A i,g i))) :
-    (∀ i < r, ∀ j < r, orbitSpl f i j) ∧
-    ∀ i < r, ∀ j < r, i ≠ j → ¬meetsPool (A i,g i) (A j,g j) := by
-  obtain ⟨p,fv,match'⟩ := ordLift _ _ hr _ _ m
-  let l := fun i : Fin r => a i.val
-  have no' (P) (e : feasibleSpl n l s P) : False := by
-    have h := feasibleUspl l P e
-    rw [← ordFinRange,List.map_map] at no
-    exact Bool.noConfusion (no.symm.trans h)
-  have all (i j : Fin r) : orbitSpl p i j := by
-    apply Classical.byContradiction
+abbrev VtxPT (k : Nat) (g : Times) := {p : Nat × Nat // p.1 < k+1 ∧ p.2 ≤ g p.1}
+def ptPT (k : Nat) (g : Times) (i u : Nat) : VtxPT k g :=
+  ⟨(i % (k+1), min u (g (i % (k+1)))), Nat.mod_lt _ (Nat.succ_pos _), Nat.min_le_right _ _⟩
+def tailPT (k : Nat) (e g : Times) (z : VtxPT k g) : VtxPT k g :=
+  if z.val.2 = g z.val.1 then ptPT k g (e z.val.1) 0 else ptPT k g z.val.1 (z.val.2+1)
+def labPT (k : Nat) (e g : Times) (z : VtxPT k g) : Option Nat :=
+  if z.val.2 = g z.val.1 then some (e z.val.1) else none
+theorem valPT (k : Nat) (g : Times) (i u : Nat) (hi : i < k+1) (hu : u ≤ g i) :
+    (ptPT k g i u).val = (i,u) := by
+  simp [ptPT,Nat.mod_eq_of_lt hi,Nat.min_eq_left hu]
+theorem selfPT (k : Nat) (g : Times) (z : VtxPT k g) : ptPT k g z.val.1 z.val.2 = z :=
+  Subtype.ext (valPT k g _ _ z.property.1 z.property.2)
+def rowPT (k : Nat) (g : Times) (i : Nat) :=
+  (List.range (g i+1)).map (ptPT k g i)
+theorem memPT (k : Nat) (g : Times) (z : VtxPT k g) :
+    z ∈ (List.range (k+1)).flatMap (rowPT k g) := by
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr (Nat.lt_succ_of_le z.property.2),selfPT k g z⟩
+theorem allPT (k : Nat) (g : Times) : ∃ vs : List (VtxPT k g), ∀ z, z ∈ vs :=
+  ⟨_,memPT k g⟩
+theorem rowFluxPT (k : Nat) (e g : Times) (f : VtxPT k g → Int) (i : Nat) (hi : i < k+1) :
+    flux (tailPT k e g) id (rowPT k g i) f =
+      f (ptPT k g (e i) 0) - f (ptPT k g i 0) := by
+  have steps (u : Nat) (hu : u ≤ g i) :
+      flux (tailPT k e g) id ((List.range u).map (ptPT k g i)) f =
+        f (ptPT k g i u) - f (ptPT k g i 0) := by
+    induction u with
+    | zero => simp [flux]
+    | succ u ih =>
+      have h : u ≤ g i := Nat.le_of_lt hu
+      have t : tailPT k e g (ptPT k g i u) = ptPT k g i (u+1) := by
+        simp [tailPT,valPT k g i u hi h,Nat.ne_of_lt hu]
+      rw [List.range_succ,List.map_append,flux_append,ih h]
+      simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+      omega
+  have t : tailPT k e g (ptPT k g i (g i)) = ptPT k g (e i) 0 := by
+    simp [tailPT,valPT k g i _ hi (Nat.le_refl _)]
+  rw [rowPT,List.range_succ,List.map_append,flux_append,steps _ (Nat.le_refl _)]
+  simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+  omega
+theorem revPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    reversesSV (tailPT k e g) id := by
+  apply reverseSV _ _ _ (memPT k g)
+  intro f
+  let atZero := fun i => f (ptPT k g i 0)
+  have agg (xs : List Nat) (sub : xs ⊆ List.range (k+1)) :
+      flux (tailPT k e g) id (xs.flatMap (rowPT k g)) f =
+        tot (xs.map e) atZero - tot xs atZero := by
+    induction xs with
+    | nil => simp [flux]
+    | cons x xs ih =>
+      obtain ⟨m,ss⟩ := List.cons_subset.mp sub
+      rw [List.flatMap_cons,flux_append,rowFluxPT k e g f x (List.mem_range.mp m),
+        ih ss,List.map_cons,tc,tc]
+      unfold atZero
+      omega
+  have perm (xs ys : List Nat) (h : xs.Perm ys) : tot xs atZero = tot ys atZero := by
+    induction h <;> simp_all only [tc] <;> omega
+  rw [agg _ (List.Subset.refl _),perm _ _ p,Int.sub_self]
+theorem inRangePT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) (i : Nat) (hi : i < k+1) :
+    e i < k+1 :=
+  List.mem_range.mp (p.mem_iff.mp (List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩))
+theorem injectPT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (i j : Nat) (hi : i < k+1) (hj : j < k+1) (h : e i = e j) : i = j := by
+  have d := p.symm.nodup List.nodup_range
+  apply (d.getElem_inj (i:=i) (j:=j) (hi:=by simpa) (hj:=by simpa)).mp
+  simpa using h
+theorem positivePT (k : Nat) (e g : Times) (z : VtxPT k g) (i : Nat) :
+    labPT k e g z = some i ↔ z.val.2 = g z.val.1 ∧ e z.val.1 = i := by
+  unfold labPT
+  split <;> simp [*]
+theorem uniquePT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z w : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i)
+    (hw : labPT k e g w = some i) : z = w := by
+  obtain ⟨a,b⟩ := (positivePT _ _ _ _ _).mp hz
+  obtain ⟨c,d⟩ := (positivePT _ _ _ _ _).mp hw
+  have h := injectPT k e p _ _ z.property.1 w.property.1 (b.trans d.symm)
+  exact Subtype.ext (Prod.ext h (a.trans ((congrArg g h).trans c.symm)))
+theorem limitPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i) : i < k+1 := by
+  rw [← ((positivePT _ _ _ _ _).mp hz).2]
+  exact inRangePT k e p _ z.property.1
+def backPT (k : Nat) (g : Times) (xs : List Nat) :=
+  xs.flatMap (fun i => (List.range (g i)).map (ptPT k g i))
+theorem coverPT (k : Nat) (e g : Times) (z : VtxPT k g) (hz : labPT k e g z = none) :
+    z ∈ backPT k g (List.range (k+1)) := by
+  have ne : z.val.2 ≠ g z.val.1 := by
     intro h
-    exact no' _ (orbit_feasibleSpl _ _ hs _ _ _ _ match' i j h)
-  constructor
-  · intro i hi j hj P a0 step
-    apply all ⟨i,hi⟩ ⟨j,hj⟩ (fun k => P k.val) a0
-    intro z h
-    rw [fv]
-    exact step z.val h
-  · intro i hi j hj ne meet
-    let I : Fin r := ⟨i,hi⟩
-    let J : Fin r := ⟨j,hj⟩
-    obtain ⟨P,e,_⟩ := cut_of_contactSpl _ _ hs _ _ _ _ match' I J
-      (fun t => ne (congrArg Fin.val t)) meet (all I J)
-    exact no' P e
-def wordsUspl (n : Nat) : Nat → List (List (Fin n))
-  | 0 => [[]]
-  | k+1 => ordProduct (List.finRange n) (wordsUspl n k) List.cons
-theorem words_memUspl (n k : Nat) (x : List (Fin n)) :
-    x ∈ wordsUspl n k ↔ x.length=k := by
-  induction k generalizing x with
-  | zero => simp [wordsUspl]
-  | succ k ih =>
-    cases x <;> simp [wordsUspl,ordProduct_mem,ih,List.mem_finRange]
-theorem words_uniqueUspl (n k : Nat) : (wordsUspl n k).Nodup := by
-  induction k with
-  | zero => simp [wordsUspl]
-  | succ k ih =>
-    exact ordProduct_unique _ (List.nodup_finRange _) ih
-      (fun _ _ _ _ _ _ _ _ e => List.cons.inj e)
-def anchorUspl (n : Nat) [NeZero n] (r : Nat) :=
-  (wordsUspl n (r-1)).map (0 :: ·)
-theorem anchor_uniqueUspl (n : Nat) [NeZero n] (r : Nat) : (anchorUspl n r).Nodup :=
-  ordMap_unique _ (words_uniqueUspl n (r-1)) (fun _ _ _ _ h => (List.cons.inj h).2)
-def siteUspl (x : List (Fin n)) (i : Nat) : Fin n := x[i]?.getD 0
-theorem anchor_memUspl (hr : 0<r) (x : List (Fin n)) :
-    x ∈ anchorUspl n r ↔ x.length=r ∧ siteUspl x 0 = 0 := by
-  cases x with
-  | nil => simp [anchorUspl,Nat.ne_of_lt hr]
-  | cons y xs =>
-    simp [anchorUspl,words_memUspl,siteUspl,eq_comm (a := y)]
-    omega
-theorem site_mapUspl (r : Nat) (f : Nat → Fin n) (i : Nat) (hi : i<r) :
-    siteUspl ((List.range r).map f) i = f i := by
-  have h : i < ((List.range r).map f).length := by simpa using hi
-  simp [siteUspl,List.getElem?_eq_getElem h]
-theorem map_siteUspl (x : List (Fin n)) (l : x.length=r) :
-    (List.range r).map (siteUspl x) = x := by
-  apply List.ext_getElem
-  · simp [l]
-  · intro i hi hj
-    simp [siteUspl,List.getElem?_eq_getElem hj]
-theorem walkUspl (x : List (Fin n)) (a : Block) (l : x.length=r) (u : a.length=r) :
-    x.zip a = avdWalk (List.range r) (siteUspl x) (avdRead a) := by
-  apply List.ext_getElem
-  · simp [avdWalk,l,u]
-  · intro i hi hj
-    have p : i < x.length := by simp [avdWalk] at hj; omega
-    have q : i < a.length := by omega
-    simp [avdWalk,siteUspl,avdRead,List.getElem?_eq_getElem p,List.getElem?_eq_getElem q]
-theorem product_totUspl {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ)
-    (g : γ → Int) :
-    tot (ordProduct xs ys f) g = tot xs (fun x => tot ys (fun y => g (f x y))) := by
-  induction xs <;> simp_all [tot,ordProduct,List.sum_append,Function.comp_def]
-theorem fullUspl (a : Block) (p : Profile n) :
-    placements a p = tot (wordsUspl n a.length)
-      (fun x => covered (fun v => p v + visits (x.zip a) v)) := by
-  induction a generalizing p with
-  | nil => simp [placements,wordsUspl,visits]
-  | cons a t ih =>
-    rw [placements,List.length_cons,wordsUspl,product_totUspl]
-    simp only [S,ih,List.zip_cons_cons,visits,Int.add_assoc]
-theorem tot_congrUspl {α : Type} (xs : List α) (f g : α → Int)
-    (h : ∀ x ∈ xs, f x = g x) : tot xs f = tot xs g :=
-  congrArg List.sum (List.map_congr_left h)
-theorem anchoredUspl (a : Nat) (as : Block) (len : (a::as).length = r) :
-    placements as (arc (0 : Fin n) a) = tot (anchorUspl n r) (fun x =>
-      markSV (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) (avdRead (a::as))) v)) := by
-  subst r
-  rw [fullUspl,anchorUspl,List.length_cons,Nat.succ_sub_one]
-  unfold tot
-  rw [List.map_map]
-  apply congrArg List.sum
-  apply List.map_congr_left
-  intro x hx
-  have len := (words_memUspl _ _ _).mp hx
-  have eq := walkUspl ((0 : Fin n)::x) (a::as) (congrArg Nat.succ len) rfl
-  simp only [Function.comp_def]
-  rw [← eq,covered_spec]
-  simp only [List.zip_cons_cons,visits]
-  split
-  · rename_i h; exact (yesSV h).symm
-  · rename_i h; exact (noSV h).symm
-theorem swapUspl {α β : Type} (xs : List α) (ys : List β) (f : α → β → Int) :
-    tot xs (fun x => tot ys (f x)) = tot ys (fun y => tot xs (fun x => f x y)) := by
-  induction xs with
-  | nil =>
-    induction ys with
-    | nil => rfl
-    | cons y ys ih => rw [tc,tn (fun x => f x y),Int.zero_add]; exact ih
-  | cons x xs ih =>
-    rw [tc,ih]
-    clear ih
-    induction ys <;> simp_all only [tn,tc] <;> omega
-theorem countUspl {α β : Type} (xs : List α) (ys : List β) (P : α → Prop) (R : α → β → Prop)
-    (nx : xs.Nodup) (ny : ys.Nodup)
-    (row : ∀ x ∈ xs, P x ↔ ∃ y ∈ ys, R x y)
-    (uniq : ∀ x ∈ xs, ∀ y ∈ ys, ∀ z ∈ ys, R x y → R x z → y=z)
-    (col : ∀ y ∈ ys, ∃ x ∈ xs, R x y ∧ ∀ z ∈ xs, R z y → z=x) :
-    tot xs (fun x => markSV (P x)) = (ys.length : Int) := by
-  have u : tot xs (fun x => markSV (P x)) =
-      tot xs (fun x => tot ys (fun y => markSV (R x y))) := by
-    apply tot_congrUspl
-    intro x hx
-    by_cases p : P x
-    · obtain ⟨y,hy,q⟩ := (row x hx).mp p
-      rw [yesSV p]
-      exact (singleSV _ _ ny y hy q (fun z hz h => uniq x hx z hz y hy h q)).symm
-    · rw [noSV p]
-      have t (y) (hy : y ∈ ys) : markSV (R x y) = 0 :=
-        noSV (fun h => p ((row x hx).mpr ⟨y,hy,h⟩))
-      rw [tot_congrUspl _ _ (fun _ => 0) t]
-      clear t col row uniq ny
-      induction ys with
-      | nil => rfl
-      | cons y ys ih => rw [tc,Int.zero_add,← ih]
-  have one (y) (hy : y ∈ ys) : tot xs (fun x => markSV (R x y)) = 1 := by
-    obtain ⟨x,hx,q,d⟩ := col y hy
-    exact singleSV _ (fun x => R x y) nx x hx q d
-  rw [u,swapUspl xs ys (fun x y => markSV (R x y)),tot_congrUspl _ _ (fun _ => 1) one]
-  clear one col row uniq ny u
-  induction ys with
+    simp [labPT,h] at hz
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr
+    (Nat.lt_of_le_of_ne z.property.2 ne),selfPT k g z⟩
+theorem lengthPT (k : Nat) (g : Times) (xs : List Nat) :
+    (backPT k g xs).length = (xs.map g).sum := by
+  unfold backPT
+  induction xs <;> simp_all
+variable {s n m : Nat} {A : Type}
+theorem sievePT [NeZero n] [NeZero m] (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (u v : A → VtxPT k g) (ys : List A) (a b : Times)
+    (hn : s < n) (hm : s < m) (eq : shortResT (k+1) s n m a b) :
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT n a (labPT k e g)) ys) ↔
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT m b (labPT k e g)) ys) :=
+  sieveResT _ _ _ _ _ _ _ (uniquePT k e g p) (limitPT k e g p) (coverPT k e g)
+    (Nat.le_of_eq ((lengthPT k g _).trans q)) a b hn hm eq
+end Circle
+namespace Circle
+theorem mark_filterPos {A : Type} (l : List A) (P : A → Prop) [DecidablePred P] :
+    tot l (fun a => markSV (P a)) = ((l.filter (fun a => decide (P a))).length : Int) := by
+  induction l with
   | nil => rfl
-  | cons y ys ih => rw [tc,List.length_cons,Int.natCast_add,ih,Int.add_comm]; rfl
-theorem fin_readUspl {α : Type} (A : Fin r → α) (f : Nat → α)
-    (e : (List.range r).map f = (List.finRange r).map A) (i : Fin r) : f i.val=A i := by
-  rw [← ordFinRange,List.map_map] at e
-  exact List.map_inj_left.mp e _ (List.mem_finRange _)
-theorem fin_walkUspl (A : Fin r → Nat) (x : List (Fin n)) :
-    avdWalk (List.range r) (siteUspl x) (avdRead ((List.finRange r).map A)) =
-      (List.finRange r).map (fun i => (siteUspl x i.val, A i)) := by
-  have l : ((List.finRange r).map A).length = r := by simp
-  rw [avdWalk,← ordFinRange,List.map_map]
-  apply List.map_congr_left
-  intro i _
-  exact Prod.ext rfl (fin_readUspl A _ (avd_read _ _ l) i)
-theorem fin_siteUspl (y : Fin r → Fin n) (i : Fin r) :
-    siteUspl ((List.finRange r).map y) i.val = y i :=
-  fin_readUspl _ _ (map_siteUspl _ (by simp)) i
-theorem fin_headUspl (r : Nat) (hr : 0<r) (A : Fin r → Nat) :
-    A ⟨0,hr⟩ :: (((List.finRange r).map A).drop 1) = (List.finRange r).map A := by
-  have eq := fin_readUspl A _ (avd_read _ _ (by simp)) ⟨0,hr⟩
-  have l : ((List.finRange r).map A).length = r := by simp
-  generalize (List.finRange r).map A = b at *
-  cases b with
-  | nil => simp at l; omega
-  | cons y ys => simp [avdRead] at eq; simp [eq]
-theorem placementsUspl (r : Nat) (hr : 0<r) (A : Fin r → Nat) (xs : List (Fin r → Fin n))
-    (enum : enumeratesSpl xs (fun x => x ⟨0,hr⟩=0 ∧
-      ∀ v, 2 ≤ visits ((List.finRange r).map (fun i => (x i,A i))) v)) :
-    placements (((List.finRange r).map A).drop 1) (arc (0 : Fin n) (A ⟨0,hr⟩)) =
-      (xs.length : Int) := by
-  rw [anchoredUspl _ _ (show (A ⟨0,hr⟩ :: (((List.finRange r).map A).drop 1)).length=r by
-    rw [fin_headUspl]; simp),fin_headUspl]
-  let R := fun (x : List (Fin n)) (y : Fin r → Fin n) => x=(List.finRange r).map y
-  apply countUspl _ _ _ R (anchor_uniqueUspl _ _) enum.1
-  · intro x hx
-    obtain ⟨sz,z⟩ := (anchor_memUspl hr _).mp hx
-    rw [fin_walkUspl]
+  | cons a l ih =>
+    rw [tc,ih,List.filter_cons]
+    by_cases h : P a
+    · rw [yesSV h,decide_eq_true h,ite_eq_left rfl,List.length_cons]
+      omega
+    · rw [noSV h,decide_eq_false h]
+      simp
+theorem match_equivPos {A B : Type} (l : List A) (w : List B) (P : A → Prop) (Q : B → Prop)
+    (f : A → B) (g : B → A) (dl : l.Nodup) (dw : w.Nodup)
+    (forward : ∀ a ∈ l, P a → f a ∈ w ∧ Q (f a) ∧ g (f a)=a)
+    (back : ∀ b ∈ w, Q b → g b ∈ l ∧ P (g b) ∧ f (g b)=b) :
+    tot l (fun a => markSV (P a)) = tot w (fun b => markSV (Q b)) := by
+  classical
+  rw [mark_filterPos,mark_filterPos]
+  let u := l.filter (fun a => decide (P a))
+  let v := w.filter (fun b => decide (Q b))
+  have su (a) : a ∈ u ↔ a ∈ l ∧ P a := by simp [u]
+  have sv (b) : b ∈ v ↔ b ∈ w ∧ Q b := by simp [v]
+  have du : (u.map f).Nodup := by
+    apply List.pairwise_map.mpr
+    have d : u.Nodup := dl.sublist List.filter_sublist
+    apply List.Pairwise.imp_of_mem _ d
+    intro a b ha hb ne e
+    obtain ⟨i,j⟩ := (su a).mp ha
+    obtain ⟨k,m⟩ := (su b).mp hb
+    exact ne ((forward a i j).2.2.symm.trans ((congrArg g e).trans (forward b k m).2.2))
+  have t : (u.map f).Perm v := by
+    apply nodup_permSpl du (dw.sublist List.filter_sublist)
+    intro b
+    rw [List.mem_map,sv]
     constructor
-    · intro h
-      refine ⟨fun i => siteUspl x i.val,(enum.2 _).mpr ⟨z,h⟩,?_⟩
-      have e := map_siteUspl x sz
-      rw [← ordFinRange,List.map_map] at e
-      exact e.symm
-    · rintro ⟨y,hy,t⟩
-      rw [show x=(List.finRange r).map y from t]
-      simpa only [fin_siteUspl] using ((enum.2 _).mp hy).2
-  · intro x _ y _ z _ h k
-    have e : (List.finRange r).map y = (List.finRange r).map z := Eq.trans (Eq.symm h) k
-    exact funext (fun i => List.map_inj_left.mp e _ (List.mem_finRange _))
-  · intro y hy
-    refine ⟨(List.finRange r).map y,(anchor_memUspl hr _).mpr ⟨by simp,?_⟩,rfl,fun _ _ e => e⟩
-    exact (fin_siteUspl y ⟨0,hr⟩).trans ((enum.2 y).mp hy).1
-def readsUspl (x : List (Fin n)) (cs : List (OrdCycle n)) :=
-  ∃ f g : Times, ordReads f (fun i => (siteUspl x i,g i)) cs
-theorem rowUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (x : List (Fin n)) (hx : x ∈ anchorUspl n r) :
-    (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) a) v) ↔
-      ∃ cs ∈ ordMatches n a (List.range r) s, readsUspl x cs := by
-  rw [avd_ord _ _ _ _ hs mass ((anchor_memUspl hr _).mp hx).2]
+    · rintro ⟨a,ha,rfl⟩
+      obtain ⟨i,j⟩ := (su a).mp ha
+      obtain ⟨k,m,_⟩ := forward a i j
+      exact ⟨k,m⟩
+    · rintro ⟨i,j⟩
+      obtain ⟨k,m,e⟩ := back b i j
+      exact ⟨g b,(su _).mpr ⟨k,m⟩,e⟩
+  have b := t.length_eq
+  rw [List.length_map] at b
+  exact congrArg Int.ofNat b
+theorem enumPos {V : Type} (n : Nat) [NeZero n] (vs : List V) (all : ∀ x, x ∈ vs) :
+    ∃ l : List (V → Fin n), l.Nodup ∧ ∀ f, f ∈ l := by
+  classical
+  obtain ⟨w,h⟩ := table_listSpl vs (List.finRange n) (fun _ => 0)
+  obtain ⟨l,d,e⟩ := unique_listSpl w
+  exact ⟨l,d,fun f => (e _).mpr (h f (fun _ _ => List.mem_finRange _) (fun x nx => False.elim (nx (all x))))⟩
+variable {n : Nat} [NeZero n]
+def domainPos (k : Nat) (x : Nat → Fin n) := ∀ i, k+1 ≤ i → x i = 0
+theorem enum_domainPos (n k : Nat) [NeZero n] :
+    ∃ l : List (Nat → Fin n), l.Nodup ∧ ∀ x, x ∈ l ↔ domainPos k x := by
+  obtain ⟨w,h⟩ := table_listSpl (List.range (k+1)) (List.finRange n) (fun _ => 0)
+  exact select_listSpl w (domainPos k) (fun x b => h x (fun _ _ => List.mem_finRange _)
+    (fun i hi => b i (Nat.le_of_not_gt (fun e => hi (List.mem_range.mpr e)))))
+def consPos (a : Fin n) (x : Nat → Fin n) (i : Nat) :=
+  if i=0 then a else x (i-1)
+omit [NeZero n] in
+theorem etaPos (x : Nat → Fin n) : consPos (x 0) (x ∘ Nat.succ) = x := by
+  funext i
+  cases i <;> simp [consPos]
+omit [NeZero n] in
+theorem cons_injPos {a b : Fin n} {x y : Nat → Fin n} (e : consPos a x = consPos b y) :
+    a=b ∧ x=y := by
   constructor
-  · rintro ⟨f,g,m⟩
-    obtain ⟨cs,h,u⟩ := (ordLabelled_iff _ _ _ hs _ _).mp m
-    exact ⟨cs,h,f,g,u⟩
-  · rintro ⟨cs,h,f,g,u⟩
-    exact ⟨f,g,(ordLabelled_iff _ _ _ hs _ _).mpr ⟨cs,h,u⟩⟩
-theorem uniqueUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false)
-    (x : List (Fin n)) (cs ds : List (OrdCycle n))
-    (h : cs ∈ ordMatches n a (List.range r) s) (k : ds ∈ ordMatches n a (List.range r) s)
-    (p : readsUspl x cs) (q : readsUspl x ds) : cs=ds := by
-  obtain ⟨f,g,u⟩ := p
-  obtain ⟨f',g',v⟩ := q
-  have eq := avd_ord_unique _ (siteUspl x) a _ hs mass
-    (fun _ _ m => (disjointUspl _ _ hr hs no _ _ m).2) f g f' g'
-    ((ordLabelled_iff _ _ _ hs _ _).mpr ⟨cs,h,u⟩)
-    ((ordLabelled_iff _ _ _ hs _ _).mpr ⟨ds,k,v⟩)
-  apply ordReads_unique _ _ _ hs List.nodup_range _ _ h k _ _ u
-  apply (ordReads_agree _ _ _ hs _ k _ _ _ _ v).mpr
-  intro i hi
-  obtain ⟨e,t⟩ := eq i (List.mem_range.mp hi)
-  exact ⟨e.symm,Prod.ext rfl t.symm⟩
-theorem columnUspl (a : Times) (hr : 0<r) (hs : s<n) (cs : List (OrdCycle n))
-    (h : cs ∈ ordMatches n a (List.range r) s) :
-    ∃ x ∈ anchorUspl n r, readsUspl x cs ∧ ∀ y ∈ anchorUspl n r, readsUspl y cs → y=x := by
-  obtain ⟨f,w,m,u⟩ := ordReads_exists _ _ _ hs List.nodup_range _ h
-  let z := fun i => (w i).1
-  have root : z 0=0 := by
-    have t := m.2.2.1
-    cases r with
-    | zero => omega
-    | succ k =>
-      simp only [List.range_succ_eq_map,ordRoot,List.mem_singleton] at t
-      exact t
-  refine ⟨(List.range r).map z,(anchor_memUspl hr _).mpr ⟨by simp,?_⟩,⟨f,fun i => (w i).2,?_⟩,?_⟩
-  · rw [site_mapUspl _ _ _ hr,root]
-  · apply (ordReads_agree _ _ _ hs _ h _ _ _ _ u).mpr
+  · simpa [consPos] using congrFun e 0
+  · funext i
+    simpa [consPos] using congrFun e (i+1)
+omit [NeZero n] in
+theorem expand_ndPos (w : List (Nat → Fin n)) (nd : w.Nodup) :
+    ((List.finRange n).flatMap fun a => w.map (consPos a)).Nodup := by
+  apply List.pairwise_flatMap.mpr
+  constructor
+  · exact fun a _ => nodup_mapSpl nd (consPos a) (fun _ _ e => (cons_injPos e).2)
+  · apply List.Pairwise.imp _ (List.nodup_finRange n)
+    intro a b ne x hx y hy eq
+    obtain ⟨u,_,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨v,_,rfl⟩ := List.mem_map.mp hy
+    exact ne (cons_injPos eq).1
+theorem expand_memPos (k : Nat) (w : List (Nat → Fin n))
+    (hw : ∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) (x : Nat → Fin n) :
+    x ∈ ((List.finRange n).flatMap fun a => w.map (consPos a)) ↔ ∀ i, k+1 ≤ i → x i=0 := by
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨a,_,m⟩
+    obtain ⟨u,hu,rfl⟩ := List.mem_map.mp m
     intro i hi
-    exact ⟨rfl,Prod.ext (site_mapUspl _ z _ (List.mem_range.mp hi)).symm rfl⟩
-  · rintro y hy ⟨f',g',v⟩
-    have e := (ordReads_agree _ _ _ hs _ h _ _ _ _ u).mp v
-    refine (map_siteUspl y ((anchor_memUspl hr _).mp hy).1).symm.trans ?_
-    exact List.map_congr_left (fun i hi => (congrArg Prod.fst (e i hi).2).symm)
-theorem match_countUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false) :
-    tot (anchorUspl n r) (fun x => markSV
-      (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) a) v)) =
-      ((ordMatches n a (List.range r) s).length : Int) := by
-  apply countUspl _ _ _ readsUspl (anchor_uniqueUspl _ _) (ordMatches_unique _ _ _ List.nodup_range hs)
-    (rowUspl _ hr hs mass) _ (columnUspl _ hr hs)
-  exact fun x _ cs h ds k => uniqueUspl _ hr hs mass no x cs ds h k
-theorem chooseUspl (m k : Nat) : ordChoose m k = chooseSpc m k := by
-  induction m generalizing k with
-  | zero => cases k <;> rfl
-  | succ m ih => cases k <;> simp [ordChoose,chooseSpc,ih]
-theorem singleUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false) :
-    (ordMatches n a (List.range r) s).length =
-      factorial (r-1) * chooseSpc (s+r-1) (r-1) := by
-  have ne : List.range r ≠ [] := List.ne_nil_of_mem (List.mem_range.mpr hr)
-  have res' : res n ((List.range r).map a) = s := by
-    rw [res,mass,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
-  rw [ordMatches_size _ _ _ ne,nosplit_sumSpc _ _ _ _ hs mass no]
-  simp only [ordWeight,List.length_map,List.length_range,res',chooseUspl,
-    show s+(r-1) = s+r-1 by omega]
-theorem baselineUspl (n r s : Nat) [NeZero n] (hr : 3 ≤ r) (hs : s<n)
-    (a : Nat) (as : Block) (mem : a::as ∈ admSpc n r s)
-    (no : splitSpc n s (a::as) = false) :
+    rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+    exact (hw u).mp hu _ (by omega)
+  · intro h
+    exact ⟨x 0,List.mem_finRange _,List.mem_map.mpr ⟨x ∘ Nat.succ,
+      (hw _).mpr (fun i hi => h (i+1) (by omega)),etaPos x⟩⟩
+omit [NeZero n] in
+theorem expand_totPos (v : List (Fin n)) (w : List (Nat → Fin n)) (f : (Nat → Fin n) → Int) :
+    tot (v.flatMap fun a => w.map (consPos a)) f =
+      tot v (fun a => tot w (fun x => f (consPos a x))) := by
+  induction v with
+  | nil => rfl
+  | cons a v ih =>
+    rw [List.flatMap_cons,tc,← ih]
+    simp only [tot,List.map_append,List.sum_append,List.map_map,Function.comp_def]
+theorem visits_consPos (k : Nat) (A : Times) (a : Fin n) (x : Nat → Fin n) (v : Fin n) :
+    visits ((List.range (k+1)).map fun i => (consPos a x i,A i)) v =
+      arc a (A 0) v + visits ((List.range k).map fun i => (x i,A (i+1))) v := by
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+  simp only [Function.comp_def,consPos,Nat.succ_ne_zero,ite_false,
+    Nat.succ_sub_one,ite_true,visits]
+theorem place_listPos (k : Nat) :
+    ∃ w : List (Nat → Fin n), w.Nodup ∧ (∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) ∧
+      ∀ (A : Times) (f : Profile n), placements ((List.range k).map A) f =
+        tot w (fun x => markSV (∀ v,
+          2 ≤ f v + visits ((List.range k).map fun i => (x i,A i)) v)) := by
+  induction k with
+  | zero =>
+    refine ⟨[fun _ => 0],by simp,?_,?_⟩
+    · intro x
+      simp only [List.mem_singleton,Nat.zero_le,true_implies]
+      exact ⟨fun e => by rw [e]; intro; rfl,fun e => funext e⟩
+    · intro A f
+      simp only [List.range_zero,List.map_nil,placements,covered_spec,tc,tn,Int.add_zero,visits]
+      split
+      · rename_i p
+        rw [yesSV p]
+      · rename_i p
+        rw [noSV p]
+  | succ k ih =>
+    obtain ⟨w,nd,hw,hu⟩ := ih
+    refine ⟨_,expand_ndPos w nd,expand_memPos k w hw,?_⟩
+    intro A f
+    have step : (List.range (k+1)).map A = A 0 :: (List.range k).map (A ∘ Nat.succ) := by
+      rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+    rw [step,placements,expand_totPos,S]
+    apply congrArg (tot (List.finRange n))
+    funext a
+    rw [hu]
+    apply congrArg (tot w)
+    funext x
+    apply congrSV
+    simp only [Function.comp_apply,visits_consPos,Int.add_assoc]
+theorem placementsPos (k a : Nat) (as : List Nat) (A : Times) (l : List (Nat → Fin n))
+    (dl : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (eq : (List.range (k+1)).map A = a::as) :
     placements as (arc (0 : Fin n) a) =
-      (↑(factorial (r-1) * chooseSpc (s+r-1) (r-1)) : Int) := by
-  obtain ⟨sz,mass,_⟩ := (admSpc_iff _ _ _ _).mp mem
-  have p : 0<r := by omega
-  have e := avd_read _ _ sz
-  have t := (congrArg List.sum e).trans mass
-  have u : splitSpc n s ((List.range r).map (avdRead (a::as))) = false := by rw [e,no]
-  rw [anchoredUspl _ _ sz,match_countUspl _ p hs t u,singleUspl _ p hs t u]
+      tot l (fun x => markSV ((∀ v,
+        2 ≤ visits ((List.range (k+1)).map fun i => (x i,A i)) v) ∧ x 0=0)) := by
+  obtain ⟨w,nd,hw,t⟩ := place_listPos (n:=n) k
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map,List.cons.injEq] at eq
+  rw [← eq.1,← eq.2,t]
+  apply match_equivPos _ _ _ _ (consPos 0) (fun x => x ∘ Nat.succ) nd dl
+  · intro x hx h
+    refine ⟨(all _).mpr ?_,⟨?_,rfl⟩,?_⟩
+    · intro i hi
+      rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+      exact (hw _).mp hx _ (by omega)
+    · intro v
+      rw [visits_consPos]
+      exact h v
+    · funext i
+      simp [consPos]
+  · rintro x hx ⟨p,e⟩
+    have b : consPos 0 (x ∘ Nat.succ) = x := by rw [← e,etaPos]
+    refine ⟨(hw _).mpr ?_,?_,b⟩
+    · intro i hi
+      exact (all _).mp hx _ (Nat.succ_le_succ hi)
+    · intro v
+      have q := visits_consPos k A 0 (x ∘ Nat.succ) v
+      rw [b] at q
+      have z := p v
+      rw [q] at z
+      exact z
+end Circle
+namespace Circle
+variable {n m : Nat} [NeZero n] [NeZero m]
+def liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (z : VtxPT k g) :=
+  x z.val.1 + Fin.ofNat n z.val.2
+def readPC (k : Nat) (g : Times) (f : VtxPT k g → Fin n) (i : Nat) :=
+  if i < k+1 then f (ptPT k g i 0) else 0
+def leftPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.1 (g z.1)
+def rightPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.2.1 z.2.2
+theorem lift_valPC (k : Nat) (g : Times) (x : Nat → Fin n) (i u : Nat)
+    (hi : i<k+1) (hu : u ≤ g i) :
+    liftPC k g x (ptPT k g i u) = x i + Fin.ofNat n u := by
+  rw [liftPC,valPT k g i u hi hu]
+theorem lift_zeroPC (k : Nat) (g : Times) (x : Nat → Fin n) (i : Nat) (hi : i<k+1) :
+    liftPC k g x (ptPT k g i 0) = x i := by
+  rw [lift_valPC _ _ _ _ _ hi (Nat.zero_le _)]
+  simp
+theorem respect_realPC (k : Nat) (a e g : Times) (x : Nat → Fin n)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    respects (tailPT k e g) id (weightResT n a (labPT k e g)) (liftPC k g x) ↔
+    ∀ i ∈ List.range (k+1), avdEnd x g i = avdEnd x a (e i) := by
+  constructor
+  · intro h i m
+    have hi := List.mem_range.mp m
+    have t := h (ptPT k g i (g i))
+    simp only [id,tailPT,weightResT,labPT,valPT k g i (g i) hi (Nat.le_refl _),ite_true,
+      lift_valPC _ _ _ _ _ hi (Nat.le_refl _),lift_zeroPC _ _ _ _ (inRangePT _ _ p i hi)] at t
+    exact t
+  · intro h z
+    simp only [id,tailPT,weightResT,labPT]
+    by_cases eq : z.val.2 = g z.val.1
+    · rw [ite_eq_left eq,ite_eq_left eq,lift_zeroPC _ _ _ _ (inRangePT _ _ p _ z.property.1)]
+      rw [liftPC,eq]
+      exact h _ (List.mem_range.mpr z.property.1)
+    · rw [ite_eq_right eq,ite_eq_right eq,lift_valPC _ _ _ _ _ z.property.1
+          (Nat.lt_of_le_of_ne z.property.2 eq),plus_one,← assoc,cancel]
+      rfl
+theorem on_pathPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
+    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f)
+    (i u : Nat) (hi : i<k+1) (hu : u≤g i) :
+    f (ptPT k g i u) = readPC k g f i + Fin.ofNat n u := by
+  induction u with
+  | zero => simp [readPC,hi]
+  | succ u ih =>
+    have eq := p (ptPT k g i u)
+    simp only [tailPT,id,weightResT,labPT,valPT k g i u hi (by omega),
+      ite_eq_right (show u≠g i by omega)] at eq
+    rw [plus_one,← assoc,← ih (by omega),eq,cancel']
+theorem lift_readPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
+    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f) :
+    liftPC k g (readPC k g f) = f := by
+  funext z
+  exact (on_pathPC k a e g f p _ _ z.property.1 z.property.2).symm.trans
+    (congrArg f (selfPT k g z))
+theorem read_liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (p : domainPos k x) :
+    readPC k g (liftPC k g x) = x := by
+  funext i
+  by_cases h : i<k+1
+  · exact (ite_eq_left h).trans (lift_zeroPC k g x i h)
+  · simp [readPC,h,p i (Nat.le_of_not_gt h)]
+theorem freePC (k : Nat) (e g : Times) (x : Nat → Fin n) :
+    avdFree (List.range (k+1)) x e g ↔
+      ∀ b ∈ avdList e g (List.range (k+1)),
+        liftPC k g x (leftPC k g b) ≠ liftPC k g x (rightPC k g b) := by
+  have eq (z) (hz : z ∈ avdList e g (List.range (k+1))) :
+      avdHit x g z ↔ liftPC k g x (leftPC k g z) = liftPC k g x (rightPC k g z) := by
+    obtain ⟨i,j,u⟩ := z
+    obtain ⟨hi,hj,_,hu⟩ := (avd_list_mem _ _ _ List.pairwise_lt_range _ _ _).mp hz
+    have le : u ≤ g j := by unfold avdOffset at hu; omega
+    simp only [avdHit,avdEnd,leftPC,rightPC,lift_valPC k g x i _ (List.mem_range.mp hi) (Nat.le_refl _),
+      lift_valPC k g x j _ (List.mem_range.mp hj) le]
+  exact ⟨fun a b m => mt (eq b m).mpr (a b m),fun a b m => mt (eq b m).mp (a b m)⟩
+def chartPC (k : Nat) (e g : Times) (ys : List AvdEq) (free : List (VtxPT k g)) :=
+  rootsSV (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
+    (endSV id (rightPC k g) (leftPC k g) ys) (ptPT k g 0 0::free)
+def testPC (n : Nat) [NeZero n] (k : Nat) (a e g : Times) (ys : List AvdEq) :=
+  simpleTest (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
+    (endSV id (rightPC k g) (leftPC k g) ys)
+    (dispSV (weightResT n a (labPT k e g)) ys)
+theorem candidatePC (k s : Nat) (a e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (l : List (Nat → Fin n)) (nd : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (free : List AvdEq → List (VtxPT k g)) (c : ∀ ys, chartPC k e g ys (free ys)) :
+    tot l (fun x => markSV
+      ((avdMatch (List.range (k+1)) x (avdEnd x a) s e g ∧ x 0=0) ∧
+        avdFree (List.range (k+1)) x e g)) =
+    tot (subsSV (avdList e g (List.range (k+1)))) (fun ys =>
+      (-1:Int)^ys.length * (markSV (testPC n k a e g ys) * (n : Int)^(free ys).length)) := by
+  obtain ⟨vs,full⟩ := allPT k g
+  obtain ⟨w,dw,aw⟩ := enumPos n vs full
+  have sieve := sieveSV _ _ (weightResT n a (labPT k e g)) (revPT k e g p)
+    (leftPC k g) (rightPC k g) (avdList e g (List.range (k+1))) (ptPT k g 0 0) free
+    (fun ys _ => c ys) w dw aw
+  refine Eq.trans ?_ sieve
+  apply match_equivPos _ _ _ _ (liftPC k g) (readPC k g) nd dw
+  · rintro x h ⟨⟨m,z⟩,b⟩
+    refine ⟨aw _,⟨⟨(respect_realPC _ _ _ _ _ p).mpr m.2.2,?_⟩,(freePC _ _ _ _).mp b⟩,
+      read_liftPC _ _ _ ((all _).mp h)⟩
+    rw [lift_zeroPC _ _ _ _ (by omega),z]
+  · rintro f _ ⟨⟨m,z⟩,b⟩
+    have u := lift_readPC k a e g f m
+    refine ⟨(all _).mpr ?_,⟨⟨⟨p,q,?_⟩,?_⟩,(freePC _ _ _ _).mpr ?_⟩,u⟩
+    · intro i hi
+      simp [readPC,Nat.not_lt_of_ge hi]
+    · apply (respect_realPC _ _ _ _ _ p).mp
+      rwa [u]
+    · simp [readPC,z]
+    · rwa [u]
+abbrev ChartPC (k : Nat) :=
+  (y : Block × Block) → List AvdEq → List (VtxPT k (avdRead y.2))
+def validPC (k s : Nat) (T : ChartPC k) :=
+  ∀ y ∈ avdCandidates k s, ∀ ys, chartPC k (avdRead y.1) (avdRead y.2) ys (T y ys)
+theorem chartsPC (k s : Nat) : ∃ T, validPC k s T := by
+  classical
+  have aux (y : Block × Block) (ys : List AvdEq) :
+      ∃ t, y ∈ avdCandidates k s → chartPC k (avdRead y.1) (avdRead y.2) ys t := by
+    by_cases m : y ∈ avdCandidates k s
+    · obtain ⟨vs,h⟩ := allPT k (avdRead y.2)
+      have p := (avd_candidate k s y m).1
+      obtain ⟨f,u⟩ := roots_existSV _ _
+        (reversibleSV _ _ (revPT k _ _ p) (leftPC k (avdRead y.2)) (rightPC k _) ys)
+          vs h (ptPT k _ 0 0)
+      exact ⟨_,fun _ => u⟩
+    · exact ⟨[],fun h => (m h).elim⟩
+  exact ⟨fun y ys => Classical.choose (aux y ys),fun y m ys => Classical.choose_spec (aux y ys) m⟩
+abbrev PolyPC := List (Int × Nat)
+def valuePC (z : Int) (l : PolyPC) := tot l (fun p => p.1 * z^p.2)
+noncomputable def termsPC (n : Nat) [NeZero n] (k s : Nat) (a : Times)
+    (T : ChartPC k) : PolyPC :=
+  (avdCandidates k s).flatMap fun y =>
+    (subsSV (avdForbidden k y)).map fun ys =>
+      ((-1:Int)^ys.length * markSV (testPC n k a (avdRead y.1) (avdRead y.2) ys),
+        (T y ys).length)
+theorem flatPC {A B : Type} (l : List A) (f : A → List B) (h : B → Int) :
+    tot (l.flatMap f) h = tot l (fun x => tot (f x) h) := by
+  induction l <;> simp_all [tot]
+theorem congrPC {A : Type} (l : List A) (f g : A → Int)
+    (e : ∀ a ∈ l, f a = g a) : tot l f = tot l g := by
+  rw [tot,tot,List.map_congr_left e]
+theorem evalPC (k s : Nat) (a : Times) (x : Nat) (xs : Block)
+    (T : ChartPC k) (c : validPC k s T) (hs : s<n)
+    (arcs : (List.range (k+1)).map a = x::xs) (mass : (x::xs).sum=2*n+s) :
+    valuePC n (termsPC n k s a T) = placements xs (arc (0 : Fin n) x) := by
+  obtain ⟨l,nd,all⟩ := enum_domainPos n k
+  rw [placementsPos k x xs a l nd all arcs]
+  have b := avd_sum k s a l hs (by rw [arcs,mass])
+  refine Eq.trans ?_ b.symm
+  rw [valuePC,termsPC,flatPC]
+  apply congrPC
+  intro y m
+  obtain ⟨p,q⟩ := avd_candidate k s y m
+  rw [candidatePC k s a _ _ p q l nd all _ (c y m)]
+  simp only [tot,List.map_map,Function.comp_def,Int.mul_assoc,avdForbidden]
+theorem invariantPC (k s : Nat) (a b : Times) (T : ChartPC k)
+    (hn : s<n) (hm : s<m) (eq : shortResT (k+1) s n m a b) :
+    termsPC n k s a T = termsPC m k s b T := by
+  unfold termsPC
+  have same {X Y : Type} (xs : List X) (f g : X → List Y)
+      (h : ∀ x ∈ xs, f x = g x) : xs.flatMap f = xs.flatMap g := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.flatMap_cons,List.flatMap_cons,h x (by simp),ih (fun t r => h t (by simp [r]))]
+  apply same
+  intro y h
+  apply List.map_congr_left
+  intro ys _
+  obtain ⟨p,q⟩ := avd_candidate k s y h
+  have e : testPC n k a (avdRead y.1) (avdRead y.2) ys ↔
+      testPC m k b (avdRead y.1) (avdRead y.2) ys :=
+    sievePT _ _ _ p q _ _ ys a b hn hm eq
+  rw [congrSV e]
+theorem polynomialPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (hn : s<n) :
+    ∃ P : PolyPC, ∀ (m : Nat) [NeZero m] (b : Times) (x : Nat) (xs : Block),
+      s<m → shortResT (k+1) s n m a b → (List.range (k+1)).map b = x::xs →
+      (x::xs).sum=2*m+s → valuePC m P = placements xs (arc (0 : Fin m) x) := by
+  obtain ⟨T,c⟩ := chartsPC k s
+  refine ⟨termsPC n k s a T,?_⟩
+  intro m inst b x xs hm h eq z
+  rw [invariantPC k s a b T hn hm h]
+  exact evalPC k s b x xs T c hm eq z
+theorem terms_boundPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (T : ChartPC k) :
+    (termsPC n k s a T).length ≤
+      factorial (k+1) * ordChoose (s+k) k * 2^((k+1)*k/2 + k*s) := by
+  rw [termsPC,List.length_flatMap]
+  simpa only [sigma,Function.comp_def,List.length_map] using avd_bound k s
 end Circle
