@@ -3505,3 +3505,891 @@ theorem last_nonzero (k : Nat) (hk : 2≤k) : lastTermD k ≠ 0 := by
   rw [e,Int.mul_zero] at p
   exact (Int.mul_ne_zero (Int.pow_ne_zero (by decide)) (by have := h (2*k-1); omega)) p.symm
 end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+abbrev jumpT (x : Fin n) (a : Nat) := x + Fin.ofNat n a
+def farT (n s a : Nat) := 2*s<a ∧ a+s<n
+def arcT (s : Nat) (x : Fin n) (a : Nat) (y : Fin n) :=
+  ∃ g ≤ s, jumpT x a=jumpT y g
+def ringT (s : Nat) (x : Fin n) (a : Nat) (y : Fin n) (b : Nat) (z : Fin n) (c : Nat)
+    (w : Fin n) (d : Nat) :=
+  ∃ i j k l : Nat, i+j+k+l=s ∧ jumpT x a=jumpT y j ∧ jumpT y b=jumpT z k ∧
+    jumpT z c=jumpT w l ∧ jumpT w d=jumpT x i
+def twinT (s : Nat) (x : Fin n) (a : Nat) (y : Fin n) (b : Nat) (z : Fin n) (c : Nat)
+    (w : Fin n) (d : Nat) :=
+  ∃ i j k l : Nat, i+j+k+l=s ∧ jumpT x a=jumpT y j ∧ jumpT y b=jumpT x i ∧
+    jumpT z c=jumpT w l ∧ jumpT w d=jumpT z k
+theorem jump_add (x : Fin n) (a b : Nat) : jumpT (jumpT x a) b=jumpT x (a+b) := by
+  unfold jumpT
+  rw [assoc,mod_addD]
+theorem jump_comm (x : Fin n) (a b : Nat) :
+    jumpT (jumpT x a) b=jumpT (jumpT x b) a := by rw [jump_add,jump_add,Nat.add_comm]
+theorem jump_eq (x : Fin n) (a b : Nat) (h : jumpT x a=jumpT x b) : a%n=b%n := by
+  have e : Fin.ofNat n a = Fin.ofNat n b := by
+    unfold jumpT at h
+    rw [comm x,comm x] at h
+    exact ((move _ _ _).mp h).trans (cancel _ _)
+  exact congrArg Fin.val e
+theorem jump_cancel (x : Fin n) (a b : Nat) (ha : a<n) (hb : b<n)
+    (h : jumpT x a=jumpT x b) : a=b := by
+  have e := jump_eq x a b h
+  rwa [Nat.mod_eq_of_lt ha,Nat.mod_eq_of_lt hb] at e
+theorem no_fixedT (s a : Nat) (ha : farT n s a) (x : Fin n) : ¬arcT s x a x := by
+  rintro ⟨u,h,e⟩
+  unfold farT at ha
+  have := jump_cancel _ _ _ (by omega) (by omega) e
+  omega
+theorem separateT (s a b : Nat) (hb : farT n s b) (x y z : Fin n)
+    (p : arcT s x a y) (q : arcT s x a z) (r : arcT s y b z) : False := by
+  obtain ⟨u,hu,eq⟩ := p
+  obtain ⟨v,hv,ef⟩ := q
+  obtain ⟨t,ht,eg⟩ := r
+  have e : jumpT z (t+u) = jumpT z (v+b) := by
+    rw [← jump_add,← eg,jump_comm,← eq,ef,jump_add]
+  unfold farT at hb
+  have := jump_cancel _ _ _ (by omega) (by omega) e
+  omega
+theorem loopT (s a b : Nat) (ha : farT n s a) (hb : farT n s b)
+    (x y : Fin n) (i j : Nat) (hi : i≤s) (hj : j≤s)
+    (p : jumpT x a=jumpT y j) (q : jumpT y b=jumpT x i) :
+    a+b=n+(i+j) := by
+  have e : jumpT x (a+b)=jumpT x (i+j) := by
+    rw [← jump_add,p,jump_comm,q,jump_add]
+  have u := jump_eq x _ _ e
+  unfold farT at ha hb
+  rw [Nat.mod_eq_of_lt (show i+j<n by omega)] at u
+  by_cases l : a+b<n
+  · rw [Nat.mod_eq_of_lt l] at u
+    omega
+  rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)] at u
+  omega
+theorem splitT (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (x y z w : Fin n) (p : arcT s x a y) (q : arcT s y b x)
+    (r : arcT s z c w) (u : arcT s w d z) : n ≤ a+b ∧ a+b≤n+s := by
+  obtain ⟨j,hj,f⟩ := p
+  obtain ⟨i,hi,g⟩ := q
+  obtain ⟨l,hl,h⟩ := r
+  obtain ⟨k,hk,a'⟩ := u
+  have := loopT _ _ _ ha hb x y i j hi hj f g
+  have := loopT _ _ _ hc hd z w k l hk hl h a'
+  omega
+theorem ring_arcs (s a b c d : Nat) (x y z w : Fin n) (p : ringT s x a y b z c w d) :
+    arcT s x a y ∧ arcT s y b z ∧ arcT s z c w ∧ arcT s w d x := by
+  obtain ⟨i,j,k,l,m,e,f,g,h⟩ := p
+  exact ⟨⟨j,by omega,e⟩,⟨k,by omega,f⟩,⟨l,by omega,g⟩,⟨i,by omega,h⟩⟩
+theorem twin_arcs (s a b c d : Nat) (x y z w : Fin n) (p : twinT s x a y b z c w d) :
+    arcT s x a y ∧ arcT s y b x ∧ arcT s z c w ∧ arcT s w d z := by
+  obtain ⟨i,j,k,l,m,e,f,g,h⟩ := p
+  exact ⟨⟨j,by omega,e⟩,⟨i,by omega,f⟩,⟨l,by omega,g⟩,⟨k,by omega,h⟩⟩
+theorem reverse_splits (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (x y z w : Fin n) (p : ringT s x a y b z c w d) (q : ringT s x a w d z c y b) :
+    (n ≤ a+b ∧ a+b≤n+s) ∧ (n ≤ a+d ∧ a+d≤n+s) := by
+  obtain ⟨p1,p2,p3,p4⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+  obtain ⟨q1,q2,q3,q4⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+  exact ⟨splitT _ _ _ _ _ mass_eq ha hb hc hd _ _ _ _ p1 q4 p3 q2,
+    splitT _ _ _ _ _ (by omega) ha hd hc hb _ _ _ _ q1 p4 q3 p2⟩
+omit [NeZero n] in
+theorem perms2 (a b x y : Fin n) :
+    [a,b].Perm [x,y] ↔ (a=x ∧ b=y) ∨ (a=y ∧ b=x) := by
+  constructor
+  · intro p
+    have h := p.mem_iff.mp (show a ∈ [a,b] by simp)
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl|rfl
+    · exact .inl ⟨rfl,by simpa using p.cons_inv⟩
+    · exact .inr ⟨rfl,by simpa using (p.trans (.swap _ _ _)).cons_inv⟩
+  · rintro (⟨rfl,rfl⟩|⟨rfl,rfl⟩)
+    · exact .refl _
+    · exact .swap _ _ _
+omit [NeZero n] in
+theorem perms3 (a b c x y z : Fin n) :
+    [a,b,c].Perm [x,y,z] ↔
+    a=x ∧ [b,c].Perm [y,z] ∨
+    a=y ∧ [b,c].Perm [x,z] ∨
+    a=z ∧ [b,c].Perm [x,y] := by
+  have p0 : [x,y,z].Perm [x,y,z] := List.Perm.refl _
+  have p1 : [x,y,z].Perm [y,x,z] := List.Perm.swap _ _ _
+  have p2 : [x,y,z].Perm [z,x,y] := ((List.Perm.swap _ _ _).cons _).trans (List.Perm.swap _ _ _)
+  constructor
+  · intro p
+    have h := p.mem_iff.mp (show a ∈ [a,b,c] by simp)
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl|rfl|rfl
+    · exact .inl ⟨rfl,(p.trans p0).cons_inv⟩
+    · exact .inr (.inl ⟨rfl,(p.trans p1).cons_inv⟩)
+    · exact .inr (.inr (⟨rfl,(p.trans p2).cons_inv⟩))
+  · rintro (⟨rfl,h⟩|⟨rfl,h⟩|⟨rfl,h⟩)
+    · exact (h.cons _).trans p0.symm
+    · exact (h.cons _).trans p1.symm
+    · exact (h.cons _).trans p2.symm
+omit [NeZero n] in
+theorem perms4 (a b c d x y z w : Fin n) :
+    [a,b,c,d].Perm [x,y,z,w] ↔
+    a=x ∧ [b,c,d].Perm [y,z,w] ∨
+    a=y ∧ [b,c,d].Perm [x,z,w] ∨
+    a=z ∧ [b,c,d].Perm [x,y,w] ∨
+    a=w ∧ [b,c,d].Perm [x,y,z] := by
+  have p0 : [x,y,z,w].Perm [x,y,z,w] := List.Perm.refl _
+  have p1 : [x,y,z,w].Perm [y,x,z,w] := List.Perm.swap _ _ _
+  have p2 : [x,y,z,w].Perm [z,x,y,w] := ((List.Perm.swap _ _ _).cons _).trans (List.Perm.swap _ _ _)
+  have p3 : [x,y,z,w].Perm [w,x,y,z] := (((List.Perm.swap _ _ _).cons _).cons _).trans (((List.Perm.swap _ _ _).cons _).trans (List.Perm.swap _ _ _))
+  constructor
+  · intro p
+    have h := p.mem_iff.mp (show a ∈ [a,b,c,d] by simp)
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+    rcases h with rfl|rfl|rfl|rfl
+    · exact .inl ⟨rfl,(p.trans p0).cons_inv⟩
+    · exact .inr (.inl ⟨rfl,(p.trans p1).cons_inv⟩)
+    · exact .inr (.inr (.inl ⟨rfl,(p.trans p2).cons_inv⟩))
+    · exact .inr (.inr (.inr (⟨rfl,(p.trans p3).cons_inv⟩)))
+  · rintro (⟨rfl,h⟩|⟨rfl,h⟩|⟨rfl,h⟩|⟨rfl,h⟩)
+    · exact (h.cons _).trans p0.symm
+    · exact (h.cons _).trans p1.symm
+    · exact (h.cons _).trans p2.symm
+    · exact (h.cons _).trans p3.symm
+theorem four_routes (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (x y z w : Fin n) :
+    (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v) ↔
+    ringT s x a y b z c w d ∨ ringT s x a y b w d z c ∨
+    ringT s x a z c y b w d ∨ ringT s x a z c w d y b ∨
+    ringT s x a w d y b z c ∨ ringT s x a w d z c y b ∨
+    twinT s x a y b z c w d ∨ twinT s x a z c y b w d ∨ twinT s x a w d y b z c := by
+  have ms : span [(x,a),(y,b),(z,c),(w,d)] = 2*n+s := by simp [span]; omega
+  have hs : s<n := by unfold farT at ha; omega
+  rw [slack_matching _ _ ms hs]
+  have h (i j k l : Nat) :
+      (ends [(x,i),(y,j),(z,k),(w,l)]).Perm (ends [(x,a),(y,b),(z,c),(w,d)]) ↔
+      [jumpT x a,jumpT y b,jumpT z c,jumpT w d].Perm
+        [jumpT x i,jumpT y j,jumpT z k,jumpT w l] := by
+    exact ⟨fun p => p.symm,fun p => p.symm⟩
+  constructor
+  · rintro ⟨g,m,p,u⟩
+    match g with
+    | [(x',i),(y',j),(z',k),(w',l)] =>
+      simp at m
+      obtain ⟨ex,ey,ez,ew⟩ := m
+      subst x' y' z' w'
+      simp only [span,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil] at u
+      rw [h] at p
+      simp only [perms4,perms3,perms2] at p
+      rcases p with ⟨e0,⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩⟩|⟨e0,⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩⟩|⟨e0,⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩⟩|⟨e0,⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩|⟨e1,(⟨e2,e3⟩|⟨e2,e3⟩)⟩⟩
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s a ha x ⟨i,by omega,e0⟩)
+      · exact False.elim (no_fixedT s c hc z ⟨k,by omega,e2⟩)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i,j,k,l,by omega,e0,e1,e2,e3⟩))))))
+      · exact False.elim (no_fixedT s d hd w ⟨l,by omega,e3⟩)
+      · exact Or.inl ⟨i,j,k,l,by omega,e0,e1,e2,e3⟩
+      · exact Or.inr (Or.inl ⟨i,j,l,k,by omega,e0,e1,e3,e2⟩)
+      · exact False.elim (no_fixedT s c hc z ⟨k,by omega,e2⟩)
+      · exact False.elim (no_fixedT s d hd w ⟨l,by omega,e3⟩)
+      · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨i,k,l,j,by omega,e0,e2,e3,e1⟩)))
+      · exact False.elim (no_fixedT s b hb y ⟨j,by omega,e1⟩)
+      · exact False.elim (no_fixedT s b hb y ⟨j,by omega,e1⟩)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i,k,j,l,by omega,e0,e2,e1,e3⟩)))))))
+      · exact Or.inr (Or.inr (Or.inl ⟨i,k,j,l,by omega,e0,e2,e1,e3⟩))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i,l,k,j,by omega,e0,e3,e2,e1⟩)))))
+      · exact False.elim (no_fixedT s c hc z ⟨k,by omega,e2⟩)
+      · exact False.elim (no_fixedT s b hb y ⟨j,by omega,e1⟩)
+      · exact False.elim (no_fixedT s b hb y ⟨j,by omega,e1⟩)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i,l,j,k,by omega,e0,e3,e1,e2⟩))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (⟨i,l,j,k,by omega,e0,e3,e1,e2⟩))))))))
+    | [] => simp at m
+    | [_] => simp at m
+    | [_,_] => simp at m
+    | [_,_,_] => simp at m
+    | _::_::_::_::_::_ => simp at m
+  · intro h0
+    rcases h0 with ⟨i,j,k,l,u,e0,e1,e2,e3⟩|⟨i,j,l,k,u,e0,e1,e3,e2⟩|⟨i,k,j,l,u,e0,e2,e1,e3⟩|⟨i,k,l,j,u,e0,e2,e3,e1⟩|⟨i,l,j,k,u,e0,e3,e1,e2⟩|⟨i,l,k,j,u,e0,e3,e2,e1⟩|⟨i,j,k,l,u,e0,e1,e2,e3⟩|⟨i,k,j,l,u,e0,e2,e1,e3⟩|⟨i,l,j,k,u,e0,e3,e1,e2⟩
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inl ⟨e0,Or.inr (Or.inl ⟨e1,Or.inr (⟨e2,e3⟩)⟩)⟩)
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inl ⟨e0,Or.inr (Or.inr (⟨e1,Or.inl ⟨e2,e3⟩⟩))⟩)
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inl ⟨e0,Or.inr (Or.inr (⟨e1,Or.inr (⟨e2,e3⟩)⟩))⟩))
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inl ⟨e0,Or.inl ⟨e1,Or.inr (⟨e2,e3⟩)⟩⟩))
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inr (⟨e0,Or.inr (Or.inr (⟨e1,Or.inl ⟨e2,e3⟩⟩))⟩)))
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inr (⟨e0,Or.inl ⟨e1,Or.inl ⟨e2,e3⟩⟩⟩)))
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inl ⟨e0,Or.inl ⟨e1,Or.inr (⟨e2,e3⟩)⟩⟩)
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inl ⟨e0,Or.inr (Or.inr (⟨e1,Or.inl ⟨e2,e3⟩⟩))⟩))
+    · refine ⟨[(x,i),(y,j),(z,k),(w,l)],rfl,(h _ _ _ _).mpr ?_,by simp [span]; omega⟩
+      simp only [perms4,perms3,perms2]
+      exact Or.inr (Or.inr (Or.inr (⟨e0,Or.inr (Or.inr (⟨e1,Or.inr (⟨e2,e3⟩)⟩))⟩)))
+noncomputable def chiT (p : Prop) : Int := by
+  classical
+  exact if p then 1 else 0
+theorem chi_pos {p : Prop} (h : p) : chiT p=1 := by simp [chiT,h]
+theorem chi_neg {p : Prop} (h : ¬p) : chiT p=0 := by simp [chiT,h]
+theorem chi_disjoint (p q : Prop) (h : p → q → False) : chiT (p ∨ q) = chiT p + chiT q := by
+  by_cases u : p
+  · simp [chiT,u,show ¬q from h u]
+  · by_cases v : q <;> simp [chiT,u,v]
+theorem chi_class (p q : Prop) : chiT (p ∨ q) = chiT q + (chiT p - chiT (p ∧ q)) := by
+  by_cases u : q <;> by_cases v : p <;> simp [chiT,u,v]
+theorem chi_union (p q r : Prop) :
+    chiT ((p ∨ q) ∧ r) = chiT (p ∧ r) + chiT (q ∧ r) - chiT (p ∧ q ∧ r) := by
+  by_cases u : p <;> by_cases v : q <;> by_cases w : r <;> simp [chiT,u,v,w]
+theorem chi_diff (p q r : Prop) (h : p → q → False) :
+    chiT (p ∨ q) - chiT ((p ∨ q) ∧ r) =
+      (chiT p - chiT (p ∧ r)) + (chiT q - chiT (q ∧ r)) := by
+  rw [chi_disjoint _ _ h,chi_union,chi_neg (p:=p ∧ q ∧ r) (fun e => h e.1 e.2.1)]
+  omega
+def rareT (n s a : Nat) := ¬(n≤a ∧ a≤n+s)
+theorem no_twin (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (h : rareT n s (a+b)) (x y z w : Fin n) : ¬twinT s x a y b z c w d := by
+  intro p
+  obtain ⟨p1,p2,p3,p4⟩ := twin_arcs _ _ _ _ _ _ _ _ _ p
+  exact h (splitT _ _ _ _ _ mass_eq ha hb hc hd _ _ _ _ p1 p2 p3 p4)
+theorem twin_swap (s a b c d : Nat) (x y z w : Fin n) :
+    twinT s x a y b z c w d ↔ twinT s x a y b w d z c := by
+  constructor <;> rintro ⟨i,j,k,l,p,h1,h2,h3,h4⟩ <;> exact ⟨i,j,l,k,by omega,h1,h2,h4,h3⟩
+theorem twin_swap12 (s a b c d : Nat) (x y z w : Fin n) :
+    twinT s x a y b z c w d ↔ twinT s y b x a z c w d := by
+  constructor <;> rintro ⟨i,j,k,l,p,h1,h2,h3,h4⟩ <;> exact ⟨j,i,k,l,by omega,h2,h1,h3,h4⟩
+theorem ring_turn (s a b c d : Nat) (x y z w : Fin n) :
+    ringT s x a y b z c w d ↔ ringT s w d x a y b z c := by
+  constructor
+  · rintro ⟨i,j,k,l,p,h1,h2,h3,h4⟩
+    exact ⟨l,i,j,k,by omega,h4,h1,h2,h3⟩
+  · rintro ⟨i,j,k,l,p,h1,h2,h3,h4⟩
+    exact ⟨j,k,l,i,by omega,h2,h3,h4,h1⟩
+set_option maxHeartbeats 1500000 in
+theorem chi_four (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) (x y z w : Fin n) :
+    chiT (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v) =
+      chiT (twinT s x a y b z c w d) +
+      ((chiT (ringT s x a y b z c w d) - chiT (ringT s x a y b z c w d ∧ twinT s x a y b z c w d)) +
+       ((chiT (ringT s x a y b w d z c) - chiT (ringT s x a y b w d z c ∧ twinT s x a y b z c w d)) +
+       ((chiT (ringT s x a z c y b w d) - chiT (ringT s x a z c y b w d ∧ twinT s x a y b z c w d)) +
+       ((chiT (ringT s x a z c w d y b) - chiT (ringT s x a z c w d y b ∧ twinT s x a y b z c w d)) +
+       ((chiT (ringT s x a w d y b z c) - chiT (ringT s x a w d y b z c ∧ twinT s x a y b z c w d)) +
+       ((chiT (ringT s x a w d z c y b) - chiT (ringT s x a w d z c y b ∧ twinT s x a y b z c w d)))))))) := by
+  have u := no_twin s a c b d (by omega) ha hc hb hd ac x z y w
+  have v := no_twin s a d b c (by omega) ha hd hb hc ad x w y z
+  have h := four_routes _ _ _ _ _ mass_eq ha hb hc hd x y z w
+  simp only [u,v,or_false] at h
+  have e : (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v) ↔
+      (ringT s x a y b z c w d ∨
+        ringT s x a y b w d z c ∨
+        ringT s x a z c y b w d ∨
+        ringT s x a z c w d y b ∨
+        ringT s x a w d y b z c ∨
+        ringT s x a w d z c y b) ∨ twinT s x a y b z c w d := by
+    simpa only [or_assoc] using h
+  rw [propext e,chi_class]
+  have h0 : ringT s x a y b z c w d → (ringT s x a y b w d z c ∨ ringT s x a z c y b w d ∨ ringT s x a z c w d y b ∨ ringT s x a w d y b z c ∨ ringT s x a w d z c y b) → False := by
+    intro p q
+    obtain ⟨p0,p1,p2,p3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+    rcases q with q|q|q|q|q
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hc _ _ _ p1 q1 p2
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hb _ _ _ p0 q0 p1
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hb _ _ _ p0 q0 p1
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hd _ _ _ q0 p0 q1
+    · have z0 := reverse_splits s a b c d (by omega) ha hb hc hd _ _ _ _ p q
+      exact ad z0.2
+  have h1 : ringT s x a y b w d z c → (ringT s x a z c y b w d ∨ ringT s x a z c w d y b ∨ ringT s x a w d y b z c ∨ ringT s x a w d z c y b) → False := by
+    intro p q
+    obtain ⟨p0,p1,p2,p3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+    rcases q with q|q|q|q
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hc _ _ _ q0 p0 q1
+    · have z0 := reverse_splits s a b d c (by omega) ha hb hd hc _ _ _ _ p q
+      exact ac z0.2
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hb _ _ _ p0 q0 p1
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hb _ _ _ p0 q0 p1
+  have h2 : ringT s x a z c y b w d → (ringT s x a z c w d y b ∨ ringT s x a w d y b z c ∨ ringT s x a w d z c y b) → False := by
+    intro p q
+    obtain ⟨p0,p1,p2,p3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+    rcases q with q|q|q
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hd _ _ _ p2 q3 p3
+    · have z0 := reverse_splits s a c b d (by omega) ha hc hb hd _ _ _ _ p q
+      exact ac z0.1
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hd _ _ _ q0 p0 q1
+  have h3 : ringT s x a z c w d y b → (ringT s x a w d y b z c ∨ ringT s x a w d z c y b) → False := by
+    intro p q
+    obtain ⟨p0,p1,p2,p3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+    rcases q with q|q
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hc _ _ _ p0 q0 p1
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hc _ _ _ p0 q0 p1
+  have h4 : ringT s x a w d y b z c → (ringT s x a w d z c y b) → False := by
+    intro p q
+    obtain ⟨p0,p1,p2,p3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+    · obtain ⟨q0,q1,q2,q3⟩ := ring_arcs _ _ _ _ _ _ _ _ _ q
+      exact separateT _ _ _ hc _ _ _ p2 q3 p3
+  rw [chi_diff _ _ _ h0,chi_diff _ _ _ h1,chi_diff _ _ _ h2,chi_diff _ _ _ h3,chi_diff _ _ _ h4]
+def routeT (s a b c d j l k : Nat) (x y z w : Fin n) :=
+  jumpT x a=jumpT y j ∧ jumpT y b=jumpT z k ∧ jumpT z c=jumpT w l ∧
+    jumpT w d=jumpT x (s-j-l-k)
+theorem step_backT (a b i j : Nat) (x y : Fin n) (mass_eq : a+b=n+(i+j))
+    (e : jumpT x a=jumpT y j) : jumpT y b=jumpT x i := by
+  have p : jumpT (jumpT y b) j = jumpT (jumpT x i) j := by
+    rw [jump_comm,← e,jump_add,mass_eq,jump_add]
+    exact congrArg (fun v => x+v) (Fin.ext (Nat.add_mod_left _ _))
+  exact ((move _ _ _).mp p).trans (cancel _ _)
+theorem route_finish (s a b c d j l k : Nat) (x y z w : Fin n)
+    (m : a+b+c+d=2*n+s) (h : j+l+k≤s) :
+    routeT s a b c d j l k x y z w ↔
+    jumpT x a=jumpT y j ∧ jumpT y b=jumpT z k ∧ jumpT z c=jumpT w l := by
+  refine ⟨fun p => ⟨p.1,p.2.1,p.2.2.1⟩,?_⟩
+  rintro ⟨e,f,g⟩
+  refine ⟨e,f,g,?_⟩
+  have p : jumpT (jumpT w d) (l+(k+j)) = jumpT (jumpT x (s-j-l-k)) (l+(k+j)) := by
+    rw [jump_comm,← jump_add w,← g,jump_comm z c,← jump_add z k j]
+    rw [← f,jump_comm y b,← e,jump_add,jump_add,jump_add,← Nat.add_assoc,← Nat.add_assoc,m,jump_add,
+      show s-j-l-k+(l+(k+j))=s by omega]
+    have u : Fin.ofNat n (2*n+s) = Fin.ofNat n s := by
+      apply Fin.ext
+      change (2*n+s)%n=s%n
+      rw [Nat.add_comm,Nat.add_mul_mod_self_right]
+    rw [jumpT,u]
+  exact ((move _ _ _).mp p).trans (cancel _ _)
+theorem meet_route (s a b c d j l k : Nat) (x y z w : Fin n)
+    (m : a+b+c+d=2*n+s) (ha : farT n s a) (hb : farT n s b)
+    (hc : farT n s c) (hd : farT n s d)
+    (h : j+l+k≤s) (p : routeT s a b c d j l k x y z w) :
+    twinT s x a y b z c w d ↔ n+j≤a+b ∧ n+l≤c+d := by
+  constructor
+  · rintro ⟨i',j',k',l',m',q,r,v,t⟩
+    have hn : s<n := by unfold farT at ha; omega
+    have e := jump_cancel _ _ _ (by omega) (by omega) (p.1.symm.trans q)
+    have f := jump_cancel _ _ _ (by omega) (by omega) (p.2.2.1.symm.trans v)
+    have := loopT _ _ _ ha hb x y i' j' (by omega) (by omega) q r
+    have := loopT _ _ _ hc hd z w k' l' (by omega) (by omega) v t
+    omega
+  · rintro ⟨u,v⟩
+    exact ⟨a+b-n-j,j,c+d-n-l,l,by omega,p.1,step_backT _ _ _ _ _ _ (by omega) p.1,
+      p.2.2.1,step_backT _ _ _ _ _ _ (by omega) p.2.2.1⟩
+theorem sig_swapT {k : Nat} (s : Nat) (F : Fin k → Nat → Int) :
+    S (fun x => sig s (F x)) = sig s (fun j => S (fun x => F x j)) := by
+  induction s with
+  | zero => simp [sig_zero,scon]
+  | succ s ih => simp only [sig_succ,sadd,ih]
+theorem chi_sig (s : Nat) (P : Nat → Prop)
+    (h : ∀ i j, i<s → j<s → P i → P j → i=j) :
+    chiT (∃ i, i<s ∧ P i) = sig s (fun i => chiT (P i)) := by
+  by_cases e : ∃ i, i<s ∧ P i
+  · rw [chi_pos e]
+    obtain ⟨i,hi,p⟩ := e
+    refine Eq.trans (sig_unit s i hi).symm (sig_congr _ _ _ ?_)
+    intro j hj
+    by_cases q : j=i
+    · subst j
+      rw [ite_eq_left rfl,chi_pos p]
+    · rw [ite_eq_right q,chi_neg (fun r => q (h j i hj hi r p))]
+  · rw [chi_neg e]
+    have q : sig s (fun i => chiT (P i)) = sig s (fun _ => 0) :=
+      sig_congr _ _ _ (fun i hi => chi_neg (fun r => e ⟨i,hi,r⟩))
+    rw [q,sig_const,Int.mul_zero]
+theorem chi_pickT (x : Fin n) (a b : Nat) (P : Fin n → Prop) :
+    S (fun y => chiT (jumpT x a=jumpT y b ∧ P y)) =
+      chiT (P (jumpT x a+inv (Fin.ofNat n b))) := by
+  let v := jumpT x a+inv (Fin.ofNat n b)
+  have h (y) : jumpT x a=jumpT y b ↔ y=v := by rw [eq_comm]; exact move _ _ _
+  have e (y) : chiT (jumpT x a=jumpT y b ∧ P y) = hit y v*chiT (P y) := by
+    by_cases g : y=v
+    · rw [propext (h y),hit,ite_eq_left g,Int.one_mul,propext (and_iff_right g)]
+    · rw [chi_neg (fun q => g ((h y).mp q.1)),hit,ite_eq_right g,Int.zero_mul]
+  simp only [e]
+  exact pick v (fun y => chiT (P y))
+theorem chi_endT (x : Fin n) (a b : Nat) (p : Prop) :
+    S (fun y => chiT (jumpT x a=jumpT y b ∧ p)) = chiT p :=
+  chi_pickT x a b (fun _ => p)
+theorem chain_fixed (s a b c d j l k : Nat) (x : Fin n) (m : a+b+c+d=2*n+s)
+    (h : j+l+k≤s) (p : Prop) :
+    S (fun y => S (fun z => S (fun w =>
+      chiT (routeT s a b c d j l k x y z w ∧ p)))) = chiT p := by
+  have eq (y z w) : routeT s a b c d j l k x y z w ∧ p ↔
+      jumpT z c=jumpT w l ∧ (jumpT y b=jumpT z k ∧ (jumpT x a=jumpT y j ∧ p)) := by
+    rw [route_finish _ _ _ _ _ _ _ _ _ _ _ _ m h]
+    grind
+  simp only [eq,chi_endT]
+theorem route_expand (s a b c d : Nat) (x y z w : Fin n) (hs : s<n) (p : Prop) :
+    chiT (ringT s x a y b z c w d ∧ p) =
+      sig (s+1) (fun j => sig (s-j+1) (fun l => sig (s-j-l+1) (fun k =>
+        chiT (routeT s a b c d j l k x y z w ∧ p)))) := by
+  have e : ringT s x a y b z c w d ∧ p ↔
+      ∃ j, j<s+1 ∧ ∃ l, l<s-j+1 ∧ ∃ k, k<s-j-l+1 ∧ routeT s a b c d j l k x y z w ∧ p := by
+    constructor
+    · rintro ⟨⟨i,j,k,l,m,e,f,g,t⟩,u⟩
+      exact ⟨j,by omega,l,by omega,k,by omega,⟨e,f,g,by rwa [show s-j-l-k=i by omega]⟩,u⟩
+    · rintro ⟨j,hj,l,hl,k,hk,⟨e,f,g,t⟩,u⟩
+      exact ⟨⟨s-j-l-k,j,k,l,by omega,e,f,g,t⟩,u⟩
+  rw [propext e,chi_sig]
+  · apply sig_congr
+    intro j hj
+    rw [chi_sig]
+    · apply sig_congr
+      intro l hl
+      rw [chi_sig]
+      rintro u v hu hv ⟨r,_⟩ ⟨r',_⟩
+      exact jump_cancel _ _ _ (by omega) (by omega) (r.2.1.symm.trans r'.2.1)
+    · rintro u v hu hv ⟨_,_,r,_⟩ ⟨_,_,r',_⟩
+      exact jump_cancel _ _ _ (by omega) (by omega) (r.2.2.1.symm.trans r'.2.2.1)
+  · rintro u v hu hv ⟨_,_,_,_,r,_⟩ ⟨_,_,_,_,r',_⟩
+    exact jump_cancel _ _ _ (by omega) (by omega) (r.1.symm.trans r'.1)
+theorem ring_integral (s a b c d : Nat) (x : Fin n) (m : a+b+c+d=2*n+s) (hs : s<n)
+    (P : Fin n → Fin n → Fin n → Prop) (F : Nat → Nat → Prop)
+    (q : ∀ y z w j l k, j+l+k≤s → routeT s a b c d j l k x y z w → (P y z w ↔ F j l)) :
+    S (fun y => S (fun z => S (fun w =>
+      chiT (ringT s x a y b z c w d ∧ P y z w)))) =
+    sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int)*chiT (F j l))) := by
+  simp only [route_expand _ _ _ _ _ _ _ _ _ hs,sig_swapT]
+  apply sig_congr
+  intro j hj
+  apply sig_congr
+  intro l hl
+  rw [← sig_const]
+  apply sig_congr
+  intro k hk
+  have a0 : j+l+k≤s := by omega
+  have h (y z w) : (routeT s a b c d j l k x y z w ∧ P y z w) ↔
+      routeT s a b c d j l k x y z w ∧ F j l := by
+    constructor <;> rintro ⟨r,g⟩
+    · exact ⟨r,(q _ _ _ _ _ _ a0 r).mp g⟩
+    · exact ⟨r,(q _ _ _ _ _ _ a0 r).mpr g⟩
+  simp only [h]
+  exact chain_fixed _ _ _ _ _ _ _ _ x m a0 _
+theorem twin_integral (s a b c d r t : Nat) (x : Fin n)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (m : r+t=s) (hr : a+b=n+r) (ht : c+d=n+t) :
+    S (fun y => S (fun z => S (fun w => chiT (twinT s x a y b z c w d)))) =
+    ((r+1:Nat):Int)*(n*((t+1:Nat):Int)) := by
+  have hn : s<n := by unfold farT at ha; omega
+  have q (y z w) : twinT s x a y b z c w d ↔
+      ∃ j, j<r+1 ∧ ∃ l, l<t+1 ∧ jumpT x a=jumpT y j ∧ jumpT z c=jumpT w l := by
+    constructor
+    · rintro ⟨i,j,k,l,u,e,f,g,h⟩
+      have := loopT _ _ _ ha hb x y i j (by omega) (by omega) e f
+      have := loopT _ _ _ hc hd z w k l (by omega) (by omega) g h
+      exact ⟨j,by omega,l,by omega,e,g⟩
+    · rintro ⟨j,hj,l,hl,e,f⟩
+      exact ⟨r-j,j,t-l,l,by omega,e,step_backT _ _ _ _ _ _ (by omega) e,
+        f,step_backT _ _ _ _ _ _ (by omega) f⟩
+  have u (y z w) : chiT (twinT s x a y b z c w d) =
+      sig (r+1) (fun j => sig (t+1) (fun l =>
+        chiT (jumpT z c=jumpT w l ∧ jumpT x a=jumpT y j))) := by
+    rw [propext (q y z w),chi_sig]
+    · apply sig_congr
+      intro j hj
+      rw [chi_sig]
+      · simp only [and_comm (a:=jumpT x a=jumpT y j)]
+      · rintro i l hi hl ⟨_,e⟩ ⟨_,f⟩
+        exact jump_cancel _ _ _ (by omega) (by omega) (e.symm.trans f)
+    · rintro i j hi hj ⟨_,_,e,_⟩ ⟨_,_,f,_⟩
+      exact jump_cancel _ _ _ (by omega) (by omega) (e.symm.trans f)
+  have a1 (j) : S (fun y => chiT (jumpT x a=jumpT y j)) = 1 := by
+    have e := chi_endT x a j True
+    simpa only [and_true,chi_pos True.intro] using e
+  simp only [u,sig_swapT,chi_endT,scon,smul,a1,Int.mul_one,sig_const]
+omit [NeZero n] in
+theorem sig_triangle (s : Nat) :
+    2*sig (s+1) (fun l => ((s-l+1:Nat):Int)) = ((s:Int)+1)*(s+2) := by
+  induction s with
+  | zero => decide
+  | succ s ih =>
+    have h (l) (hl : l<s+1) : ((s+1-l+1:Nat):Int)= ((s-l+1:Nat):Int)+1 := by omega
+    rw [sig_succ,sig_congr _ _ _ h,sig_plus,sig_const]
+    simp only [Nat.sub_self,Int.natCast_add,Int.natCast_one]
+    grind
+omit [NeZero n] in
+theorem sig_stars (s : Nat) :
+    6*sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int))) =
+      ((s:Int)+1)*(s+2)*(s+3) := by
+  let f (j) := sig (j+1) (fun l => ((j-l+1:Nat):Int))
+  change 6*sig (s+1) (fun j => f (s-j))=_
+  induction s with
+  | zero => decide
+  | succ s ih =>
+    have h : sig (s+1+1) (fun j => f (s+1-j)) = f (s+1)+sig (s+1) (fun j => f (s-j)) := by
+      unfold sig
+      rw [List.range_succ_eq_map,tc]
+      simp [tot,Function.comp_def]
+    rw [h]
+    have e : 2*f (s+1) = (((s+1:Nat):Int)+1)*(((s+1:Nat):Int)+2) := sig_triangle _
+    grind
+omit [NeZero n] in
+theorem sig_trim (k t : Nat) (h : t≤k) (F : Nat → Int) :
+    sig k (fun i => F i * chiT (i<t)) = sig t F := by
+  obtain ⟨l,rfl⟩ := Nat.exists_eq_add_of_le h
+  induction l with
+  | zero =>
+    apply sig_congr
+    intro i hi
+    rw [chi_pos (show i<t from hi),Int.mul_one]
+  | succ l ih =>
+    rw [← Nat.add_assoc,sig_succ,chi_neg (by omega),Int.mul_zero,Int.add_zero,ih (by omega)]
+omit [NeZero n] in
+theorem sig_rectangle (r t : Nat) :
+    2*sig (r+1) (fun j => sig (t+1) (fun l => ((r+t-j-l+1:Nat):Int))) =
+      ((r:Int)+1)*(t+1)*(r+t+2) := by
+  have q (j) (hj : j<r+1) :
+      sig (t+1) (fun l => ((r+t-j-l+1:Nat):Int)) =
+      ((r-j+1:Nat):Int)*((t:Int)+1) + sig (t+1) (fun l => ((t-l+1:Nat):Int)) - ((t:Int)+1) := by
+    have a (l) (hl : l<t+1) : ((r+t-j-l+1:Nat):Int) = ((r-j:Nat):Int)+((t-l+1:Nat):Int) := by omega
+    rw [sig_congr _ _ _ a,sig_plus,sig_const]
+    grind
+  have h (j) (hj : j<r+1) :
+      sig (t+1) (fun l => ((r+t-j-l+1:Nat):Int)) =
+      ((t:Int)+1)*((r-j+1:Nat):Int)+(sig (t+1) (fun l => ((t-l+1:Nat):Int)) - ((t:Int)+1)) := by
+    rw [q j hj]
+    grind
+  rw [sig_congr _ _ _ h,sig_plus,sig_const,sig_times]
+  have := sig_triangle r
+  have := sig_triangle t
+  grind
+omit [NeZero n] in
+theorem sig_intersection (n r t s a b c d : Nat) (m : r+t=s)
+    (hr : a+b=n+r) (ht : c+d=n+t) :
+    2*sig (s+1) (fun j => sig (s-j+1) (fun l =>
+      ((s-j-l+1:Nat):Int)*chiT (n+j≤a+b ∧ n+l≤c+d))) =
+    ((r:Int)+1)*(t+1)*(s+2) := by
+  subst s
+  let F (j : Nat) := sig (t+1) (fun l => ((r+t-j-l+1:Nat):Int))
+  have q (j) (_hj : j<r+t+1) :
+      sig (r+t-j+1) (fun l => ((r+t-j-l+1:Nat):Int)*chiT (n+j≤a+b ∧ n+l≤c+d)) =
+      F j * chiT (j<r+1) := by
+    by_cases u : j<r+1
+    · rw [chi_pos u,Int.mul_one]
+      have e (l) : n+j≤a+b ∧ n+l≤c+d ↔ l<t+1 := by omega
+      simp only [e]
+      exact sig_trim _ _ (by omega) _
+    · have e (l) : ¬(n+j≤a+b ∧ n+l≤c+d) := by omega
+      simp only [chi_neg u,chi_neg (e _),Int.mul_zero,sig_const]
+  rw [sig_congr _ _ _ q,sig_trim _ _ (by omega)]
+  simpa only [F,Int.natCast_add] using sig_rectangle r t
+def quadT (F : Fin n → Fin n → Fin n → Fin n → Int) :=
+  S (fun x => S (fun y => S (fun z => S (F x y z))))
+omit [NeZero n] in
+theorem quad12 (F : Fin n → Fin n → Fin n → Fin n → Int) :
+    quadT F = quadT (fun y x z w => F x y z w) := sum_swap (fun x y => S (fun z => S (F x y z)))
+omit [NeZero n] in
+theorem quad23 (F : Fin n → Fin n → Fin n → Fin n → Int) :
+    quadT F = quadT (fun x z y w => F x y z w) := by
+  unfold quadT
+  congr 1
+  funext x
+  exact sum_swap (fun y z => S (F x y z))
+omit [NeZero n] in
+theorem quad34 (F : Fin n → Fin n → Fin n → Fin n → Int) :
+    quadT F = quadT (fun x y w z => F x y z w) := by
+  unfold quadT
+  congr 1
+  funext x
+  congr 1
+  funext y
+  exact sum_swap (F x y)
+omit [NeZero n] in
+theorem quad_plus (F G : Fin n → Fin n → Fin n → Fin n → Int) :
+    quadT (fun x y z w => F x y z w + G x y z w) = quadT F + quadT G := by
+  simp only [quadT,sadd]
+omit [NeZero n] in
+theorem quad_minus (F G : Fin n → Fin n → Fin n → Fin n → Int) :
+    quadT (fun x y z w => F x y z w - G x y z w) = quadT F - quadT G := by
+  simp only [quadT,ssub]
+theorem quad_cover (a b c d : Nat) :
+    quadT (n:=n) (fun x y z w => chiT (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v)) =
+    n*placements [b,c,d] (arc (0:Fin n) a) := by
+  have e (x y z w : Fin n) :
+      chiT (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v) =
+      covered (fun v => 0+arc x a v+arc y b v+arc z c v+arc w d v) := by
+    simp only [covered_spec,visits,Int.add_zero,Int.zero_add,Int.add_assoc]
+    split
+    · exact chi_pos ‹_›
+    · exact chi_neg ‹_›
+  rw [← any_total]
+  simp only [e,quadT,placements]
+def baseT (s : Nat) := ((s:Int)+1)*(s+2)*(s+3)
+def waysT (s : Nat) := sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int)))
+noncomputable def crossingT (n s a b c d : Nat) := sig (s+1) (fun j => sig (s-j+1) (fun l =>
+  ((s-j-l+1:Nat):Int)*chiT (n+j≤a+b ∧ n+l≤c+d)))
+theorem quad_ring (s a b c d : Nat) (m : a+b+c+d=2*n+s) (hs : s<n) :
+    quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d)) = n*waysT s := by
+  have q (x : Fin n) := ring_integral _ _ _ _ _ x m hs (fun _ _ _ => True)
+    (fun _ _ => True) (by intros; exact Iff.rfl)
+  simp only [and_true,chi_pos True.intro,Int.mul_one] at q
+  simp only [quadT,q,scon,waysT]
+theorem quad_inter (s a b c d : Nat) (m : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d) :
+    quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d ∧ twinT s x a y b z c w d)) =
+      n*crossingT n s a b c d := by
+  have hs : s<n := by unfold farT at ha; omega
+  have q (x : Fin n) := ring_integral _ _ _ _ _ x m hs (fun y z w => twinT s x a y b z c w d)
+    (fun j l => n+j≤a+b ∧ n+l≤c+d)
+    (fun _ _ _ _ _ _ h p => meet_route _ _ _ _ _ _ _ _ _ _ _ _ m ha hb hc hd h p)
+  simp only [quadT,q,scon,crossingT]
+theorem alternatingT (s a b c d : Nat) (x y z w : Fin n) (hd : farT n s d) :
+    chiT (ringT s x a z c y b w d ∧ twinT s x a y b z c w d) = 0 := by
+  apply chi_neg
+  rintro ⟨p,q⟩
+  obtain ⟨_,_,u,v⟩ := ring_arcs _ _ _ _ _ _ _ _ _ p
+  obtain ⟨_,h,_,_⟩ := twin_arcs _ _ _ _ _ _ _ _ _ q
+  exact separateT _ _ _ hd _ _ _ u h v
+theorem all_counts (s a b c d : Nat) (m : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) :
+    n * placements [b,c,d] (arc (0:Fin n) a) =
+      quadT (n:=n) (fun x y z w => chiT (twinT s x a y b z c w d)) +
+      (n:Int)*(baseT s-4*crossingT n s a b c d) := by
+  have u (x y z w : Fin n) := chi_four s a b c d m ha hb hc hd ac ad x y z w
+  have hs : s<n := by unfold farT at ha; omega
+  have v (x y z w : Fin n) : twinT s x a y b z c w d ↔ twinT s y b x a w d z c :=
+    (twin_swap12 _ _ _ _ _ _ _ _ _).trans (twin_swap _ _ _ _ _ _ _ _ _)
+  have f (x y z w : Fin n) :
+      chiT (ringT s x a w d y b z c ∧ twinT s x a y b z c w d) = 0 := by
+    rw [propext (twin_swap _ _ _ _ _ _ _ _ _)]
+    exact alternatingT _ _ _ _ _ _ _ _ _ hc
+  have r : (6:Int)*waysT s = baseT s := sig_stars s
+  rw [← quad_cover]
+  simp only [u,quad_plus,quad_minus,alternatingT s a b c d _ _ _ _ hd,f]
+  have raw0 : quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d)) = n * waysT s := by
+    exact quad_ring s a b c d (by omega) hs
+  have cross0 : quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d ∧ twinT s x a y b z c w d)) =
+      n * crossingT n s a b c d := by
+    rw [quad_inter s a b c d (by omega) ha hb hc hd]
+  have raw1 : quadT (n:=n) (fun x y z w => chiT (ringT s x a y b w d z c)) = n * waysT s := by
+    rw [quad34]
+    exact quad_ring s a b d c (by omega) hs
+  have cross1 : quadT (n:=n) (fun x y z w => chiT (ringT s x a y b w d z c ∧ twinT s x a y b z c w d)) =
+      n * crossingT n s a b c d := by
+    simp only [twin_swap s a b c d]
+    rw [quad34]
+    rw [quad_inter s a b d c (by omega) ha hb hd hc]
+    simp only [crossingT,Nat.add_comm d c]
+  have raw2 : quadT (n:=n) (fun x y z w => chiT (ringT s x a z c y b w d)) = n * waysT s := by
+    rw [quad23]
+    exact quad_ring s a c b d (by omega) hs
+  have raw3 : quadT (n:=n) (fun x y z w => chiT (ringT s x a z c w d y b)) = n * waysT s := by
+    rw [quad23,quad34]
+    exact quad_ring s a c d b (by omega) hs
+  have cross3 : quadT (n:=n) (fun x y z w => chiT (ringT s x a z c w d y b ∧ twinT s x a y b z c w d)) =
+      n * crossingT n s a b c d := by
+    simp only [ring_turn s a c d b,twin_swap12 s a b c d]
+    rw [quad12]
+    rw [quad_inter s b a c d (by omega) hb ha hc hd]
+    simp only [crossingT,Nat.add_comm b a]
+  have raw4 : quadT (n:=n) (fun x y z w => chiT (ringT s x a w d y b z c)) = n * waysT s := by
+    rw [quad34,quad23]
+    exact quad_ring s a d b c (by omega) hs
+  have raw5 : quadT (n:=n) (fun x y z w => chiT (ringT s x a w d z c y b)) = n * waysT s := by
+    rw [quad34,quad23,quad34]
+    exact quad_ring s a d c b (by omega) hs
+  have cross5 : quadT (n:=n) (fun x y z w => chiT (ringT s x a w d z c y b ∧ twinT s x a y b z c w d)) =
+      n * crossingT n s a b c d := by
+    simp only [ring_turn s a d c b,v]
+    rw [quad12,quad34]
+    rw [quad_inter s b a d c (by omega) hb ha hd hc]
+    simp only [crossingT,Nat.add_comm b a,Nat.add_comm d c]
+  have empty : quadT (n:=n) (fun _ _ _ _ => 0) = 0 := by simp [quadT,scon]
+  rw [raw0,cross0,raw1,cross1,raw2,raw3,cross3,raw4,raw5,cross5,empty,← r]
+  grind
+def pairValue (n s r t : Nat) := baseT s + ((r:Int)+1)*(t+1)*(n-4-2*(s:Int))
+theorem one_pairT (s a b c d r t : Nat) (m : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (ac : rareT n s (a+c)) (ad : rareT n s (a+d))
+    (p : r+t=s) (hr : a+b=n+r) (ht : c+d=n+t) :
+    placements [b,c,d] (arc (0:Fin n) a) = pairValue n s r t := by
+  apply Int.eq_of_mul_eq_mul_left (a:=(n:Int)) (by exact_mod_cast NeZero.ne n)
+  rw [all_counts _ _ _ _ _ m ha hb hc hd ac ad]
+  have q (x : Fin n) := twin_integral _ _ _ _ _ _ _ x ha hb hc hd p hr ht
+  simp only [quadT,q,scon,pairValue]
+  have z : 2*crossingT n s a b c d = ((r:Int)+1)*(t+1)*(s+2) :=
+    sig_intersection _ _ _ _ _ _ _ _ p hr ht
+  grind
+theorem no_pairT (s a b c d : Nat) (m : a+b+c+d=2*n+s)
+    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
+    (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) (ab : rareT n s (a+b)) :
+    placements [b,c,d] (arc (0:Fin n) a) = baseT s := by
+  apply Int.eq_of_mul_eq_mul_left (a:=(n:Int)) (by exact_mod_cast NeZero.ne n)
+  rw [all_counts _ _ _ _ _ m ha hb hc hd ac ad]
+  have q (x y z w : Fin n) := chi_neg (no_twin _ _ _ _ _ m ha hb hc hd ab x y z w)
+  have e (i j : Nat) : ¬(n+i≤a+b ∧ n+j≤c+d) := by unfold rareT at ab; omega
+  simp only [quadT,q,scon,crossingT,chi_neg (e _ _),Int.mul_zero,sig_const,
+    Int.sub_zero,Int.zero_add]
+theorem swap_bdT (a b c d : Nat) :
+    placements [b,c,d] (arc (0:Fin n) a) = placements [d,c,b] (arc (0:Fin n) a) := by
+  apply Int.eq_of_mul_eq_mul_left (a:=(n:Int)) (by exact_mod_cast NeZero.ne n)
+  rw [← quad_cover,← quad_cover,quad23,quad34,quad23]
+  congr 1
+  funext x y z w
+  have p : visits [(x,a),(w,b),(z,c),(y,d)] = visits [(x,a),(y,d),(z,c),(w,b)] := by
+    funext i
+    simp only [visits]
+    omega
+  rw [p]
+def movedT (t s u : Nat) [NeZero (10*t)] :=
+  placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin (10*t)) (3*t))
+theorem transfer_formula (t s j : Nat) [NeZero (10*t)] (hs : s<t) (hj : j≤s) :
+    movedT t s (j+1) = pairValue (10*t) s j (s-j) := by
+  unfold movedT
+  apply one_pairT <;> first | omega | (unfold farT; omega) | (unfold rareT; omega)
+theorem transfer_before (t s : Nat) [NeZero (10*t)] (hs : s+1<t) :
+    movedT t s 0 = baseT s := by
+  unfold movedT
+  apply no_pairT <;> first | omega | (unfold farT; omega) | (unfold rareT; omega)
+theorem transfer_edge (t s : Nat) [NeZero (10*t)] (hs : s+1=t) :
+    movedT t s 0 = movedT t s 1 := by
+  rw [transfer_formula t s 0 (by omega) (by omega)]
+  unfold movedT
+  rw [swap_bdT]
+  apply one_pairT <;> first | omega | (unfold farT; omega) | (unfold rareT; omega)
+theorem transfer_ratio (t s : Nat) [NeZero (10*t)] (hs : s+1<t) :
+    0 < movedT t s 0 ∧ movedT t s 1 * ((s:Int)+2) * (s+3) =
+    movedT t s 0 * (((s:Int)+2)*(s+3)+(10*t-4-2*(s:Int))) := by
+  rw [transfer_before _ _ hs,transfer_formula _ _ 0 (by omega) (by omega)]
+  constructor
+  · unfold baseT
+    exact Int.mul_pos (Int.mul_pos (by omega) (by omega)) (by omega)
+  · simp only [baseT,pairValue,Nat.sub_zero,Int.natCast_mul]
+    grind
+def rawT (t s u : Nat) :=
+  if h : 0<10*t then
+    letI : NeZero (10*t) := ⟨by omega⟩
+    movedT t s u
+  else 0
+theorem raw_ratio (t s : Nat) (hs : s+1<t) :
+    0<rawT t s 0 ∧ rawT t s 0<rawT t s 1 ∧
+    rawT t s 0=((s:Int)+1)*((s+2)*(s+3)) ∧
+    rawT t s 1-rawT t s 0=((s:Int)+1)*(10*t-4-2*(s:Int)) := by
+  have ht : 0<10*t := by omega
+  letI : NeZero (10*t) := ⟨by omega⟩
+  simp only [rawT,dite_eq_left ht,transfer_before t s hs,transfer_formula t s 0 (by omega) (by omega),
+    pairValue,baseT,Nat.sub_zero,Int.natCast_zero,Int.zero_add,Int.one_mul]
+  have e : 0 < ((s:Int)+1)*(10*t-4-2*(s:Int)) :=
+    Int.mul_pos (by omega) (by omega)
+  have u : 0 < ((s:Int)+1)*(s+2)*(s+3) :=
+    Int.mul_pos (Int.mul_pos (by omega) (by omega)) (by omega)
+  grind
+theorem linear_smallT (C u n s : Nat) (sq : s*s<u*n)
+    (bound : C*(2*C*u+1)<n) : C*(s+1)<n := by
+  by_cases h : s≤2*C*u
+  · exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left C (Nat.add_le_add_right h 1)) bound
+  · have a := Nat.mul_le_mul_left s (show 2*C*u≤s by omega)
+    have b := Nat.mul_le_mul_left (C*u) (show s+1≤s*2 by omega)
+    have p : C*(s+1)*u < n*u := by
+      rw [Nat.mul_comm n u]
+      apply Nat.lt_of_le_of_lt _ sq
+      apply Nat.le_trans _ a
+      rw [show C*(s+1)*u=C*u*(s+1) by grind,show s*(2*C*u)=C*u*(s*2) by grind]
+      exact b
+    exact Nat.lt_of_mul_lt_mul_right p
+theorem upper_ratioT (t s p q : Nat) (hs : s+1<t) (e : q*(10*t)<p*(s*s)) :
+    (q:Int)*rawT t s 1 < ((p:Int)+q)*rawT t s 0 := by
+  obtain ⟨_,_,m,h⟩ := raw_ratio _ _ hs
+  have a : (q:Int)*(10*t-4-2*(s:Int)) < (p:Int)*((s+2)*(s+3) : Int) := by
+    have b : (q:Int)*(10*t:Int) < (p:Int)*(s*s:Int) := by exact_mod_cast e
+    have c := Int.mul_le_mul_of_nonneg_left
+      (show 10*(t:Int)-4-2*s≤10*t by omega) (Int.natCast_nonneg q)
+    have d := Int.mul_le_mul_of_nonneg_left
+      (show (s:Int)*s ≤ (s+2)*(s+3) by grind) (Int.natCast_nonneg p)
+    omega
+  have z := Int.mul_lt_mul_of_pos_left a (show 0<(s:Int)+1 by omega)
+  have flip (u v : Int) : (s+1:Int)*(u*v)=u*((s+1:Int)*v) := by grind
+  rw [flip (p:Int),flip (q:Int)] at z
+  rw [← m,← h,Int.mul_sub] at z
+  rw [Int.add_mul]
+  omega
+theorem lower_ratioT (t s p q : Nat) (hs : s+1<t)
+    (e : p*(s*s)+(2*q+5*p)*s+(4*q+6*p)<q*(10*t)) :
+    ((p:Int)+q)*rawT t s 0 < (q:Int)*rawT t s 1 := by
+  obtain ⟨_,_,m,h⟩ := raw_ratio _ _ hs
+  have b : (p:Int)*(s*s:Int)+(2*q+5*p:Int)*s+(4*q+6*p:Int) < (q:Int)*(10*t:Int) := by
+    exact_mod_cast e
+  have a : (p:Int)*((s+2)*(s+3) : Int) < (q:Int)*(10*t-4-2*(s:Int)) := by grind
+  have z := Int.mul_lt_mul_of_pos_left a (show 0<(s:Int)+1 by omega)
+  have flip (u v : Int) : (s+1:Int)*(u*v)=u*((s+1:Int)*v) := by grind
+  rw [flip (p:Int),flip (q:Int)] at z
+  rw [← m,← h,Int.mul_sub] at z
+  rw [Int.add_mul]
+  omega
+theorem bufferT (p q u v n s : Nat) (_hv : 0<v) (r : p*u<q*v) (sq : v*(s*s)<u*n)
+    (sm : v*((2*q+5*p)+(4*q+6*p))*(s+1)<n) :
+    p*(s*s)+(2*q+5*p)*s+(4*q+6*p) < q*n := by
+  have h := Nat.mul_le_mul_left p (Nat.le_of_lt sq)
+  have b := Nat.mul_le_mul_right n (show p*u+1≤q*v by omega)
+  have m := Nat.mul_le_mul_left (v*(4*q+6*p)) (Nat.zero_le s)
+  apply Nat.lt_of_mul_lt_mul_left (a:=v)
+  rw [Nat.mul_assoc] at m
+  grind
+def laterT (P : Nat → Prop) := ∃ K : Nat, ∀ t, K ≤ t → P t
+theorem lower_limitT (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
+    (p q u v : Nat) (hv : 0<v) (r : p*u<q*v)
+    (a : laterT (fun t => v*(s t*s t)<u*(10*t))) :
+    laterT (fun t => ((p:Int)+q)*rawT t (s t) 0 < (q:Int)*rawT t (s t) 1) := by
+  let C := v*((2*q+5*p)+(4*q+6*p))
+  obtain ⟨i,hi⟩ := ok
+  obtain ⟨j,hj⟩ := a
+  refine ⟨i+j+C*(2*C*u+1)+1,?_⟩
+  intro t ht
+  have w := hj t (by omega)
+  have l : s t*s t<u*(10*t) := Nat.lt_of_le_of_lt
+    (by simpa only [Nat.one_mul] using Nat.mul_le_mul_right (s t*s t) hv) w
+  have z := linear_smallT C u (10*t) (s t) l (by omega)
+  exact lower_ratioT _ _ _ _ (hi t (by omega)) (bufferT p q u v _ _ hv r w z)
+theorem upper_limitT (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
+    (p q : Nat) (a : laterT (fun t => q*(10*t)<p*(s t*s t))) :
+    laterT (fun t => (q:Int)*rawT t (s t) 1 < ((p:Int)+q)*rawT t (s t) 0) := by
+  obtain ⟨i,hi⟩ := ok
+  obtain ⟨j,hj⟩ := a
+  exact ⟨i+j,fun t ht => upper_ratioT t _ _ _ (hi t (by omega)) (hj t (by omega))⟩
+theorem transfer_small (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
+    (zero : ∀ M : Nat, laterT (fun t => M*(s t*s t)<10*t)) (M : Nat) :
+    laterT (fun t => ((M:Int)+1)*rawT t (s t) 0 < rawT t (s t) 1) := by
+  have a := lower_limitT s ok M 1 1 (M+1) (by omega) (by omega) (by simpa using zero (M+1))
+  simpa using a
+theorem transfer_large (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
+    (large : ∀ M : Nat, laterT (fun t => M*(10*t)<s t*s t)) (M : Nat) (_hm : 0<M) :
+    laterT (fun t => 0 < rawT t (s t) 0 ∧ rawT t (s t) 0 < rawT t (s t) 1 ∧
+      (M:Int)*rawT t (s t) 1 < ((M:Int)+1)*rawT t (s t) 0) := by
+  obtain ⟨i,hi⟩ := upper_limitT s ok 1 M (by simpa using large M)
+  obtain ⟨j,hj⟩ := ok
+  refine ⟨i+j,?_⟩
+  intro t ht
+  obtain ⟨a,b,_⟩ := raw_ratio t _ (hj t (by omega))
+  exact ⟨a,b,by simpa [Int.add_comm] using hi t (by omega)⟩
+theorem transfer_finite (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
+    (Lo Hi : Nat → Nat → Prop)
+    (dense : ∀ p q, 0<p → 0<q → Hi p q → ∃ u v, 0<u ∧ 0<v ∧ u*q<p*v ∧ Hi u v)
+    (low : ∀ p q, 0<p → 0<q → Lo p q → laterT (fun t => p*(10*t)<q*(s t*s t)))
+    (high : ∀ p q, 0<p → 0<q → Hi p q → laterT (fun t => q*(s t*s t)<p*(10*t))) :
+    ∀ p q : Nat, 0<p → 0<q →
+    (Hi q p → laterT (fun t => ((p:Int)+q)*rawT t (s t) 0 < (q:Int)*rawT t (s t) 1)) ∧
+    (Lo q p → laterT (fun t => (q:Int)*rawT t (s t) 1 < ((p:Int)+q)*rawT t (s t) 0)) := by
+  intro p q hp hq
+  constructor
+  · intro a
+    obtain ⟨u,v,hu,hv,e,l⟩ := dense q p hq hp a
+    rw [Nat.mul_comm u p] at e
+    exact lower_limitT s ok p q u v hv e (high u v hu hv l)
+  · exact fun a => upper_limitT s ok p q (low q p hq hp a)
+end Circle

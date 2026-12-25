@@ -6,7 +6,11 @@ Run `lake build` with Lean 4.37.1. The two modules import only Std.
 Challenge contains independent statements with the placeholders required by Comparator.
 Solution contains the proofs. The definitions are reproduced in both environments.
 The list in [theorems.json](theorems.json) identifies every target, including
-helper lemmas, the source file and line, and the statement and proof locations.
+all newly added lemmas, the source file and line, and statement and proof locations.
+Every entry point from the correspondence table is included here. Earlier auxiliary
+lemmas also have a [separate complete check](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51763468881).
+The proof module contains the entire dependency chain. The unit transfer is
+proved by direct counting and rational threshold comparisons for the limits.
 The first 86 theorems come from the preprint ZIP. The partition recurrence and
 the graph and four-arc proofs were developed afterwards. The four-arc
 count uses conservation of endpoint multiplicity, independently of the

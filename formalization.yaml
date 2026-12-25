@@ -7,7 +7,7 @@ project:
     using endpoint multisets, a recurrence when total length exceeds two
     turns by one site, a sparse algorithm, a partition recurrence,
     the cycle test for the graph of endpoint constraints, the four-arc formula,
-    and the regular family.
+    the regular family, and the single unit transfer.
   authors: [Jin Xu]
   responsible_maintainers: [Jin Xu]
   license: MIT
@@ -26,7 +26,7 @@ sources:
     note: Preprint v1 and its companion archive, with additional proofs developed after publication.
 status:
   scope: >-
-    All 261 declarations listed in theorems.json. The independent
+    All 181 declarations listed in theorems.json. The independent
     statement file imports only Std. Solution contains no placeholders.
     The correspondence table distinguishes complete claims from partial results.
   sorry_count: 0
@@ -48,5 +48,6 @@ fidelity:
   divergences: >-
     Slots in a list distinguish arc labels even with equal lengths. Endpoints
     are compared as multisets for the existence criterion. A block is encoded
-    by choosing occurrences in a list. The development is partial. It does
+    by choosing occurrences in a list. Limits are expressed by eventual
+    inequalities against rational thresholds for squared scale and ratio. The development is partial. It does
     not claim the full probabilistic limit laws or all diagram identities.
