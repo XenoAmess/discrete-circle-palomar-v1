@@ -215,6 +215,30 @@ def cycleList (t h : E → V) (ws : List (List E)) :=
   ∀ w ∈ ws, w ≠ [] ∧ (w.map t).Nodup ∧ ∃ z, traceWalk t h z w z
 end Circle
 namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+end Circle
+namespace Circle
 abbrev Times := Nat → Nat
 def readyD (a : Times) (xs : List Nat) (t : Nat) :=
   xs.filter (fun x => decide (a x ≤ t))
@@ -261,278 +285,423 @@ def totalMeet : Walks n → Nat
   | p::w => (meetList p w).length + totalMeet w
 end Circle
 namespace Circle
-variable {V E A : Type} {n : Nat} [NeZero n]
-noncomputable def markSV (P : Prop) : Int :=
-  @ite Int P (Classical.propDecidable P) 1 0
-def pinSV (P : (V → Fin n) → Prop) (free : List V) (g f : V → Fin n)
-    (keys : List V) :=
-  P f ∧ ∀ x ∈ keys, x ∉ free → f x = g x
-def linkSV (t h : E → V) (x y : V) := ∃ w, traceWalk t h x w y
-def reversesSV (t h : E → V) := ∀ x y, linkSV t h x y → linkSV t h y x
-def rootsSV (t h : E → V) (keys : List V) :=
-  keys.Nodup ∧ (∀ x ∈ keys, ∀ y ∈ keys, linkSV t h x y → x=y) ∧
-    ∀ z, ∃ x ∈ keys, linkSV t h x z
-def subsSV : List A → List (List A)
-  | [] => [[]]
-  | x::xs => subsSV xs ++ (subsSV xs).map (x::·)
-abbrev edgesSV (E : Type) (ys : List A) := Sum E ({a // a ∈ ys} × Bool)
-def endSV (t : E → V) (u v : A → V) (ys : List A) : edgesSV E ys → V
-  | .inl e => t e
-  | .inr (a,b) => if b then u a.val else v a.val
-def dispSV (d : E → Fin n) (ys : List A) : edgesSV E ys → Fin n
-  | .inl e => d e
-  | .inr _ => 0
-end Circle
-namespace Circle
-variable {V E A : Type} {r s n m : Nat}
-def shortResT (r s n m : Nat) (a b : Times) :=
-  ∀ xs : List Nat, xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
-    (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u
-def weightResT (n : Nat) [NeZero n] (a : Times) (label : E → Option Nat) (e : E) : Fin n :=
-  match label e with
-  | none => inv 1
-  | some i => Fin.ofNat n (a i)
-end Circle
-namespace Circle
-variable {α : Type}
-def orbitSpl (p : α → α) (x y : α) :=
-  ∀ F : α → Prop, F x → (∀ z, F z → F (p z)) → F y
-variable [DecidableEq α]
-def swapSpl (i j x : α) := if x=i then j else if x=j then i else x
-def spliceSpl (p : α → α) (i j : α) := fun x => swapSpl i j (p x)
-def shortSpl (p : α → α) (i j x : α) :=
-  ∀ F : α → Prop, F j → (∀ z, p z ≠ i → F (p z) → F z) → F x
-variable {n : Nat} [NeZero n]
-def switchedSpl (x : α → Fin n) (g : α → Nat) (i j z : α) :=
-  if z=i then clk (x i) (x j+Fin.ofNat n (g j))
-  else if z=j then clk (x j) (x i+Fin.ofNat n (g i)) else g z
-variable {r : Nat}
-abbrev matchingSpl (r n : Nat) := (Fin r → Fin n) × (Fin r → Fin r) × (Fin r → Nat)
-abbrev markedSpl (r n : Nat) := matchingSpl r n × (Fin r × Fin r)
-def admissibleSpl (A : Fin r → Nat) (s : Nat) (anchor : Fin r) (m : matchingSpl r n) :=
-  let (x,p,g) := m
-  x anchor=0 ∧ ((List.finRange r).map p).Perm (List.finRange r) ∧
-  sigma (List.finRange r) g=s ∧
-  ∀ z, x z+Fin.ofNat n (A z)=x (p z)+Fin.ofNat n (g (p z))
-def contactSpl (m : matchingSpl r n) (t : Fin r × Fin r) :=
-  let (x,_,g) := m
-  t.1<t.2 ∧ meetsPool (x t.1,g t.1) (x t.2,g t.2)
-def externalSpl (m : matchingSpl r n) (t : Fin r × Fin r) :=
-  ¬orbitSpl m.2.1 t.1 t.2
-def toggleSpl (z : markedSpl r n) : markedSpl r n :=
-  let ((x,p,g),i,j) := z
-  ((x,spliceSpl p i j,switchedSpl x g i j),i,j)
-def enumeratesSpl {β : Type} (xs : List β) (P : β → Prop) :=
-  xs.Nodup ∧ ∀ x, x ∈ xs ↔ P x
+abbrev DVtx := Block × Block
+abbrev DShape := List DVtx
+def dWeight : Nat → Int
+  | 1 => 1
+  | 2 => -1
+  | 3 => 4
+  | _ => 0
+def dShapes : Nat → Block → Block → List DShape
+  | _, [], h => if h = [] then [[]] else []
+  | 0, _::_, _ => []
+  | k+1, a::t, h => (cuts t).flatMap fun p => (cuts h).flatMap fun q =>
+      if p.1.length+1 = q.1.length then
+        (dShapes k p.2 q.2).map ((a::p.1,q.1) :: ·)
+      else []
+def dProd (ds : DShape) : Int := (ds.map fun v => dWeight v.1.length).prod
+def dCount {α : Type} [DecidableEq α] (x : Nat → α) (u : Block) (z : α) :=
+  (u.map x).count z
+def dSame {α : Type} (x : Nat → α) (u : Block) (z : α) := ∀ i ∈ u, x i = z
+def dLocal {α : Type} (x y : Nat → α) (ds : DShape) :=
+  ∀ v ∈ ds, ∃ z, dSame x v.1 z ∧ dSame y v.2 z
 open scoped Classical in
-def feasibleSpl (n : Nat) (A : Fin r → Nat) (s : Nat) (P : Fin r → Prop) :=
-  (∃ i, P i) ∧ (∃ j, ¬P j) ∧
-  sigma ((List.finRange r).filter (fun z => decide (P z))) A % n +
-  sigma ((List.finRange r).filter (fun z => decide (¬P z))) A % n = s
-def atMostOneSpl (n : Nat) (A : Fin r → Nat) (s : Nat) :=
-  ∀ P Q, feasibleSpl n A s P → feasibleSpl n A s Q →
-    ∀ i j, (P i ↔ P j) ↔ (Q i ↔ Q j)
-end Circle
-namespace Circle
-def ordProduct {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ) :=
-  xs.flatMap fun x => ys.map (f x)
-def ordPerm (xs : Block) := schedules (fun _ => 0) xs (List.replicate xs.length 0)
-def ordChoose : Nat → Nat → Nat
-  | _,0 => 1
-  | 0,_+1 => 0
-  | t+1,k+1 => ordChoose t k + ordChoose t (k+1)
-def ordInc : Block → Block
-  | [] => []
-  | t::ts => (t+1)::ts
-def ordAlloc : Nat → Nat → List Block
-  | 0,t => [[t]]
-  | k+1,0 => [(List.replicate (k+2) 0)]
-  | k+1,t+1 => (ordAlloc k (t+1)).map (0::·) ++ (ordAlloc (k+1) t).map ordInc
-def ordWeight (n : Nat) (b : Block) : Nat :=
-  factorial (b.length-1) * ordChoose (res n b + (b.length-1)) (b.length-1)
+noncomputable def dTerm {α : Type} (x y : Nat → α) (ds : DShape) :=
+  if dLocal x y ds then dProd ds else 0
+theorem dTot_flat {α β : Type} (l : List α) (g : α → List β) (f : β → Int) :
+    tot (l.flatMap g) f = tot l (fun a => tot (g a) f) := by sorry
+theorem dTot_congr {α : Type} (l : List α) (f g : α → Int)
+    (e : ∀ i ∈ l, f i = g i) : tot l f = tot l g := by sorry
+theorem dTot_mul {α : Type} (l : List α) (f : α → Int) (c : Int) :
+    tot l (fun i => c * f i) = c * tot l f := by sorry
+theorem dTot_add {α : Type} (l : List α) (f g : α → Int) :
+    tot l (fun i => f i + g i) = tot l f + tot l g := by sorry
+theorem dTot_zero {α : Type} (l : List α) (f : α → Int)
+    (e : ∀ i ∈ l, f i = 0) : tot l f = 0 := by sorry
+theorem dCut_perm (u : Block) (p : Block × Block) (hp : p ∈ cuts u) :
+    u.Perm (p.1 ++ p.2) := by sorry
+variable {α : Type} [DecidableEq α]
+theorem dCut_counts (x : Nat → α) (u : Block) (p : Block × Block)
+    (hp : p ∈ cuts u) (z : α) :
+    dCount x u z = dCount x p.1 z + dCount x p.2 z := by sorry
+theorem dSame_count (x : Nat → α) (u : Block) (z : α) (h : dSame x u z) (w : α) :
+    dCount x u w = if z=w then u.length else 0 := by sorry
+open scoped Classical in
+omit [DecidableEq α] in
+theorem dTerm_cons (x y : Nat → α) (a : Nat) (t h : Block) (ds : DShape) :
+    dTerm x y ((a::t,h)::ds) =
+    if dSame x t (x a) ∧ dSame y h (x a) then
+      dWeight (t.length+1) * dTerm x y ds else 0 := by sorry
+theorem dLocal_balanced (x y : Nat → α) (k : Nat) (t h : Block)
+    (ds : DShape) (hd : ds ∈ dShapes k t h) (hl : dLocal x y ds) (z : α) :
+    dCount x t z = dCount y h z := by sorry
+def dBinSum : Nat → (Nat → Int) → Int
+  | 0, f => f 0
+  | k+1, f => dBinSum k (fun i => f (i+1)) + dBinSum k f
+open scoped Classical in
+theorem dCut_choose (x : Nat → α) (u : Block) (z : α) (f : Nat → Int) :
+    tot (cuts u) (fun p => if dSame x p.1 z then f p.1.length else 0) =
+      dBinSum (dCount x u z) f := by sorry
+theorem dBin_local (q : Nat) (hq : q ≤ 2) :
+    dBinSum q (fun i => dBinSum (q+1) (fun j =>
+      if i+1 = j then dWeight (i+1) else 0)) = 1 := by sorry
+theorem dTail_counts (x : Nat → α) (a : Nat) (t : Block) (p : Block × Block)
+    (hp : p ∈ cuts t) (z : α) :
+    dCount x (a::t) z = dCount x (a::p.1) z + dCount x p.2 z := by sorry
+theorem dRefinements_one (x y : Nat → α) (k : Nat) (t h : Block)
+    (lk : t.length ≤ k)
+    (bal : ∀ z, dCount x t z = dCount y h z) (cap : ∀ z, dCount x t z ≤ 3) :
+    tot (dShapes k t h) (dTerm x y) = 1 := by sorry
+theorem dRefinements_zero (x y : Nat → α) (k : Nat) (t h : Block)
+    (bal : ¬ ∀ z, dCount x t z = dCount y h z) :
+    tot (dShapes k t h) (dTerm x y) = 0 := by sorry
 variable {n : Nat} [NeZero n]
-def ordMarch (a : Times) : Block → Block → Fin n → Walks n
-  | i::ys,g::gs,y =>
-    let x := y + inv (Fin.ofNat n g)
-    (x,g)::ordMarch a ys gs (x + Fin.ofNat n (a i))
-  | _,_,_ => []
-def ordLinks (a : Times) : Block → Walks n → Fin n → Fin n → Prop
-  | [],[],y,z => y = z
-  | i::ys,(x,g)::w,y,z =>
-    x + Fin.ofNat n g = y ∧ ordLinks a ys w (x + Fin.ofNat n (a i)) z
-  | _,_,_,_ => False
-abbrev OrdCycle (n : Nat) := Block × Walks n
-def ordBuild (a : Times) (i : Nat) (ys : Block) (p : Fin n × Block) : OrdCycle n :=
-  (i::ys,(p.1,p.2.headD 0)::ordMarch a ys p.2.tail (p.1 + Fin.ofNat n (a i)))
-def ordCycles (a : Times) (roots : List (Fin n)) : Block → List (OrdCycle n)
+abbrev DStarts (n : Nat) := Nat → Fin n
+def dEnd (b : Times) (x : DStarts n) : DStarts n := fun i => x i + Fin.ofNat n (b i)
+def dUpd (a : Nat) (p : Fin n) (x : DStarts n) : DStarts n :=
+  fun i => if i=a then p else x i
+def dFree (n : Nat) [NeZero n] : Block → (DStarts n → Int) → Int
+  | [], f => f (fun _ => 0)
+  | a::u, f => S fun p => dFree n u (fun x => f (dUpd a p x))
+theorem dFree_add (u : Block) (f g : DStarts n → Int) :
+    dFree n u (fun x => f x + g x) = dFree n u f + dFree n u g := by sorry
+theorem dFree_zero (u : Block) : dFree n u (fun _ => 0) = 0 := by sorry
+theorem dFree_tot {β : Type} (u : Block) (l : List β) (f : DStarts n → β → Int) :
+    dFree n u (fun x => tot l (f x)) = tot l (fun i => dFree n u (fun x => f x i)) := by sorry
+theorem dFree_mul (u : Block) (f : DStarts n → Int) (c : Int) :
+    dFree n u (fun x => c * f x) = c * dFree n u f := by sorry
+def dFlux (b : Times) (u : Block) (x : DStarts n) (z : Fin n) :=
+  tot u (fun i => hit (x i) z - hit (dEnd b x i) z)
+theorem dFlux_cons (b : Times) (a : Nat) (u : Block) (ha : a ∉ u)
+    (x : DStarts n) (p z : Fin n) :
+    dFlux b (a::u) (dUpd a p x) z =
+    (hit p z - hit (p + Fin.ofNat n (b a)) z) + dFlux b u x z := by sorry
+open scoped Classical in
+theorem dBal_free (b : Times) (u : Block) (nd : u.Nodup) (f : Profile n) :
+    Bal (u.map fun i => Fin.ofNat n (b i)) f =
+    dFree n u (fun x => if ∀ z, f z + dFlux b u x z = 0 then 1 else 0) := by sorry
+theorem dFlux_zero (b : Times) (u : Block) (x : DStarts n) :
+    (∀ z, dFlux b u x z = 0) ↔ ∀ z, dCount x u z = dCount (dEnd b x) u z := by sorry
+theorem dFlux_cap (b : Times) (u : Block) (x : DStarts n)
+    (pos : ∀ i, 0 < b i) (mass3 : (u.map b).sum ≤ 3*n)
+    (bal : ∀ z, dCount x u z = dCount (dEnd b x) u z) (z : Fin n) :
+    dCount x u z ≤ 3 := by sorry
+open scoped Classical in
+noncomputable def dAssignments (n : Nat) [NeZero n] (b : Times) (u : Block) (ds : DShape) :=
+  dFree n u (fun x => if dLocal x (dEnd b x) ds then 1 else 0)
+theorem dExpansion (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0 < b i) (mass3 : (u.map b).sum ≤ 3*n) :
+    Bal (u.map fun i => Fin.ofNat n (b i)) (fun _ => (0 : Int)) =
+    tot (dShapes u.length u u) (fun ds => dProd ds * dAssignments n b u ds) := by sorry
+theorem dUnanchor (as : List Nat) (a : Nat) (m : a + as.sum = 2*n+1) :
+    Bal (((a::as) ++ [n-1]).map (Fin.ofNat n)) (fun _ => 0) =
+      (n:Int) * placements as (arc (0 : Fin n) a) := by sorry
+theorem dCoverage_expansion (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0 < b i) (as : List Nat) (a : Nat) (m : a + as.sum = 2*n+1)
+    (labels : u.map b = (a::as) ++ [n-1]) :
+    (n:Int) * placements as (arc (0 : Fin n) a) =
+    tot (dShapes u.length u u) (fun ds => dProd ds * dAssignments n b u ds) := by sorry
+def dMono {β : Type} (c : Nat → β) (ds : DShape) := dLocal c c ds
+def dFlag (r : Block) (i : Nat) : Bool := decide (i ∈ r)
+def dConn (r : Block) (ds : DShape) :=
+  ∀ c : Nat → Bool, dMono c ds → ∀ i ∈ r, ∀ j ∈ r, c i = c j
+theorem dShape_data (k : Nat) (u v : Block) (ds : DShape) (h : ds ∈ dShapes k u v) :
+    u.Perm (ds.flatMap Prod.fst) ∧ v.Perm (ds.flatMap Prod.snd) ∧
+    ∀ w ∈ ds, w.1 ≠ [] ∧ w.1.length=w.2.length := by sorry
+theorem dShape_support (u : Block) (ds : DShape) (hd : ds ∈ dShapes u.length u u)
+    (v : DVtx) (hv : v ∈ ds) : v.1 ⊆ u ∧ v.2 ⊆ u := by sorry
+theorem dLocal_pair {A B : Type} (x y : Nat → A) (z w : Nat → B) (ds : DShape) :
+    dLocal (fun i => (x i,z i)) (fun i => (y i,w i)) ds ↔
+      dLocal x y ds ∧ dLocal z w ds := by sorry
+theorem dMono_map {A B : Type} (x : Nat → A) (g : A → B) (ds : DShape) (h : dMono x ds) :
+    dMono (fun i => g (x i)) ds := by sorry
+theorem dMono_eq {A : Type} (x y : Nat → A) (u : Block) (ds : DShape)
+    (hd : ds ∈ dShapes u.length u u) (eq : ∀ i ∈ u, x i = y i) (h : dMono x ds) :
+    dMono y ds := by sorry
+theorem dPerm_pair (u r s : Block) (p : u.Perm (r++s))
+    (d : ∀ i ∈ s, i ∉ r) (x y : Nat → α) :
+    (u.map (fun i => (dFlag r i,x i))).Perm (u.map (fun i => (dFlag r i,y i))) ↔
+    (r.map x).Perm (r.map y) ∧ (s.map x).Perm (s.map y) := by sorry
+theorem dColor_cap (b : Times) (u : Block) (x : DStarts n) (c : Nat → α)
+    (pos : ∀ i, 0 < b i) (mass3 : (u.map b).sum ≤ 3*n)
+    (bal : (u.map fun i => (c i,x i)).Perm (u.map fun i => (c i,dEnd b x i)))
+    (z : α × Fin n) : dCount (fun i => (c i,x i)) u z ≤ 3 := by sorry
+open scoped Classical in
+noncomputable def dRefine (b : Times) (u : Block) (x : DStarts n) (P : DShape → Prop) :=
+  tot (dShapes u.length u u) fun ds => if P ds then dTerm x (dEnd b x) ds else 0
+open scoped Classical in
+theorem dColor_eval (b : Times) (u : Block) (x : DStarts n) (c : Nat → α)
+    (pos : ∀ i, 0 < b i) (mass3 : (u.map b).sum ≤ 3*n) :
+    dRefine b u x (dMono c) =
+      if (u.map fun i => (c i,x i)).Perm (u.map fun i => (c i,dEnd b x i)) then 1 else 0 := by sorry
+theorem dRefine_congr (b : Times) (u : Block) (x : DStarts n) (P Q : DShape → Prop)
+    (e : ∀ ds ∈ dShapes u.length u u, P ds ↔ Q ds) :
+    dRefine b u x P = dRefine b u x Q := by sorry
+theorem dRefine_sub (b : Times) (u : Block) (x : DStarts n) (P Q : DShape → Prop) :
+    dRefine b u x (fun d => P d ∧ ¬Q d) =
+      dRefine b u x P - dRefine b u x (fun d => P d ∧ Q d) := by sorry
+theorem dCut_filter (u : Block) (c : Nat → Bool) :
+    (u.filter c,u.filter fun i => !c i) ∈ cuts u := by sorry
+def dTests (r : Block) :=
+  (cuts r).filter fun p => p.1 != [] && p.2 != []
+def dNone (l : List (Block × Block)) (ds : DShape) :=
+  ∀ p ∈ l, ¬dMono (dFlag p.1) ds
+theorem dCut_disjoint (u : Block) (p : Block × Block) (m : p ∈ cuts u)
+    (nd : u.Nodup) : ∀ i ∈ p.2, i ∉ p.1 := by sorry
+theorem dTests_eq (r : Block) (ds : DShape) (nd : r.Nodup)
+    (m : dMono (dFlag r) ds) : dConn r ds ↔ dNone (dTests r) ds := by sorry
+theorem dMass_cut (b : Times) (u r s : Block) (p : u.Perm (r++s)) :
+    (u.map b).sum = (r.map b).sum + (s.map b).sum := by sorry
+theorem dMono_full (r : Block) (ds : DShape) (h : ds ∈ dShapes r.length r r) :
+    dMono (dFlag r) ds := by sorry
+theorem dFactor_base (b : Times) (u r s : Block) (p : u.Perm (r++s))
+    (d : ∀ i ∈ s, i ∉ r) (x : DStarts n) (c : Nat → List Bool)
+    (flatS : ∀ i ∈ s, ∀ j ∈ s, c i=c j)
+    (pos : ∀ i, 0 < b i) (m : (u.map b).sum ≤ 3*n) :
+    dRefine b u x (fun ds => dMono (dFlag r) ds ∧ dMono c ds) =
+    dRefine b r x (dMono c) * dRefine b s x (fun _ => True) := by sorry
+theorem dFactor_tests (b : Times) (u r s : Block) (p : u.Perm (r++s))
+    (d : ∀ i ∈ s, i ∉ r) (x : DStarts n) (c : Nat → List Bool)
+    (flatS : ∀ i ∈ s, ∀ j ∈ s, c i=c j)
+    (pos : ∀ i, 0 < b i) (m : (u.map b).sum ≤ 3*n)
+    (l : List (Block × Block)) (sub : ∀ a ∈ l, a.1 ⊆ r) :
+    dRefine b u x (fun ds => (dMono (dFlag r) ds ∧ dMono c ds) ∧ dNone l ds) =
+    dRefine b r x (fun ds => dMono c ds ∧ dNone l ds) * dRefine b s x (fun _ => True) := by sorry
+theorem dFactor (b : Times) (u r s : Block) (p : u.Perm (r++s))
+    (nd : u.Nodup) (x : DStarts n) (pos : ∀ i, 0 < b i) (m : (u.map b).sum ≤ 3*n) :
+    dRefine b u x (fun ds => dMono (dFlag r) ds ∧ dConn r ds) =
+    dRefine b r x (dConn r) * dRefine b s x (fun _ => True) := by sorry
+theorem dCut_eq (u : Block) (p : Block × Block) (c : Nat → Bool)
+    (m : p ∈ cuts u) (t : ∀ i ∈ p.1, c i=true) (h : ∀ i ∈ p.2, c i=false) :
+    p=(u.filter c,u.filter fun i => !c i) := by sorry
+theorem dCuts_nd (u : Block) (nd : u.Nodup) : (cuts u).Nodup := by sorry
+theorem dRoot_unique (a : Nat) (u : Block) (nd : (a::u).Nodup)
+    (ds : DShape) (hd : ds ∈ dShapes (a::u).length (a::u) (a::u)) :
+    ∃ p ∈ cuts u, (dMono (dFlag (a::p.1)) ds ∧ dConn (a::p.1) ds) ∧
+      ∀ q ∈ cuts u, (dMono (dFlag (a::q.1)) ds ∧ dConn (a::q.1) ds) → q=p := by sorry
+theorem dTot_one {β : Type} (l : List β) (nd : l.Nodup) (p : β → Prop)
+    (a : β) (ha : a ∈ l) (pa : p a) (u : ∀ i ∈ l, p i → i=a)
+    (f : β → Int) (w : Int) (h : ∀ i ∈ l, p i → f i=w) (z : ∀ i ∈ l, ¬p i → f i=0) :
+    tot l f = w := by sorry
+theorem dTot_swap {A B : Type} (l : List A) (r : List B) (f : A → B → Int) :
+    tot l (fun i => tot r (f i)) = tot r (fun j => tot l (fun i => f i j)) := by sorry
+theorem dRefine_split (b : Times) (a : Nat) (u : Block) (nd : (a::u).Nodup)
+    (x : DStarts n) (pos : ∀ i, 0 < b i) (m : ((a::u).map b).sum ≤ 3*n) :
+    dRefine b (a::u) x (fun _ => True) =
+      tot (cuts u) (fun p => dRefine b (a::p.1) x (dConn (a::p.1)) *
+        dRefine b p.2 x (fun _ => True)) := by sorry
+def dDepends (u : Block) (f : DStarts n → Int) :=
+  ∀ x y, (∀ i ∈ u, x i=y i) → f x=f y
+theorem dRefine_dep (b : Times) (u : Block) (P : DShape → Prop) :
+    dDepends (n:=n) u (fun x => dRefine b u x P) := by sorry
+theorem dFree_perm (u v : Block) (p : u.Perm v) (f : DStarts n → Int) :
+    dFree n u f = dFree n v f := by sorry
+theorem dFree_pair (u v : Block) (d : ∀ i ∈ v, i ∉ u) (f g : DStarts n → Int)
+    (hf : dDepends u f) (hg : dDepends v g) :
+    dFree n (u++v) (fun x => f x*g x) = dFree n u f * dFree n v g := by sorry
+noncomputable def dAll (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  dFree n u (fun x => dRefine b u x (fun _ => True))
+noncomputable def dJoined (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  dFree n u (fun x => dRefine b u x (dConn u))
+theorem dComponent_product (b : Times) (a : Nat) (u : Block) (nd : (a::u).Nodup)
+    (pos : ∀ i, 0 < b i) (m : ((a::u).map b).sum ≤ 3*n) :
+    dAll n b (a::u) = tot (cuts u) fun p => dJoined n b (a::p.1) * dAll n b p.2 := by sorry
+def dOK (n : Nat) [NeZero n] (b : Times) (ds : DShape) :=
+  ∃ x : DStarts n, dLocal x (dEnd b x) ds
+open scoped Classical in
+noncomputable def dH (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  tot (dShapes u.length u u) fun ds =>
+    if dConn u ds ∧ dOK n b ds then dProd ds else 0
+theorem dRigid (b : Times) (u : Block) (ds : DShape)
+    (k : dConn u ds) (x y : DStarts n) (p : dLocal x (dEnd b x) ds)
+    (q : dLocal y (dEnd b y) ds) (a : Nat) (m : a∈u) (e : x a=y a) :
+    ∀ i ∈ u, x i=y i := by sorry
+theorem dShift (b : Times) (ds : DShape) (ok : dOK n b ds) (a : Nat) (p : Fin n) :
+    ∃ x : DStarts n, dLocal x (dEnd b x) ds ∧ x a=p := by sorry
+open scoped Classical in
+theorem dFree_pick (u : Block) (nd : u.Nodup) (x : DStarts n) :
+    dFree n u (fun y => if ∀ i∈u, y i=x i then 1 else 0) = 1 := by sorry
+theorem dConnected_assignments (b : Times) (a : Nat) (u : Block)
+    (nd : (a::u).Nodup) (ds : DShape) (hd : ds ∈ dShapes (a::u).length (a::u) (a::u))
+    (k : dConn (a::u) ds) (ok : dOK n b ds) :
+    dAssignments n b (a::u) ds = n := by sorry
+theorem dJoined_H (b : Times) (a : Nat) (u : Block) (nd : (a::u).Nodup) :
+    dJoined n b (a::u) = (n:Int) * dH n b (a::u) := by sorry
+theorem dAll_bal (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0 < b i) (mass3 : (u.map b).sum ≤ 3*n) :
+    dAll n b u = Bal (u.map fun i => Fin.ofNat n (b i)) (fun _ => 0) := by sorry
+theorem dSum_mod (b : Times) (u : Block) (x : DStarts n)
+    (bal : ∀ z, dCount x u z=dCount (dEnd b x) u z) : n ∣ (u.map b).sum := by sorry
+theorem dH_zero (b : Times) (u : Block) (bad : ¬n ∣ (u.map b).sum) : dH n b u=0 := by sorry
+theorem dAll_zero (b : Times) (u : Block) (bad : ¬n ∣ (u.map b).sum) :
+    dAll n b u=0 := by sorry
+def dRemove : Block → (Nat → Block → Int) → Int
+  | [], _ => 0
+  | a::u, f => f a u + dRemove u (fun b s => f b (a::s))
+omit [NeZero n] in
+theorem dRemove_sum (u : Block) (f : Fin n → Nat → Block → Int) :
+    S (fun x => dRemove u (f x)) = dRemove u (fun b s => S (fun x => f x b s)) := by sorry
+theorem dBal_remove (u : Block) (f : Profile n) :
+    f 0 * Bal (u.map (Fin.ofNat n)) f =
+    dRemove u (fun b s => diffB (s.map (Fin.ofNat n)) f (Fin.ofNat n b)) := by sorry
+theorem dRemove_const (u : Block) (f : Nat → Block → Int) (c : Int)
+    (h : ∀ b s, u.Perm (b::s) → f b s=c) : dRemove u f = u.length * c := by sorry
+theorem dBad_tile (u : Block) (f : Profile n) (m : S f + u.sum = (n:Int))
+    (hi : 2 ≤ f 0) : Bal (u.map (Fin.ofNat n)) (D f) = 0 := by sorry
+theorem dSimple_count (u : Block) (a : Nat) (ha : 0<a)
+    (m : a + u.sum = n) (pos : ∀ i∈u, 0<i) :
+    Bal (u.map (Fin.ofNat n)) (dif 0 (Fin.ofNat n a)) = factorial u.length := by sorry
+def dC (u : Block) : Int := factorial (u.length-1)
+theorem dAll_n (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0 < b i) (m : (u.map b).sum=n) :
+    dAll n b u = (n:Int) * dC u := by sorry
+theorem dMass_pos (b : Times) (u : Block) (pos : ∀ i, 0<b i) (ne : u≠[]) :
+    0 < (u.map b).sum := by sorry
+theorem dAll_main (b : Times) (a : Nat) (u : Block) (nd : (a::u).Nodup)
+    (pos : ∀ i, 0 < b i) (m : ((a::u).map b).sum ≤ 3*n) :
+    dAll n b (a::u) = (n:Int)*dH n b (a::u) +
+      tot (cuts u) fun p => if p.2=[] then 0 else
+        (n:Int)*dH n b (a::p.1)*dAll n b p.2 := by sorry
+omit [NeZero n] in
+theorem dProper_n (b : Times) (r s : Block) (pos : ∀ i, 0<b i)
+    (hr : r≠[]) (hs : s≠[]) (lt : (r.map b).sum+(s.map b).sum≤3*n)
+    (div : n ∣ (r.map b).sum) : (r.map b).sum=n ∨ (r.map b).sum=2*n := by sorry
+theorem dH_n (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0<b i) (m : (u.map b).sum=n) : dH n b u = dC u := by sorry
+def dFirst : Block → List (Block × Block)
   | [] => []
-  | i::xs =>
-    ordProduct (ordPerm xs)
-      (ordProduct roots (ordAlloc xs.length (res n ((i::xs).map a))) Prod.mk)
-      (ordBuild a i)
-def ordValid (a : Times) (roots : List (Fin n)) : Block → OrdCycle n → Prop
-  | i::xs,(j::ys,(x,g)::w) =>
-    j=i ∧ ys.Perm xs ∧ x ∈ roots ∧
-      ordLinks a ys w (x + Fin.ofNat n (a i)) (x + Fin.ofNat n g)
-  | _,_ => False
-def ordSets (a : Times) (roots : List (Fin n)) : Blocks → List (List (OrdCycle n))
-  | [] => [[]]
-  | b::bs => ordProduct (ordCycles a roots b)
-      (ordSets a (List.finRange n) bs) List.cons
-def ordAll (a : Times) (roots : List (Fin n)) : Blocks → List (OrdCycle n) → Prop
-  | [],[] => True
-  | b::bs,c::cs => ordValid a roots b c ∧ ordAll a (List.finRange n) bs cs
-  | _,_ => False
-def ordAmount (cs : List (OrdCycle n)) := sigma cs (fun c => span c.2)
-def ordSolutions (n : Nat) [NeZero n] (a : Times) (bs : Blocks) (s : Nat) :=
-  if sigma (bs.map (List.map a)) (res n) = s then ordSets a [(0 : Fin n)] bs else []
-def ordMatches (n : Nat) [NeZero n] (a : Times) (xs : Block) (s : Nat) :=
-  (partitions xs.length xs).flatMap fun bs => ordSolutions n a bs s
-def ordRotate : Block → Block
-  | [] => []
-  | i::ys => ys ++ [i]
-def ordReads (f : Times) (w : Nat → Fin n × Nat) (cs : List (OrdCycle n)) :=
-  ∀ c ∈ cs, c.1.map f = ordRotate c.1 ∧ c.2 = c.1.map w
-def ordAt (a : Times) (f : Times) (w : Nat → Fin n × Nat) (i : Nat) :=
-  (w i).1 + Fin.ofNat n (a i) = (w (f i)).1 + Fin.ofNat n (w (f i)).2
-def ordRoot (roots : List (Fin n)) (w : Nat → Fin n × Nat) : Block → Prop
-  | [] => True
-  | i::_ => (w i).1 ∈ roots
-def ordLabelled (a : Times) (xs : Block) (s : Nat) (f : Times) (w : Nat → Fin n × Nat) :=
-  (xs.map f).Perm xs ∧ sigma xs (fun i => (w i).2) = s ∧
-    ordRoot [0] w xs ∧ ∀ i ∈ xs, ordAt a f w i
-def ordPlacement (a : Times) (xs : Block) (A : Nat → Fin n) :=
-  xs.map (fun i => (A i,a i))
-variable {r s : Nat}
-def ordF (b : Nat → Fin r) (m : matchingSpl r n) : Times := fun j => (m.2.1 (b j)).val
-def ordW (b : Nat → Fin r) (m : matchingSpl r n) := fun j => (m.1 (b j),m.2.2 (b j))
-def ordReanchor (i : Fin r) (m : matchingSpl r n) : matchingSpl r n :=
-  (fun j => m.1 j + inv (m.1 i), m.2)
-end Circle
-namespace Circle
-abbrev AvdEq := Nat × Nat × Nat
-def avdOffset (e g : Times) (i j u : Nat) :=
-  u < g j ∨ (u = g j ∧ e i < e j)
-def avdRow (e g : Times) (j : Nat) (xs : List Nat) : List AvdEq :=
-  xs.flatMap (fun i =>
-    (List.range (g j + if e i < e j then 1 else 0)).map (fun u => (i,j,u)))
-def avdList (e g : Times) : List Nat → List AvdEq
-  | [] => []
-  | j :: xs => avdRow e g j xs ++ avdList e g xs
-def avdPrior (d e : Times) (i j : Nat) :=
-  d i < d j ∨ (d i = d j ∧ e i < e j)
-variable {n : Nat} [NeZero n]
-def avdEnd (A : Nat → Fin n) (g : Times) (i : Nat) := A i + Fin.ofNat n (g i)
-def avdHit (A : Nat → Fin n) (g : Times) (q : AvdEq) :=
-  avdEnd A g q.1 = A q.2.1 + Fin.ofNat n q.2.2
-def avdFree (xs : List Nat) (A : Nat → Fin n) (e g : Times) :=
-  ∀ q ∈ avdList e g xs, ¬ avdHit A g q
-def avdWalk (ys : List Nat) (A : Nat → Fin n) (g : Times) : Walks n :=
-  ys.map (fun i => (A i,g i))
-def avdMatch (xs : List Nat) (A E : Nat → Fin n) (s : Nat) (e g : Times) :=
-  (xs.map e).Perm xs ∧ (xs.map g).sum = s ∧ ∀ i ∈ xs, avdEnd A g i = E (e i)
-def avdRead (xs : Block) (i : Nat) : Nat := xs[i]?.getD 0
-def avdCandidates (k s : Nat) : List (Block × Block) :=
-  ordProduct (ordPerm (List.range (k+1))) (ordAlloc k s) Prod.mk
-def avdForbidden (k : Nat) (q : Block × Block) :=
-  avdList (avdRead q.1) (avdRead q.2) (List.range (k+1))
-end Circle
-namespace Circle
-abbrev VtxPT (k : Nat) (g : Times) := {p : Nat × Nat // p.1 < k+1 ∧ p.2 ≤ g p.1}
-def ptPT (k : Nat) (g : Times) (i u : Nat) : VtxPT k g :=
-  ⟨(i % (k+1), min u (g (i % (k+1)))), Nat.mod_lt _ (Nat.succ_pos _), Nat.min_le_right _ _⟩
-def tailPT (k : Nat) (e g : Times) (z : VtxPT k g) : VtxPT k g :=
-  if z.val.2 = g z.val.1 then ptPT k g (e z.val.1) 0 else ptPT k g z.val.1 (z.val.2+1)
-def labPT (k : Nat) (e g : Times) (z : VtxPT k g) : Option Nat :=
-  if z.val.2 = g z.val.1 then some (e z.val.1) else none
-def rowPT (k : Nat) (g : Times) (i : Nat) :=
-  (List.range (g i+1)).map (ptPT k g i)
-def backPT (k : Nat) (g : Times) (xs : List Nat) :=
-  xs.flatMap (fun i => (List.range (g i)).map (ptPT k g i))
-variable {s n m : Nat} {A : Type}
-end Circle
-namespace Circle
-variable {n : Nat} [NeZero n]
-def domainPos (k : Nat) (x : Nat → Fin n) := ∀ i, k+1 ≤ i → x i = 0
-def consPos (a : Fin n) (x : Nat → Fin n) (i : Nat) :=
-  if i=0 then a else x (i-1)
-end Circle
-namespace Circle
-variable {n m : Nat} [NeZero n] [NeZero m]
-def liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (z : VtxPT k g) :=
-  x z.val.1 + Fin.ofNat n z.val.2
-def readPC (k : Nat) (g : Times) (f : VtxPT k g → Fin n) (i : Nat) :=
-  if i < k+1 then f (ptPT k g i 0) else 0
-def leftPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.1 (g z.1)
-def rightPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.2.1 z.2.2
-theorem lift_valPC (k : Nat) (g : Times) (x : Nat → Fin n) (i u : Nat)
-    (hi : i<k+1) (hu : u ≤ g i) :
-    liftPC k g x (ptPT k g i u) = x i + Fin.ofNat n u := by sorry
-theorem lift_zeroPC (k : Nat) (g : Times) (x : Nat → Fin n) (i : Nat) (hi : i<k+1) :
-    liftPC k g x (ptPT k g i 0) = x i := by sorry
-theorem respect_realPC (k : Nat) (a e g : Times) (x : Nat → Fin n)
-    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
-    respects (tailPT k e g) id (weightResT n a (labPT k e g)) (liftPC k g x) ↔
-    ∀ i ∈ List.range (k+1), avdEnd x g i = avdEnd x a (e i) := by sorry
-theorem on_pathPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
-    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f)
-    (i u : Nat) (hi : i<k+1) (hu : u≤g i) :
-    f (ptPT k g i u) = readPC k g f i + Fin.ofNat n u := by sorry
-theorem lift_readPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
-    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f) :
-    liftPC k g (readPC k g f) = f := by sorry
-theorem read_liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (p : domainPos k x) :
-    readPC k g (liftPC k g x) = x := by sorry
-theorem freePC (k : Nat) (e g : Times) (x : Nat → Fin n) :
-    avdFree (List.range (k+1)) x e g ↔
-      ∀ b ∈ avdList e g (List.range (k+1)),
-        liftPC k g x (leftPC k g b) ≠ liftPC k g x (rightPC k g b) := by sorry
-def chartPC (k : Nat) (e g : Times) (ys : List AvdEq) (free : List (VtxPT k g)) :=
-  rootsSV (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
-    (endSV id (rightPC k g) (leftPC k g) ys) (ptPT k g 0 0::free)
-def testPC (n : Nat) [NeZero n] (k : Nat) (a e g : Times) (ys : List AvdEq) :=
-  simpleTest (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
-    (endSV id (rightPC k g) (leftPC k g) ys)
-    (dispSV (weightResT n a (labPT k e g)) ys)
-theorem candidatePC (k s : Nat) (a e g : Times)
-    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
-    (q : ((List.range (k+1)).map g).sum = s)
-    (l : List (Nat → Fin n)) (nd : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
-    (free : List AvdEq → List (VtxPT k g)) (c : ∀ ys, chartPC k e g ys (free ys)) :
-    tot l (fun x => markSV
-      ((avdMatch (List.range (k+1)) x (avdEnd x a) s e g ∧ x 0=0) ∧
-        avdFree (List.range (k+1)) x e g)) =
-    tot (subsSV (avdList e g (List.range (k+1)))) (fun ys =>
-      (-1:Int)^ys.length * (markSV (testPC n k a e g ys) * (n : Int)^(free ys).length)) := by sorry
-abbrev ChartPC (k : Nat) :=
-  (y : Block × Block) → List AvdEq → List (VtxPT k (avdRead y.2))
-def validPC (k s : Nat) (T : ChartPC k) :=
-  ∀ y ∈ avdCandidates k s, ∀ ys, chartPC k (avdRead y.1) (avdRead y.2) ys (T y ys)
-theorem chartsPC (k s : Nat) : ∃ T, validPC k s T := by sorry
-abbrev PolyPC := List (Int × Nat)
-def valuePC (z : Int) (l : PolyPC) := tot l (fun p => p.1 * z^p.2)
-noncomputable def termsPC (n : Nat) [NeZero n] (k s : Nat) (a : Times)
-    (T : ChartPC k) : PolyPC :=
-  (avdCandidates k s).flatMap fun y =>
-    (subsSV (avdForbidden k y)).map fun ys =>
-      ((-1:Int)^ys.length * markSV (testPC n k a (avdRead y.1) (avdRead y.2) ys),
-        (T y ys).length)
-theorem flatPC {A B : Type} (l : List A) (f : A → List B) (h : B → Int) :
-    tot (l.flatMap f) h = tot l (fun x => tot (f x) h) := by sorry
-theorem congrPC {A : Type} (l : List A) (f g : A → Int)
-    (e : ∀ a ∈ l, f a = g a) : tot l f = tot l g := by sorry
-theorem evalPC (k s : Nat) (a : Times) (x : Nat) (xs : Block)
-    (T : ChartPC k) (c : validPC k s T) (hs : s<n)
-    (arcs : (List.range (k+1)).map a = x::xs) (mass : (x::xs).sum=2*n+s) :
-    valuePC n (termsPC n k s a T) = placements xs (arc (0 : Fin n) x) := by sorry
-theorem invariantPC (k s : Nat) (a b : Times) (T : ChartPC k)
-    (hn : s<n) (hm : s<m) (eq : shortResT (k+1) s n m a b) :
-    termsPC n k s a T = termsPC m k s b T := by sorry
-theorem polynomialPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (hn : s<n) :
-    ∃ P : PolyPC, ∀ (m : Nat) [NeZero m] (b : Times) (x : Nat) (xs : Block),
-      s<m → shortResT (k+1) s n m a b → (List.range (k+1)).map b = x::xs →
-      (x::xs).sum=2*m+s → valuePC m P = placements xs (arc (0 : Fin m) x) := by sorry
-theorem terms_boundPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (T : ChartPC k) :
-    (termsPC n k s a T).length ≤
-      factorial (k+1) * ordChoose (s+k) k * 2^((k+1)*k/2 + k*s) := by sorry
+  | a::u => (cuts u).map fun p => (a::p.1,p.2)
+def dPairs (n : Nat) (b : Times) (u : Block) :=
+  (dFirst u).filter fun p => (p.1.map b).sum == n && (p.2.map b).sum == n
+def dPairC (n : Nat) (b : Times) (u : Block) :=
+  tot (dPairs n b u) fun p => dC p.1 * dC p.2
+def dTriples (n : Nat) (b : Times) (u : Block) : List (Block × Block × Block) :=
+  (dFirst u).flatMap fun p => if (p.1.map b).sum=n then
+    (dPairs n b p.2).map (fun q => (p.1,q)) else []
+def dQuad (n : Nat) (b : Times) (u : Block) :=
+  tot (dTriples n b u) fun p => dC p.1 * (dC p.2.1 * dC p.2.2)
+noncomputable def dLinear (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  tot (dFirst u) fun p =>
+    if (p.1.map b).sum=n then dC p.1*dH n b p.2 else
+    if (p.2.map b).sum=n then dC p.2*dH n b p.1 else 0
+theorem dTot_filter {A : Type} (l : List A) (f : A → Int) (q : A → Bool) :
+    tot (l.filter q) f = tot l (fun i => if q i then f i else 0) := by sorry
+theorem dPairC_eq (n : Nat) (b : Times) (a : Nat) (u : Block) :
+    dPairC n b (a::u) = tot (cuts u) fun p =>
+      if ((a::p.1).map b).sum=n ∧ (p.2.map b).sum=n then dC (a::p.1) * dC p.2 else 0 := by sorry
+theorem dQuad_eq (n : Nat) (b : Times) (a : Nat) (u : Block) :
+    dQuad n b (a::u) = tot (cuts u) fun p =>
+      if ((a::p.1).map b).sum=n then dC (a::p.1) * dPairC n b p.2 else 0 := by sorry
+theorem dAll_two (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0<b i) (m : (u.map b).sum=2*n) :
+    dAll n b u = (n:Int)*dH n b u + (n:Int)^2*dPairC n b u := by sorry
+theorem dAll_three (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0<b i) (m : (u.map b).sum=3*n) :
+    dAll n b u = (n:Int)*(dH n b u + (n:Int)*dLinear n b u + (n:Int)^2*dQuad n b u) := by sorry
+theorem dQuadratic_formula (b : Times) (u : Block) (nd : u.Nodup)
+    (pos : ∀ i, 0 < b i) (as : List Nat) (a : Nat) (m : a + as.sum = 2*n+1)
+    (labels : u.map b = (a::as) ++ [n-1]) :
+    placements as (arc (0 : Fin n) a) =
+      dH n b u + (n:Int)*dLinear n b u + (n:Int)^2*dQuad n b u := by sorry
+theorem dC_pos (u : Block) : 0 < dC u := by sorry
+theorem dQuad_positive (n : Nat) (b : Times) (u : Block) :
+    0 < dQuad n b u ↔ dTriples n b u ≠ [] := by sorry
+abbrev DVert (ds : DShape) := {v // v∈ds}
+abbrev DEdge (u : Block) := {i // i∈u}
+def dInc (ds : DShape) (sel : DVtx → Block) (f : Nat → DVert ds) :=
+  ∀ v : DVert ds, ∀ i ∈ sel v.val, f i=v
+theorem dInc_unique (ds : DShape) (sel : DVtx → Block)
+    (nd : (ds.flatMap sel).Nodup) (v w : DVtx) (hv : v∈ds) (hw : w∈ds)
+    (i : Nat) (hi : i∈sel v) (hj : i∈sel w) : v=w := by sorry
+theorem dInc_exists (ds : DShape) (sel : DVtx → Block) (u : Block)
+    (p : u.Perm (ds.flatMap sel)) (nd : u.Nodup) (ne : u≠[]) :
+    ∃ f : Nat → DVert ds, dInc ds sel f ∧ ∀ i∈u, i ∈ sel (f i).val := by sorry
+theorem dInc_sum (ds : DShape) (sel : DVtx → Block) (u : Block)
+    (p : u.Perm (ds.flatMap sel)) (f : Nat → DVert ds) (h : dInc ds sel f)
+    (g : DVtx → Int) :
+    tot u.attach (fun e => g (f e.val).val) =
+    tot ds (fun v => (sel v).length * g v) := by sorry
+def dEdgeMap {ds : DShape} (u : Block) (f : Nat → DVert ds) :=
+  fun e : DEdge u => f e.val
+theorem dGraph_bal (ds : DShape) (u : Block) (hd : ds ∈ dShapes u.length u u)
+    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h) :
+    balanced (dEdgeMap u t) (dEdgeMap u h) u.attach := by sorry
+theorem dGraph_conn (ds : DShape) (u : Block) (hd : ds ∈ dShapes u.length u u)
+    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
+    (k : dConn u ds) : joined (dEdgeMap u t) (dEdgeMap u h) u.attach := by sorry
+def dGains (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  fun e : DEdge u => Fin.ofNat n (b e.val)
+theorem dGraph_test (ds : DShape) (u : Block) (hd : ds ∈ dShapes u.length u u)
+    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
+    (vt : ∀ i∈u, i∈(t i).val.1) (vh : ∀ i∈u, i∈(h i).val.2)
+    (k : dConn u ds) (b : Times) :
+    dOK n b ds ↔ simpleTest (dEdgeMap u t) (dEdgeMap u h) (dGains n b u) := by sorry
+def dFamily (n m : Nat) (b c : Times) (u : Block) :=
+  ∀ r s, u.Perm (r++s) → ((r.map b).sum=n ↔ (r.map c).sum=m)
+theorem dFamily_sub (n m : Nat) (b c : Times) (u r s : Block)
+    (eq : dFamily n m b c u) (p : u.Perm (r++s)) : dFamily n m b c r := by sorry
+theorem dSubset_perm (u v : Block) (nd : v.Nodup) (sub : v ⊆ u) :
+    ∃ w, u.Perm (v++w) := by sorry
+omit [NeZero n] in
+theorem dCycle_F (b : Times) (u r s : Block) (p : u.Perm (r++s))
+    (pos : ∀ i, 0<b i) (m : (u.map b).sum=3*n) :
+    n ∣ (r.map b).sum ↔ r=[] ∨ s=[] ∨ (r.map b).sum=n ∨ (s.map b).sum=n := by sorry
+variable {m : Nat} [NeZero m]
+omit [NeZero n] [NeZero m] in
+theorem dCycle_equiv (b c : Times) (u : Block) (eq : dFamily n m b c u)
+    (pos : ∀ i, 0<b i) (massB : (u.map b).sum=3*n)
+    (pos' : ∀ i, 0<c i) (massC : (u.map c).sum=3*m)
+    (r : Block) (nd : r.Nodup) (sub : r ⊆ u) :
+    n ∣ (r.map b).sum ↔ m ∣ (r.map c).sum := by sorry
+theorem dGraph_equiv (b c : Times) (u : Block) (eq : dFamily n m b c u)
+    (pos : ∀ i, 0<b i) (massB : (u.map b).sum=3*n)
+    (pos' : ∀ i, 0<c i) (massC : (u.map c).sum=3*m)
+    (r : Block) (sub : r ⊆ u) (ds : DShape) (t h : Nat → DVert ds) :
+    simpleTest (dEdgeMap r t) (dEdgeMap r h) (dGains n b r) ↔
+      simpleTest (dEdgeMap r t) (dEdgeMap r h) (dGains m c r) := by sorry
+theorem dH_invariant (b c : Times) (u : Block) (eq : dFamily n m b c u)
+    (pos : ∀ i, 0<b i) (massB : (u.map b).sum=3*n)
+    (pos' : ∀ i, 0<c i) (massC : (u.map c).sum=3*m)
+    (r : Block) (nd : r.Nodup) (sub : r ⊆ u) : dH n b r=dH m c r := by sorry
+theorem dFirst_perm (u : Block) (p : Block × Block) (h : p∈dFirst u) :
+    u.Perm (p.1++p.2) := by sorry
+omit [NeZero n] [NeZero m] in
+theorem dPairs_invariant (b c : Times) (u : Block) (eq : dFamily n m b c u) :
+    dPairs n b u=dPairs m c u := by sorry
+omit [NeZero n] [NeZero m] in
+theorem dTriples_invariant (b c : Times) (u : Block) (eq : dFamily n m b c u) :
+    dTriples n b u=dTriples m c u := by sorry
+theorem dCoefficients_invariant (b c : Times) (u : Block) (nd : u.Nodup)
+    (eq : dFamily n m b c u)
+    (pos : ∀ i, 0<b i) (massB : (u.map b).sum=3*n)
+    (pos' : ∀ i, 0<c i) (massC : (u.map c).sum=3*m) :
+    dH n b u=dH m c u ∧ dLinear n b u=dLinear m c u ∧ dQuad n b u=dQuad m c u := by sorry
+def dLengths (l : Block) : Times := fun i => l[i]?.getD 1
+theorem dLengths_map (l : Block) : (List.range l.length).map (dLengths l) = l := by sorry
+theorem dLengths_pos (l : Block) (p : ∀ a∈l, 0<a) : ∀ i, 0<dLengths l i := by sorry
+theorem dQuadratic_input (a : Nat) (as : Block) (hn : 1<n)
+    (lengths : ∀ i∈a::as, 0<i ∧ i<n) (mass : a+as.sum=2*n+1) :
+    let l := (a::as)++[n-1]
+    let b := dLengths l
+    let u := List.range l.length
+    placements as (arc (0 : Fin n) a) =
+      dH n b u + (n:Int)*dLinear n b u + (n:Int)^2*dQuad n b u ∧
+    (0 < dQuad n b u ↔ dTriples n b u ≠ []) := by sorry
+theorem dNodup_flat {A B : Type} (l : List A) (nd : l.Nodup) (f : A → List B)
+    (single : ∀ a∈l, (f a).Nodup)
+    (left : ∀ a∈l, ∀ b∈l, ∀ x∈f a, x∈f b → a=b) : (l.flatMap f).Nodup := by sorry
+theorem dCut_recover (u : Block) (nd : u.Nodup) (p q : Block × Block)
+    (hp : p∈cuts u) (hq : q∈cuts u) (e : p.1=q.1) : p=q := by sorry
+theorem dFirst_nd (u : Block) (nd : u.Nodup) : (dFirst u).Nodup := by sorry
+theorem dFirst_recover (u : Block) (nd : u.Nodup) (p q : Block × Block)
+    (hp : p∈dFirst u) (hq : q∈dFirst u) (e : p.1=q.1) : p=q := by sorry
+theorem dTriples_nd (n : Nat) (b : Times) (u : Block) (nd : u.Nodup) :
+    (dTriples n b u).Nodup := by sorry
+theorem dShapes_nd (k : Nat) (u v : Block) (nd : u.Nodup) (nv : v.Nodup) :
+    (dShapes k u v).Nodup := by sorry
+theorem dCuts_swap (u : Block) (f : Block × Block → Int) :
+    tot (cuts u) f = tot (cuts u) (fun p => f (p.2,p.1)) := by sorry
+theorem dLinear_family (b : Times) (u : Block) (m : (u.map b).sum=3*n) :
+    dLinear n b u = tot ((cuts u).filter fun p => (p.1.map b).sum == n)
+      (fun p => dC p.1 * dH n b p.2) := by sorry
 end Circle
