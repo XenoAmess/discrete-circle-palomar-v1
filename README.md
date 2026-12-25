@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-Raw coverage vectors for every row of both data sets in Appendix C, with a proof of the bit mask evaluator.
+The branch counts in the decomposition into three cycles.
 
-This proof unit covers the named theorems of Bits, BitCases. The source includes
+This proof unit covers the named theorems of FewShapes. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.

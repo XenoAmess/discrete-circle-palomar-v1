@@ -55,466 +55,871 @@ def count (n : Nat) [NeZero n] (a : Nat) (ls : List Nat) : Int :=
   solve (ls.length+1) (augment ls) (arc (0 : Fin n) a)
 end Circle
 namespace Circle
-def tabFac : Nat → Nat
-  | 0 => 1
-  | k+1 => (k+1)*tabFac k
-def tabBin (m j : Nat) := if j ≤ m then tabFac m / (tabFac j * tabFac (m-j)) else 0
-def tabLengths (n : Nat) : Nat → Nat → Nat → List (List Nat)
-  | 0, _, t => if t=0 then [[]] else []
-  | k+1, b, t =>
-    let l := max b (t-k*(n-1))
-    let h := min (n-1) (t/(k+1))
-    (List.range' l (h+1-l)).flatMap fun a =>
-      (tabLengths n k a (t-a)).map (a :: ·)
-def tabOrd (n : Nat) : Nat → List Nat → Prop
-  | _, [] => True
-  | b, x::xs => b ≤ x ∧ x < n ∧ tabOrd n x xs
-def tabRunProd : List Nat → Nat → Nat → Nat
-  | [], _, k => tabFac k
-  | x::xs, y, k => if x=y then tabRunProd xs x (k+1) else tabFac k * tabRunProd xs x 1
-def tabA (r s : Nat) :=
-  ((List.range (r-2)).map fun f =>
-    if f ≤ s then
-      tabBin r f * (2*(2^(r-f-1)-(r-f))-1) * tabBin (s-f+r-1) (r-1)
-    else 0).sum
-def tabBits (z i w : Nat) := (z >>> i) % (2^w)
-def tabSigned (z i w bias : Nat) : Int := (tabBits z i w : Int) - bias
-def tabSlack (n r s m₀ z : Nat) :=
-  let v := tabBits z 0 12
-  let q := tabBits z 12 5
-  let k := tabBits z 17 2
-  let (skip,m,d,a,b,c,h) :=
-    match k with
-    | 0 => (19,m₀,0,(m₀:Int),0,0,0)
-    | 1 =>
-      let u := tabBits z 19 9
-      (53,m₀+n*u,tabBits z 28 13,tabSigned z 41 12 2048,(u:Int),0,0)
-    | 2 =>
-      let u := tabBits z 32 9
-      (97,m₀+n*(tabBits z 19 13+n*u),tabBits z 41 17+n*tabBits z 58 14,
-        tabSigned z 72 13 2048,tabSigned z 85 12 2048,(u:Int),0)
-    | _ =>
-      let u := tabBits z 42 5
-      (125,m₀+n*(tabBits z 19 13+n*(tabBits z 32 10+n*u)),
-        tabBits z 47 17+n*(tabBits z 64 15+n*tabBits z 79 10),
-        tabSigned z 89 12 2048,tabSigned z 101 12 2048,tabSigned z 113 12 2048,u)
-  let ok := k ≤ s+1 && v ≤ m && m ≤ v+d &&
-    ((v == m) == (q == 0)) && ((v+d == m) == (q ≤ 1)) &&
-    n*d ≤ (r*(r-1)/2+(r-1)*s)*m && a+n*(b+n*(c+(n:Int)*h)) == (v:Int)
-  (z >>> skip,ok,q,v,a,b,c)
-def tabWeight (n t : Nat) : List Nat → Nat
-  | [] => if t=n then 1 else 0
-  | a::xs => tabWeight n t xs + tabWeight n (t+a) xs
-def tabOld (n r book z : Nat) (xs : List Nat) :=
-  let sig := book >>> (89*tabBits z 0 7)
-  let v := tabBits z 7 14
-  let q := tabBits sig 0 6
-  let t := tabBits sig 6 7
-  let a := tabSigned sig 13 15 16384
-  let b := tabSigned sig 28 14 8192
-  let c : Int := tabBits sig 42 11
-  let e := tabBits sig 53 14
-  let f := tabBits sig 67 12
-  let g := tabBits sig 79 10
-  let ok := 2*t == xs.count 1 * tabWeight n 0 xs.tail &&
-    a+n*(b+n*c) == (v:Int) && ((c == 0) == (t == 0)) &&
-    (t != 0 || (a+e+g == (tabFac r:Int)+f && ((e == 0) == (q == 0)) &&
-      ((f == 0) == (q ≤ 1)) && (g == 0 || (r ≥ 5 && q ≥ 4)))) &&
-    (r != 4 || ((v:Int) == 24+(2*(n:Int)-12)*q+(q:Int)*((q:Int)-1)))
-  (z >>> 21,ok,q,v,a,b,c,if t=0 then 1 else 0,if g=0 then 0 else 1)
-abbrev TabCounts := Nat × Nat × Nat × Nat × Nat × Nat × Nat
-def tabPlus : TabCounts → TabCounts → TabCounts
-  | (a,b,c,d,e,f,g), (i,j,k,l,m,n,o) => (a+i,b+j,c+k,d+l,e+m,f+n,g+o)
-def tabResidue (n s t : Nat) : List Nat → Nat
-  | [] => if t%n ≤ s then 1 else 0
-  | a::xs => tabResidue n s t xs + tabResidue n s (t+a) xs
-def tabRows (n r s m₀ book : Nat) (new : Bool) :
-    List (List Nat) → Nat → Option TabCounts
-  | [], z => some (z,0,0,0,0,0,0)
-  | a::xs, z =>
-    let (z₁,ok,q,v,c,b,h) := if new then tabSlack n r s m₀ z else (z,true,0,0,0,0,0)
-    let (z₂,ok',q',v',c',b',h',p,j) :=
-      if s=1 then tabOld n r book z₁ a else (z₁,true,0,0,0,0,0,0,0)
-    let agree := !new || s != 1 || (q == q' && v == v' && c == c' && b == b' && h == h')
-    if ok && ok' && agree && tabResidue n s 0 a.tail == (if new then q else q')+1 then
-      let w := tabFac r / tabRunProd a 0 0
-      let u := if q=0 then w else 0
-      (tabRows n r s m₀ book new xs z₂).map (tabPlus (0,w,u,v*w,v*u,p,j))
-    else none
-def tabMean (n r s m₀ z lists gen total hits : Nat) :=
-  let u := tabA r s
-  let b := tabFac (r-1)*tabBin (n-r*s-1) (r-1)
-  let lo := b*u
-  let hi := lo+(n^(r-1)-b)*r*m₀
-  lists == tabBits z 0 11 && gen == tabBits z 11 9 && total == tabBits z 20 22 &&
-    hits == tabBits z 42 12 && u == tabBits z 54 14 && b == tabBits z 68 10 &&
-    lo == tabBits z 78 15 && hi == z >>> 93 &&
-    lists+r*tabBin (n+s) (r-1) == tabBin (2*n+s-1) (r-1)+tabBin r 2*tabBin (s+1) (r-1) &&
-    lo ≤ total && total ≤ hi && hits == gen*m₀
-def tabNew (n r : Nat) : Bool := n ≤ [0,0,0,12,11,8,5][r]?.getD 0
-def tabKeys (r : Nat) :=
-  (List.range' 2 ([0,0,0,16,16,10,10,8,6][r]?.getD 0 - 1)).flatMap fun n =>
-    ((List.range n).filter fun s => (tabNew n r || s == 1) &&
-      r ≤ 2*n+s && 2*n+s ≤ r*(n-1)).map (n,·)
-def tabScan (r book : Nat) : List (Nat × Nat) → List Nat → Option TabCounts
-  | [], [] => some (0,0,0,0,0,0,0)
-  | (n,s)::ks, z::zs =>
-    let new := tabNew n r
-    let m₀ := tabFac (r-1)*tabBin (s+r-1) (r-1)
-    let xs := tabLengths n r 1 (2*n+s)
-    match tabRows n r s m₀ book new xs z with
-    | none => none
-    | some (w,l,g,t,h,p,j) =>
-      if (if new then tabMean n r s m₀ w l g t h else w == 0) && !xs.isEmpty then
-        let a := if new then xs.length else 0
-        let c := (if s=0 then a else 0, if s=1 then a else 0, if 1<s then a else 0,
-            if new then 1 else 0, if s=1 then xs.length else 0, p, j)
-        (tabScan r book ks zs).map (tabPlus c)
-      else none
-  | _, _ => none
-def tabBlocks (k : Nat) :=
-  (List.range 32).filter fun m => ((List.range 5).filter (fun i => m.testBit i)).length == k
-def tabInter (k h : Nat) :=
-  (tabBlocks k).flatMap fun a =>
-    ((tabBlocks k).filter (fun b => a < b && (a &&& b) ∈ tabBlocks h)).map (a,·)
-end Circle
-namespace Circle
-def bitOnes (w : Nat) : Nat := (1 <<< w) - 1
-def bitBand (w lo hi : Nat) : Nat := bitOnes (w * hi) ^^^ bitOnes (w * lo)
-def bitPeriod (n w y b : Nat) : Nat :=
-  if b ≤ y+1 then bitBand w (y+1-b) (y+1)
-  else bitOnes (w * (y+1)) ||| bitBand w (n+y+1-b) n
-def bitHits (n N w y b : Nat) : Nat :=
-  bitPeriod n w y b * (bitOnes N / bitOnes (w*n))
-def bitState (n N y : Nat) : List Nat → Nat × Nat
-  | [] => (0,0)
-  | b::bs =>
-    let m := bitHits n N (n^bs.length) y b
-    let p := bitState n N y bs
-    (m ||| p.1, (m &&& p.1) ||| p.2)
-def bitAcross (n N a : Nat) (ls : List Nat) : Nat → Nat
-  | 0 => bitOnes N
-  | y+1 =>
-    let p := bitState n N y ls
-    bitAcross n N a ls y &&& (if y < a then p.1 else p.2)
-def bitSuccess (n a : Nat) (ls : List Nat) : Nat := bitAcross n (n^ls.length) a ls n
-theorem bitSuccess_lt (n a : Nat) (ls : List Nat) : bitSuccess n a ls < 2^(n^ls.length) := by sorry
-theorem ones_testBit (w j : Nat) : (bitOnes w).testBit j = true ↔ j<w := by sorry
-theorem band_testBit (w lo hi j : Nat) (hw : 0<w) (h : lo ≤ hi) :
-    (bitBand w lo hi).testBit j = true ↔ lo ≤ j/w ∧ j/w < hi := by sorry
-theorem ones_stepBit (p k : Nat) :
-    bitOnes (p*(k+1)) = 2^p * bitOnes (p*k) + bitOnes p := by sorry
-theorem ones_dvdBit (p k : Nat) : bitOnes p ∣ bitOnes (p*k) := by sorry
-theorem repeat_stepBit (p k : Nat) (hp : 0<p) :
-    bitOnes (p*(k+1)) / bitOnes p = 2^p * (bitOnes (p*k) / bitOnes p) + 1 := by sorry
-theorem repeat_testBit (p k a : Nat) (hp : 0<p) (ha : a<2^p) (j : Nat) (hj : j<p*k) :
-    (a * (bitOnes (p*k) / bitOnes p)).testBit j = a.testBit (j%p) := by sorry
-def distBit (n x y : Nat) := if x ≤ y then y-x else n+y-x
-theorem period_testBit (n w y b j : Nat) (hw : 0<w) (hy : y<n) (hb : b≤n) :
-    (bitPeriod n w y b).testBit j = true ↔ j/w<n ∧ distBit n (j/w) y < b := by sorry
-theorem period_ltBit (n w y b : Nat) (hw : 0<w) (hy : y<n) (hb : b≤n) :
-    bitPeriod n w y b < 2^(w*n) := by sorry
-theorem hits_testBit (n N w y b j : Nat) (hw : 0<w) (hy : y<n) (hb : b≤n)
-    (d : w*n ∣ N) (hj : j<N) :
-    (bitHits n N w y b).testBit j = true ↔ distBit n (j/w%n) y < b := by sorry
 variable {n : Nat} [NeZero n]
-theorem one_hitBit (x y : Fin n) (i : Nat) (hi : i<n) :
-    x + Fin.ofNat n i = y ↔ distBit n x.val y.val = i := by sorry
-theorem arc_distBit (x y : Fin n) (b : Nat) (hb : b≤n) :
-    arc x b y = if distBit n x.val y.val < b then 1 else 0 := by sorry
-theorem arc_boundsBit (x y : Fin n) (b : Nat) (hb : b≤n) :
-    0 ≤ arc x b y ∧ arc x b y ≤ 1 := by sorry
-theorem arc_hitBit (N w y b j : Nat) (hw : 0<w) (hy : y<n) (hb : b≤n)
-    (d : w*n ∣ N) (hj : j<N) :
-    (bitHits n N w y b).testBit j = true ↔
-      1 ≤ arc (Fin.ofNat n (j/w)) b (Fin.ofNat n y) := by sorry
-def freeBit (j : Nat) : List Nat → Profile n
-  | [] => fun _ => 0
-  | b::bs => fun v => arc (Fin.ofNat n (j/n^bs.length)) b v + freeBit j bs v
-theorem free_nonnegBit (j : Nat) (ls : List Nat) (h : ∀ b∈ls, b≤n) (v : Fin n) :
-    0 ≤ freeBit j ls v := by sorry
-theorem state_testBit (N y : Nat) (ls : List Nat) (j : Nat) (h : ∀ b∈ls, b≤n)
-    (hy : y<n) (d : n^ls.length ∣ N) (hj : j<N) :
-    ((bitState n N y ls).1.testBit j = true ↔ 1 ≤ freeBit j ls (Fin.ofNat n y)) ∧
-    ((bitState n N y ls).2.testBit j = true ↔ 2 ≤ freeBit j ls (Fin.ofNat n y)) := by sorry
-theorem anchor_testBit (a y : Nat) (ha : a≤n) (hy : y<n) :
-    arc (0 : Fin n) a (Fin.ofNat n y) = if y<a then 1 else 0 := by sorry
-theorem across_testBit (a : Nat) (ls : List Nat) (j t : Nat) (ha : a≤n) (h : ∀ b∈ls, b≤n)
-    (hj : j<n^ls.length) (ht : t≤n) :
-    (bitAcross n (n^ls.length) a ls t).testBit j = true ↔
-      ∀ y, y<t → 2 ≤ arc (0 : Fin n) a (Fin.ofNat n y) + freeBit j ls (Fin.ofNat n y) := by sorry
-theorem bitSuccess_iff (a : Nat) (ls : List Nat) (j : Nat) (ha : a≤n) (h : ∀ b∈ls, b≤n)
-    (hj : j<n^ls.length) :
-    (bitSuccess n a ls).testBit j = true ↔
-      ∀ v, 2 ≤ arc (0 : Fin n) a v + freeBit j ls v := by sorry
-theorem free_modBit (j : Nat) (ls : List Nat) (v : Fin n) :
-    freeBit (j % n^ls.length) ls v = freeBit j ls v := by sorry
-theorem range_blocksBit (n w : Nat) (f : Nat → Int) :
-    tot (List.range (w*n)) f =
-      tot (List.range n) (fun x => tot (List.range w) (fun y => f (w*x+y))) := by sorry
-theorem site_listBit (n : Nat) [NeZero n] :
-    (List.range n).map (Fin.ofNat n) = List.finRange n := by sorry
-theorem tot_congrBit {A : Type} (l : List A) (f g : A → Int) (h : ∀ i∈l, f i = g i) :
-    tot l f = tot l g := by sorry
-theorem free_blockBit (x j b : Nat) (bs : List Nat) (hj : j<n^bs.length) (v : Fin n) :
-    freeBit (n^bs.length*x+j) (b::bs) v = arc (Fin.ofNat n x) b v + freeBit j bs v := by sorry
-theorem placement_profileBit (ls : List Nat) (f : Profile n) :
-    placements ls f =
-      tot (List.range (n^ls.length)) (fun j => covered (fun v => f v + freeBit j ls v)) := by sorry
-theorem bitSuccess_count (n : Nat) [NeZero n] (a : Nat) (ls : List Nat)
-    (ha : a ≤ n) (hb : ∀ b ∈ ls, b ≤ n) :
-    placements ls (arc (0 : Fin n) a) =
-      tot (List.range (n^ls.length)) (fun j => if (bitSuccess n a ls).testBit j then 1 else 0) := by sorry
+structure Jumps (n : Nat) where
+  sites : List (Fin n)
+  value : Profile n
+def Jumps.valid (j : Jumps n) (f : Profile n) : Prop :=
+  (∀ x, j.value x = D f x) ∧ ∀ x, x ∉ j.sites → j.value x = 0
+def Jumps.add (j : Jumps n) (a : Tile) (s : Fin n) : Jumps n :=
+  let t := s + Fin.ofNat n (len a)
+  ⟨s::t::j.sites, fun x => j.value x + sign a * (hit s x - hit t x)⟩
+def Jumps.find (j : Jumps n) :=
+  j.sites.find? (fun v => j.value v != 0)
+def remaining (ls : List Tile) :=
+  tot ls (fun a => sign a * (len a : Int))
+structure Stats where
+  answer : Int
+  leaves : Nat
+  nodes : Nat
+  deriving Repr
+def collect : List Tile → (Tile → List Tile → Stats) → Stats
+  | [], _ => ⟨0,0,0⟩
+  | a::as, F =>
+    let x := F a as
+    let y := collect as (fun b bs => F b (a::bs))
+    ⟨x.answer+y.answer, x.leaves+y.leaves, x.nodes+y.nodes⟩
+abbrev Runner (n : Nat) := List Tile → Jumps n → Stats
+def children (K : Runner n) (v : Fin n) (j : Jumps n) (a : Tile) (bs : List Tile) : Stats :=
+  let p := K bs (j.add a (v + inv (Fin.ofNat n (len a))))
+  let q := K bs (j.add a v)
+  ⟨sign a * (p.answer-q.answer), p.leaves+q.leaves, p.nodes+q.nodes⟩
+def leaf (j : Jumps n) : Stats := ⟨if j.find.isNone then 1 else 0,1,1⟩
+def run : Nat → Runner n
+  | 0, _, j => leaf j
+  | _+1, [], j => leaf j
+  | k+1, a::as, j =>
+    match j.find with
+    | none =>
+      let x := run k as (j.add a 0)
+      ⟨(n : Int) * x.answer, x.leaves, 1+x.nodes⟩
+    | some v =>
+      let x := collect (a::as) (children (run k) v j)
+      ⟨x.answer / j.value v, x.leaves, 1+x.nodes⟩
+def fast (n : Nat) [NeZero n] (a : Nat) (ls : List Nat) :=
+  let j : Jumps n := ⟨[],fun _ => 0⟩
+  run (ls.length+1) (augment ls) (j.add (some a) 0)
+def leavesMax : Nat → Nat
+  | 0 => 1
+  | k+1 => (k+1)*(leavesMax k+leavesMax k)
+def nodesMax : Nat → Nat
+  | 0 => 1
+  | k+1 => 1+(k+1)*(nodesMax k+nodesMax k)
+def factorial : Nat → Nat
+  | 0 => 1
+  | k+1 => (k+1) * factorial k
+def pairs (n a b c d : Nat) :=
+  (if a+b=n then 1 else 0)+(if a+c=n then 1 else 0)+
+  (if a+d=n then 1 else 0)+(if b+c=n then 1 else 0)+
+  (if b+d=n then 1 else 0)+(if c+d=n then 1 else 0)+
+  (if a=1 then 1 else 0)+(if b=1 then 1 else 0)+
+  (if c=1 then 1 else 0)+(if d=1 then 1 else 0)
+def score (n p : Nat) : Int := 24 + (2*(n:Int)-12)*p + (p:Int)*(p-1 : Int)
 end Circle
 namespace Circle
-def bitColumn (k x : Nat) := (x &&& ((2^(16*k)-1)/65535)) % 65535
-def bitPop (k x : Nat) := ((List.range 16).map fun i => bitColumn k (x >>> i)).sum
-def bitTally (N x : Nat) : Int :=
-  let k := (N+15)/16
-  if k < 65535 then bitPop k x
-  else tot (List.range N) (fun j => if x.testBit j then 1 else 0)
-def bitResult (n : Nat) : List Nat → Int
+variable {n : Nat} [NeZero n]
+abbrev Walks (n : Nat) := List (Fin n × Nat)
+def visits : Walks n → Profile n
+  | [] => fun _ => 0
+  | (x,k)::w => fun y => arc x k y + visits w y
+def ends (w : Walks n) := w.map fun p => p.1 + Fin.ofNat n p.2
+def span (w : Walks n) := (w.map Prod.snd).sum
+def ticks (a : List (Fin n)) (v : Fin n) := tot a (fun x => hit x v)
+def multiplicity (xs : List Nat) := (xs.map Nat.succ).prod
+def smallResidue (n s w : Nat) :=
+  w ≤ s ∨ (n ≤ w ∧ w ≤ n+s) ∨ (2*n ≤ w ∧ w ≤ 2*n+s)
+end Circle
+namespace Circle
+abbrev Block := List Nat
+abbrev Blocks := List Block
+def cuts : Block → List (Block × Block)
+  | [] => [([],[])]
+  | x::xs => (cuts xs).map (fun p => (x::p.1,p.2)) ++
+              (cuts xs).map (fun p => (p.1,x::p.2))
+def sigma {α : Type} (l : List α) (g : α → Nat) := (l.map g).sum
+def partitions : Nat → Block → List Blocks
+  | _, [] => [[]]
+  | 0, _::_ => []
+  | k+1, x::xs =>
+    (cuts xs).flatMap fun p => (partitions k p.2).map ((x::p.1) :: ·)
+def res (n : Nat) (a : Block) := a.sum % n
+def interaction (n : Nat) (a b : Block) : Nat :=
+  (a.length+res n a)*b.length+a.length*res n b
+def pairSum (n : Nat) : Blocks → Nat
   | [] => 0
-  | a::ls => bitTally (n^ls.length) (bitSuccess n a ls)
-def bitGroup (n r s : Nat) :=
-  (tabLengths n r 1 (2*n+s)).map (bitResult n)
-theorem bit_geometric (k : Nat) :
-    2^(16*k) = 1+65535*((2^(16*k)-1)/65535) := by sorry
-theorem bit_mask_next (k : Nat) :
-    (2^(16*(k+1))-1)/65535 = 1 + 65536*((2^(16*k)-1)/65535) := by sorry
-theorem bit_and_block (x y : Nat) :
-    x &&& (1+65536*y) = (if x.testBit 0 then 1 else 0) + 65536*((x >>> 16) &&& y) := by sorry
-theorem bit_column_succ (k x : Nat) :
-    bitColumn (k+1) x =
-      ((if x.testBit 0 then 1 else 0) + bitColumn k (x >>> 16)) % 65535 := by sorry
-theorem bit_column_le (k x : Nat) : bitColumn k x ≤ k := by sorry
-theorem bit_column_step (k x i : Nat) (h : k+1 < 65535) :
-    bitColumn (k+1) (x >>> i) =
-      (if x.testBit i then 1 else 0) + bitColumn k ((x >>> 16) >>> i) := by sorry
-theorem bit_pop_step (k x : Nat) (h : k+1 < 65535) :
-    (bitPop (k+1) x : Int) = tot (List.range 16) (fun i => if x.testBit i then 1 else 0) +
-      (bitPop k (x >>> 16) : Int) := by sorry
-theorem bit_pop_spec (k x : Nat) (h : k < 65535) :
-    (bitPop k x : Int) = tot (List.range (16*k)) (fun i => if x.testBit i then 1 else 0) := by sorry
-theorem bit_pad (N m x : Nat) (hx : x < 2^N) :
-    tot (List.range (N+m)) (fun i => if x.testBit i then 1 else 0) =
-      tot (List.range N) (fun i => if x.testBit i then 1 else 0) := by sorry
-theorem bit_tally_spec (N x : Nat) (hx : x < 2^N) :
-    bitTally N x = tot (List.range N) (fun i => if x.testBit i then 1 else 0) := by sorry
-theorem bit_result_correct (n : Nat) [NeZero n] (a : Nat) (ls : List Nat)
-    (ha : a ≤ n) (hb : ∀ b ∈ ls, b ≤ n) :
-    bitResult n (a::ls) = placements ls (arc (0 : Fin n) a) := by sorry
-theorem bit_bounded {n b : Nat} {xs : List Nat} (h : tabOrd n b xs) :
-    ∀ x ∈ xs, x ≤ n := by sorry
-def bitReference (n : Nat) [NeZero n] : List Nat → Int
+  | a::bs => sigma bs (interaction n a) + pairSum n bs
+def crossWeight (n : Nat) (a v : Block) : Nat :=
+  (a.length+res n a)*v.length+a.length*res n v
+def blockMass (n : Nat) (w : Block → Nat) (bs : Blocks) : Nat :=
+  n^bs.length * (bs.map w).prod
+def directPair (n : Nat) (w : Block → Nat) (s : Nat) (bs : Blocks) : Nat × Nat :=
+  if sigma bs (res n) = s then
+    (blockMass n w bs, blockMass n w bs * pairSum n bs)
+  else (0,0)
+def bump (k c : Nat) (p : Nat × Nat) := (k*p.1, k*(p.2+c*p.1))
+def liftBlock (n : Nat) (w : Block → Nat) (s : Nat) (a v : Block) (p : Nat × Nat) :=
+  if res n a + res n v = s then bump (n*w a) (crossWeight n a v) p else (0,0)
+def plusPair (x y : Nat × Nat) := (x.1+y.1,x.2+y.2)
+def sumPairs {α : Type} (l : List α) (f : α → Nat × Nat) :=
+  (sigma l fun x => (f x).1, sigma l fun x => (f x).2)
+def partDP (n : Nat) (w : Block → Nat) : Nat → Block → Nat × Nat
+  | _, [] => (1,0)
+  | 0, _::_ => (0,0)
+  | k+1, x::xs => sumPairs (cuts xs) (fun p =>
+      liftBlock n w (res n (x::xs)) (x::p.1) p.2 (partDP n w k p.2))
+def unscaled (n : Nat) (w : Block → Nat) (s : Nat) (bs : Blocks) : Nat × Nat :=
+  if sigma bs (res n) = s then
+    (n^(bs.length-1)*(bs.map w).prod,
+     n^(bs.length-2)*(bs.map w).prod * pairSum n bs)
+  else (0,0)
+def firstChoices : Block → Nat
   | [] => 0
-  | a::ls => placements ls (arc (0 : Fin n) a)
-def bitExact (n r s : Nat) [NeZero n] :=
-  (tabLengths n r 1 (2*n+s)).map (bitReference n)
-theorem bit_exact (n r s : Nat) [NeZero n] : bitExact n r s = bitGroup n r s := by sorry
-theorem bit_lookup (n r s a : Nat) [NeZero n] (ls : List Nat)
-    (hr : (a::ls).length = r) (hm : (a::ls).sum = 2*n+s) (ho : tabOrd n 1 (a::ls)) :
-    (bitExact n r s)[(tabLengths n r 1 (2*n+s)).idxOf (a::ls)]? =
-      some (placements ls (arc (0 : Fin n) a)) := by sorry
-def bitKeySizes (r : Nat) :=
-  (tabKeys r).map fun (n,s) => (n,s,(tabLengths n r 1 (2*n+s)).length)
-theorem bit_keys_3 : bitKeySizes 3 = [(3,0,1),(4,0,1),(4,1,1),(5,0,2),(5,1,1),(5,2,1),(6,0,3),(6,1,2),(6,2,1),(6,3,1),(7,0,4),(7,1,3),(7,2,2),(7,3,1),(7,4,1),(8,0,5),(8,1,4),(8,2,3),(8,3,2),(8,4,1),(8,5,1),(9,0,7),(9,1,5),(9,2,4),(9,3,3),(9,4,2),(9,5,1),(9,6,1),(10,0,8),(10,1,7),(10,2,5),(10,3,4),(10,4,3),(10,5,2),(10,6,1),(10,7,1),(11,0,10),(11,1,8),(11,2,7),(11,3,5),(11,4,4),(11,5,3),(11,6,2),(11,7,1),(11,8,1),(12,0,12),(12,1,10),(12,2,8),(12,3,7),(12,4,5),(12,5,4),(12,6,3),(12,7,2),(12,8,1),(12,9,1),(13,1,12),(14,1,14),(15,1,16),(16,1,19)] := by sorry
-theorem bit_cases_3_3_0 : bitExact 3 3 0 = [2] := by sorry
-theorem bit_cases_4_3_0 : bitExact 4 3 0 = [2] := by sorry
-theorem bit_cases_4_3_1 : bitExact 4 3 1 = [6] := by sorry
-theorem bit_cases_5_3_0 : bitExact 5 3 0 = [2,2] := by sorry
-theorem bit_cases_5_3_1 : bitExact 5 3 1 = [6] := by sorry
-theorem bit_cases_5_3_2 : bitExact 5 3 2 = [12] := by sorry
-theorem bit_cases_6_3_0 : bitExact 6 3 0 = [2,2,2] := by sorry
-theorem bit_cases_6_3_1 : bitExact 6 3 1 = [6,6] := by sorry
-theorem bit_cases_6_3_2 : bitExact 6 3 2 = [12] := by sorry
-theorem bit_cases_6_3_3 : bitExact 6 3 3 = [20] := by sorry
-theorem bit_cases_7_3_0 : bitExact 7 3 0 = [2,2,2,2] := by sorry
-theorem bit_cases_7_3_1 : bitExact 7 3 1 = [6,6,6] := by sorry
-theorem bit_cases_7_3_2 : bitExact 7 3 2 = [12,12] := by sorry
-theorem bit_cases_7_3_3 : bitExact 7 3 3 = [20] := by sorry
-theorem bit_cases_7_3_4 : bitExact 7 3 4 = [30] := by sorry
-theorem bit_cases_8_3_0 : bitExact 8 3 0 = [2,2,2,2,2] := by sorry
-theorem bit_cases_8_3_1 : bitExact 8 3 1 = [6,6,6,6] := by sorry
-theorem bit_cases_8_3_2 : bitExact 8 3 2 = [12,12,12] := by sorry
-theorem bit_cases_8_3_3 : bitExact 8 3 3 = [20,20] := by sorry
-theorem bit_cases_8_3_4 : bitExact 8 3 4 = [30] := by sorry
-theorem bit_cases_8_3_5 : bitExact 8 3 5 = [42] := by sorry
-theorem bit_cases_9_3_0 : bitExact 9 3 0 = [2,2,2,2,2,2,2] := by sorry
-theorem bit_cases_9_3_1 : bitExact 9 3 1 = [6,6,6,6,6] := by sorry
-theorem bit_cases_9_3_2 : bitExact 9 3 2 = [12,12,12,12] := by sorry
-theorem bit_cases_9_3_3 : bitExact 9 3 3 = [20,20,20] := by sorry
-theorem bit_cases_9_3_4 : bitExact 9 3 4 = [30,30] := by sorry
-theorem bit_cases_9_3_5 : bitExact 9 3 5 = [42] := by sorry
-theorem bit_cases_9_3_6 : bitExact 9 3 6 = [56] := by sorry
-theorem bit_cases_10_3_0 : bitExact 10 3 0 = [2,2,2,2,2,2,2,2] := by sorry
-theorem bit_cases_10_3_1 : bitExact 10 3 1 = [6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_10_3_2 : bitExact 10 3 2 = [12,12,12,12,12] := by sorry
-theorem bit_cases_10_3_3 : bitExact 10 3 3 = [20,20,20,20] := by sorry
-theorem bit_cases_10_3_4 : bitExact 10 3 4 = [30,30,30] := by sorry
-theorem bit_cases_10_3_5 : bitExact 10 3 5 = [42,42] := by sorry
-theorem bit_cases_10_3_6 : bitExact 10 3 6 = [56] := by sorry
-theorem bit_cases_10_3_7 : bitExact 10 3 7 = [72] := by sorry
-theorem bit_cases_11_3_0 : bitExact 11 3 0 = [2,2,2,2,2,2,2,2,2,2] := by sorry
-theorem bit_cases_11_3_1 : bitExact 11 3 1 = [6,6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_11_3_2 : bitExact 11 3 2 = [12,12,12,12,12,12,12] := by sorry
-theorem bit_cases_11_3_3 : bitExact 11 3 3 = [20,20,20,20,20] := by sorry
-theorem bit_cases_11_3_4 : bitExact 11 3 4 = [30,30,30,30] := by sorry
-theorem bit_cases_11_3_5 : bitExact 11 3 5 = [42,42,42] := by sorry
-theorem bit_cases_11_3_6 : bitExact 11 3 6 = [56,56] := by sorry
-theorem bit_cases_11_3_7 : bitExact 11 3 7 = [72] := by sorry
-theorem bit_cases_11_3_8 : bitExact 11 3 8 = [90] := by sorry
-theorem bit_cases_12_3_0 : bitExact 12 3 0 = [2,2,2,2,2,2,2,2,2,2,2,2] := by sorry
-theorem bit_cases_12_3_1 : bitExact 12 3 1 = [6,6,6,6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_12_3_2 : bitExact 12 3 2 = [12,12,12,12,12,12,12,12] := by sorry
-theorem bit_cases_12_3_3 : bitExact 12 3 3 = [20,20,20,20,20,20,20] := by sorry
-theorem bit_cases_12_3_4 : bitExact 12 3 4 = [30,30,30,30,30] := by sorry
-theorem bit_cases_12_3_5 : bitExact 12 3 5 = [42,42,42,42] := by sorry
-theorem bit_cases_12_3_6 : bitExact 12 3 6 = [56,56,56] := by sorry
-theorem bit_cases_12_3_7 : bitExact 12 3 7 = [72,72] := by sorry
-theorem bit_cases_12_3_8 : bitExact 12 3 8 = [90] := by sorry
-theorem bit_cases_12_3_9 : bitExact 12 3 9 = [110] := by sorry
-theorem bit_cases_13_3_1 : bitExact 13 3 1 = [6,6,6,6,6,6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_14_3_1 : bitExact 14 3 1 = [6,6,6,6,6,6,6,6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_15_3_1 : bitExact 15 3 1 = [6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6] := by sorry
-theorem bit_cases_16_3_1 : bitExact 16 3 1 = [6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6] := by sorry
-theorem bit_keys_4 : bitKeySizes 4 = [(2,0,1),(3,0,1),(3,1,1),(3,2,1),(4,0,3),(4,1,2),(4,2,2),(4,3,1),(5,0,5),(5,1,4),(5,2,4),(5,3,3),(5,4,2),(6,0,8),(6,1,7),(6,2,7),(6,3,5),(6,4,5),(6,5,3),(7,0,12),(7,1,11),(7,2,11),(7,3,9),(7,4,8),(7,5,6),(7,6,5),(8,0,18),(8,1,16),(8,2,16),(8,3,14),(8,4,13),(8,5,10),(8,6,9),(8,7,6),(9,0,24),(9,1,23),(9,2,23),(9,3,20),(9,4,19),(9,5,16),(9,6,14),(9,7,11),(9,8,9),(10,0,33),(10,1,31),(10,2,31),(10,3,28),(10,4,27),(10,5,23),(10,6,21),(10,7,17),(10,8,15),(10,9,11),(11,0,43),(11,1,41),(11,2,41),(11,3,38),(11,4,36),(11,5,32),(11,6,30),(11,7,25),(11,8,22),(11,9,18),(11,10,15),(12,1,53),(13,1,67),(14,1,83),(15,1,102),(16,1,123)] := by sorry
-theorem bit_cases_2_4_0 : bitExact 2 4 0 = [3] := by sorry
-theorem bit_cases_3_4_0 : bitExact 3 4 0 = [5] := by sorry
-theorem bit_cases_3_4_1 : bitExact 3 4 1 = [12] := by sorry
-theorem bit_cases_3_4_2 : bitExact 3 4 2 = [18] := by sorry
-theorem bit_cases_4_4_0 : bitExact 4 4 0 = [7,6,9] := by sorry
-theorem bit_cases_4_4_1 : bitExact 4 4 1 = [18,18] := by sorry
-theorem bit_cases_4_4_2 : bitExact 4 4 2 = [33,30] := by sorry
-theorem bit_cases_4_4_3 : bitExact 4 4 3 = [42] := by sorry
-theorem bit_cases_5_4_0 : bitExact 5 4 0 = [9,7,6,6,9] := by sorry
-theorem bit_cases_5_4_1 : bitExact 5 4 1 = [24,22,22,24] := by sorry
-theorem bit_cases_5_4_2 : bitExact 5 4 2 = [45,42,41,42] := by sorry
-theorem bit_cases_5_4_3 : bitExact 5 4 3 = [72,62,60] := by sorry
-theorem bit_cases_5_4_4 : bitExact 5 4 4 = [84,79] := by sorry
-theorem bit_cases_6_4_0 : bitExact 6 4 0 = [11,8,8,6,6,11,8,15] := by sorry
-theorem bit_cases_6_4_1 : bitExact 6 4 1 = [30,26,24,26,24,26,30] := by sorry
-theorem bit_cases_6_4_2 : bitExact 6 4 2 = [57,54,54,50,51,51,52] := by sorry
-theorem bit_cases_6_4_3 : bitExact 6 4 3 = [92,82,80,78,78] := by sorry
-theorem bit_cases_6_4_4 : bitExact 6 4 4 = [135,114,109,106,105] := by sorry
-theorem bit_cases_6_4_5 : bitExact 6 4 5 = [150,136,132] := by sorry
-theorem bit_cases_7_4_0 : bitExact 7 4 0 = [13,9,9,6,6,6,13,6,9,6,6,13] := by sorry
-theorem bit_cases_7_4_1 : bitExact 7 4 1 = [36,30,30,26,30,26,30,26,24,30,36] := by sorry
-theorem bit_cases_7_4_2 : bitExact 7 4 2 = [69,63,60,66,59,56,57,57,58,61,66] := by sorry
-theorem bit_cases_7_4_3 : bitExact 7 4 3 = [112,108,102,96,96,94,94,94,96] := by sorry
-theorem bit_cases_7_4_4 : bitExact 7 4 4 = [165,144,141,139,133,132,132,131] := by sorry
-theorem bit_cases_7_4_5 : bitExact 7 4 5 = [228,192,178,174,170,168] := by sorry
-theorem bit_cases_7_4_6 : bitExact 7 4 6 = [246,219,212,207,204] := by sorry
-theorem bit_cases_8_4_0 : bitExact 8 4 0 = [15,10,10,6,10,6,6,6,15,6,10,10,6,6,6,15,10,21] := by sorry
-theorem bit_cases_8_4_1 : bitExact 8 4 1 = [42,34,34,28,28,34,28,34,28,28,24,24,34,28,34,42] := by sorry
-theorem bit_cases_8_4_2 : bitExact 8 4 2 = [81,72,72,66,78,68,62,65,60,63,66,60,64,69,69,74] := by sorry
-theorem bit_cases_8_4_3 : bitExact 8 4 3 = [132,124,120,122,112,108,108,110,106,106,108,108,110,114] := by sorry
-theorem bit_cases_8_4_4 : bitExact 8 4 4 = [195,190,174,166,165,169,158,157,156,156,155,156,159] := by sorry
-theorem bit_cases_8_4_5 : bitExact 8 4 5 = [270,234,230,220,212,210,208,206,204,204] := by sorry
-theorem bit_cases_8_4_6 : bitExact 8 4 6 = [357,302,275,270,268,258,255,255,252] := by sorry
-theorem bit_cases_8_4_7 : bitExact 8 4 7 = [378,334,316,310,304,300] := by sorry
-theorem bit_cases_9_4_0 : bitExact 9 4 0 = [17,11,11,6,11,6,6,6,6,17,6,11,6,11,6,6,6,6,17,6,11,6,6,17] := by sorry
-theorem bit_cases_9_4_1 : bitExact 9 4 1 = [48,38,38,30,38,30,30,38,30,38,30,30,30,24,24,38,24,30,38,30,24,38,48] := by sorry
-theorem bit_cases_9_4_2 : bitExact 9 4 2 = [93,81,81,72,72,90,77,68,73,68,65,60,69,74,63,71,64,69,60,69,74,81,90] := by sorry
-theorem bit_cases_9_4_3 : bitExact 9 4 3 = [152,140,140,132,142,128,120,122,116,126,118,120,114,116,120,116,118,122,126,132] := by sorry
-theorem bit_cases_9_4_4 : bitExact 9 4 4 = [225,215,210,204,191,186,185,199,183,177,176,177,176,175,177,177,180,180,183] := by sorry
-theorem bit_cases_9_4_5 : bitExact 9 4 5 = [312,306,276,266,264,262,248,246,244,244,240,238,238,240,238,240] := by sorry
-theorem bit_cases_9_4_6 : bitExact 9 4 6 = [413,358,353,331,321,318,324,309,306,303,303,300,299,300] := by sorry
-theorem bit_cases_9_4_7 : bitExact 9 4 7 = [528,450,406,400,388,376,372,370,366,362,360] := by sorry
-theorem bit_cases_9_4_8 : bitExact 9 4 8 = [552,487,454,447,445,431,426,426,421] := by sorry
-theorem bit_cases_10_4_0 : bitExact 10 4 0 = [19,12,12,6,12,6,12,6,6,6,6,19,6,12,6,12,6,12,6,6,6,6,19,6,6,12,12,6,6,6,19,12,27] := by sorry
-theorem bit_cases_10_4_1 : bitExact 10 4 1 = [54,42,42,32,42,32,32,32,42,32,42,32,32,32,32,24,24,24,42,24,32,42,32,32,24,24,24,42,32,42,54] := by sorry
-theorem bit_cases_10_4_2 : bitExact 10 4 2 = [105,90,90,78,90,78,78,102,86,74,81,74,70,70,62,75,82,66,78,66,68,75,66,60,75,82,66,78,87,87,96] := by sorry
-theorem bit_cases_10_4_3 : bitExact 10 4 3 = [172,156,156,144,144,162,144,132,136,132,126,120,142,130,134,122,128,120,124,124,130,120,126,130,136,132,142,150] := by sorry
-theorem bit_cases_10_4_4 : bitExact 10 4 4 = [255,240,240,230,234,216,206,207,200,229,208,197,198,192,192,195,196,197,192,192,195,198,195,198,201,206,213] := by sorry
-theorem bit_cases_10_4_5 : bitExact 10 4 5 = [354,342,336,318,302,296,294,304,284,276,274,274,280,270,268,270,268,270,270,268,270,272,276] := by sorry
-theorem bit_cases_10_4_6 : bitExact 10 4 6 = [469,462,414,402,399,387,370,367,364,380,358,352,349,348,349,346,348,344,345,345,346] := by sorry
-theorem bit_cases_10_4_7 : bitExact 10 4 7 = [600,522,516,478,466,462,460,442,438,434,436,428,424,422,426,420,420] := by sorry
-theorem bit_cases_10_4_8 : bitExact 10 4 8 = [747,642,577,570,544,530,525,535,514,509,504,504,499,496,495] := by sorry
-theorem bit_cases_10_4_9 : bitExact 10 4 9 = [774,684,632,624,610,594,588,586,580,574,570] := by sorry
-theorem bit_cases_11_4_0 : bitExact 11 4 0 = [21,13,13,6,13,6,13,6,6,6,6,6,6,21,6,13,6,13,6,6,13,6,6,6,6,6,21,6,6,13,6,13,6,6,6,6,6,21,6,13,6,6,21] := by sorry
-theorem bit_cases_11_4_1 : bitExact 11 4 1 = [60,46,46,34,46,34,46,34,34,34,46,34,46,34,34,34,34,24,34,24,24,24,46,24,34,46,24,34,34,34,24,24,24,46,24,34,46,34,24,46,60] := by sorry
-theorem bit_cases_11_4_2 : bitExact 11 4 2 = [117,99,99,84,99,84,84,84,114,95,80,89,80,75,80,75,64,64,81,90,69,85,69,72,81,72,69,60,60,81,90,60,69,85,72,81,60,81,90,101,114] := by sorry
-theorem bit_cases_11_4_3 : bitExact 11 4 3 = [192,172,172,156,172,156,156,182,160,144,150,144,136,136,126,158,142,148,130,140,130,128,134,124,132,142,124,136,142,126,136,144,120,132,142,150,158,168] := by sorry
-theorem bit_cases_11_4_4 : bitExact 11 4 4 = [285,265,265,250,250,264,241,226,229,226,217,210,259,233,217,220,207,211,202,205,216,219,207,211,202,205,208,213,205,208,211,213,221,228,228,235] := by sorry
-theorem bit_cases_11_4_5 : bitExact 11 4 5 = [396,378,378,366,360,338,326,326,318,346,320,306,306,300,298,300,316,300,300,294,292,294,296,294,292,296,296,298,302,300,306,312] := by sorry
-theorem bit_cases_11_4_6 : bitExact 11 4 6 = [525,511,504,470,451,444,441,443,419,409,406,405,436,407,394,391,393,389,390,391,388,389,385,386,387,390,387,388,391,396] := by sorry
-theorem bit_cases_11_4_7 : bitExact 11 4 7 = [672,664,594,580,576,550,530,526,522,532,506,498,494,492,500,488,484,486,480,480,484,478,478,478,480] := by sorry
-theorem bit_cases_11_4_8 : bitExact 11 4 8 = [837,732,725,667,653,648,634,613,608,603,625,597,587,582,579,582,577,579,571,570,570,569] := by sorry
-theorem bit_cases_11_4_9 : bitExact 11 4 9 = [1020,884,794,786,742,726,720,720,696,690,684,688,676,670,666,672,662,660] := by sorry
-theorem bit_cases_11_4_10 : bitExact 11 4 10 = [1050,931,856,847,817,799,792,806,779,772,765,765,758,753,750] := by sorry
-theorem bit_cases_12_4_1 : bitExact 12 4 1 = [66,50,50,36,50,36,50,36,36,36,36,36,50,36,50,36,36,36,36,24,36,36,24,24,24,24,50,24,36,50,24,36,36,36,36,24,24,24,24,50,24,24,36,50,36,36,24,24,24,50,36,50,66] := by sorry
-theorem bit_cases_13_4_1 : bitExact 13 4 1 = [72,54,54,38,54,38,54,38,38,54,38,38,38,38,54,38,54,38,38,38,38,24,38,38,24,38,24,24,24,24,54,24,38,54,24,38,38,24,38,38,24,38,24,24,24,24,54,24,24,38,54,24,38,38,38,24,24,24,24,54,24,38,54,38,24,54,72] := by sorry
-theorem bit_cases_14_4_1 : bitExact 14 4 1 = [78,58,58,40,58,40,58,40,40,58,40,40,40,40,40,40,58,40,58,40,40,40,40,24,40,40,24,40,40,24,24,24,24,24,24,58,24,40,58,24,40,40,24,40,40,24,40,40,24,24,24,24,24,58,24,24,40,58,24,24,40,40,40,40,24,24,24,24,24,58,24,24,40,58,40,40,24,24,24,58,40,58,78] := by sorry
-theorem bit_cases_15_4_1 : bitExact 15 4 1 = [84,62,62,42,62,42,62,42,42,62,42,42,62,42,42,42,42,42,42,62,42,62,42,42,42,42,24,42,42,24,42,42,24,24,42,24,24,24,24,24,62,24,42,62,24,42,42,24,42,42,24,24,42,42,24,42,24,24,24,24,24,62,24,24,42,62,24,24,42,42,24,42,42,24,42,24,24,24,24,24,62,24,24,24,42,62,24,42,42,42,24,24,24,24,62,24,42,62,42,24,62,84] := by sorry
-theorem bit_cases_16_4_1 : bitExact 16 4 1 = [90,66,66,44,66,44,66,44,44,66,44,44,66,44,44,44,44,44,44,44,44,66,44,66,44,44,44,44,24,44,44,24,44,44,24,24,44,44,24,24,24,24,24,24,24,66,24,44,66,24,44,44,24,44,44,24,24,44,44,24,44,44,24,24,24,24,24,24,24,66,24,24,44,66,24,24,44,44,24,24,44,44,24,44,44,24,24,24,24,24,24,66,24,24,24,44,66,24,24,44,44,44,44,24,24,24,24,24,24,66,24,24,44,66,44,44,24,24,24,66,44,66,90] := by sorry
-theorem bit_keys_5 : bitKeySizes 5 = [(2,1,1),(3,0,1),(3,1,1),(3,2,1),(4,0,2),(4,1,3),(4,2,3),(4,3,3),(5,0,5),(5,1,6),(5,2,6),(5,3,6),(5,4,6),(6,0,9),(6,1,11),(6,2,11),(6,3,12),(6,4,11),(6,5,11),(7,0,16),(7,1,18),(7,2,19),(7,3,20),(7,4,20),(7,5,19),(7,6,18),(8,0,25),(8,1,29),(8,2,30),(8,3,32),(8,4,32),(8,5,32),(8,6,30),(8,7,29),(9,1,43),(10,1,63)] := by sorry
-theorem bit_cases_2_5_1 : bitExact 2 5 1 = [10] := by sorry
-theorem bit_cases_3_5_0 : bitExact 3 5 0 = [12] := by sorry
-theorem bit_cases_3_5_1 : bitExact 3 5 1 = [31] := by sorry
-theorem bit_cases_3_5_2 : bitExact 3 5 2 = [49] := by sorry
-theorem bit_cases_4_5_0 : bitExact 4 5 0 = [18,18] := by sorry
-theorem bit_cases_4_5_1 : bitExact 4 5 1 = [64,56,60] := by sorry
-theorem bit_cases_4_5_2 : bitExact 4 5 2 = [108,102,100] := by sorry
-theorem bit_cases_4_5_3 : bitExact 4 5 3 = [160,148,140] := by sorry
-theorem bit_cases_5_5_0 : bitExact 5 5 0 = [24,22,22,24,24] := by sorry
-theorem bit_cases_5_5_1 : bitExact 5 5 1 = [109,85,78,78,85,84] := by sorry
-theorem bit_cases_5_5_2 : bitExact 5 5 2 = [191,174,167,168,156,163] := by sorry
-theorem bit_cases_5_5_3 : bitExact 5 5 3 = [291,274,261,258,248,247] := by sorry
-theorem bit_cases_5_5_4 : bitExact 5 5 4 = [409,363,348,346,333,326] := by sorry
-theorem bit_cases_6_5_0 : bitExact 6 5 0 = [30,26,26,24,24,26,30,36,24] := by sorry
-theorem bit_cases_6_5_1 : bitExact 6 5 1 = [166,118,114,98,98,114,104,138,96,102,102] := by sorry
-theorem bit_cases_6_5_2 : bitExact 6 5 2 = [298,252,234,244,230,230,246,210,232,218,234] := by sorry
-theorem bit_cases_6_5_3 : bitExact 6 5 3 = [462,432,440,396,390,393,388,380,360,366,366,370] := by sorry
-theorem bit_cases_6_5_4 : bitExact 6 5 4 = [658,598,574,556,546,574,530,526,516,514,506] := by sorry
-theorem bit_cases_6_5_5 : bitExact 6 5 5 = [886,772,742,716,702,716,694,672,662,654,646] := by sorry
-theorem bit_cases_7_5_0 : bitExact 7 5 0 = [36,30,30,30,26,24,26,30,26,30,36,24,36,24,30,24] := by sorry
-theorem bit_cases_7_5_1 : bitExact 7 5 1 = [235,155,147,118,114,118,147,114,125,114,114,155,108,120,118,114,120,120] := by sorry
-theorem bit_cases_7_5_2 : bitExact 7 5 2 = [429,342,336,296,333,297,302,282,282,302,336,264,313,256,273,258,264,283,288] := by sorry
-theorem bit_cases_7_5_3 : bitExact 7 5 3 = [673,597,564,646,555,532,519,529,518,531,558,536,480,503,474,462,479,492,468,493] := by sorry
-theorem bit_cases_7_5_4 : bitExact 7 5 4 = [967,920,893,821,804,800,791,774,780,862,767,734,735,719,724,717,726,696,704,715] := by sorry
-theorem bit_cases_7_5_5 : bitExact 7 5 5 = [1311,1170,1131,1133,1065,1044,1050,1029,1096,1026,1015,999,976,969,960,951,946,939,938] := by sorry
-theorem bit_cases_7_5_6 : bitExact 7 5 6 = [1705,1477,1383,1342,1309,1284,1348,1313,1311,1243,1226,1218,1203,1212,1189,1176,1161,1150] := by sorry
-theorem bit_cases_8_5_0 : bitExact 8 5 0 = [42,34,34,34,28,28,24,28,34,28,28,34,28,24,34,42,24,42,24,34,28,42,42,28,24] := by sorry
-theorem bit_cases_8_5_1 : bitExact 8 5 1 = [316,196,184,138,184,130,126,138,184,130,150,144,124,126,124,184,160,240,120,138,116,130,126,124,132,130,138,156,120] := by sorry
-theorem bit_cases_8_5_2 : bitExact 8 5 2 = [584,444,432,362,356,434,370,382,364,340,318,330,374,342,382,438,318,406,298,332,326,294,294,304,336,320,384,312,324,324] := by sorry
-theorem bit_cases_8_5_3 : bitExact 8 5 3 = [924,786,778,706,892,738,682,668,636,679,668,654,652,684,684,716,716,608,660,596,590,558,560,604,578,590,630,552,558,610,590,624] := by sorry
-theorem bit_cases_8_5_4 : bitExact 8 5 4 = [1336,1222,1170,1248,1108,1074,1042,1084,1040,1010,1018,1044,1026,1050,1210,1044,958,978,930,942,966,914,918,924,933,940,876,914,882,912,924,940] := by sorry
-theorem bit_cases_8_5_5 : bitExact 8 5 5 = [1820,1752,1652,1544,1512,1608,1468,1451,1416,1434,1400,1400,1416,1560,1418,1368,1360,1386,1312,1312,1294,1302,1288,1290,1284,1288,1248,1250,1264,1242,1258,1256] := by sorry
-theorem bit_cases_8_5_6 : bitExact 8 5 6 = [2376,2104,2046,1992,1890,1854,1852,1828,1790,1782,1942,1838,1816,1896,1754,1718,1702,1690,1678,1658,1656,1716,1646,1634,1624,1620,1602,1604,1584,1588] := by sorry
-theorem bit_cases_8_5_7 : bitExact 8 5 7 = [3004,2604,2400,2340,2344,2236,2196,2205,2164,2356,2304,2248,2148,2120,2106,2068,2044,2022,2202,2060,2028,2006,1992,1972,1954,1944,1960,1926,1918] := by sorry
-theorem bit_cases_9_5_1 : bitExact 9 5 1 = [409,241,225,158,225,146,146,138,158,225,146,177,146,167,138,130,138,138,225,130,177,150,150,241,132,156,124,146,138,138,130,132,120,138,138,138,146,156,144,168,120,138,120] := by sorry
-theorem bit_cases_10_5_1 : bitExact 10 5 1 = [514,290,270,178,270,162,270,162,150,150,178,270,162,206,162,192,152,192,140,132,150,152,270,150,140,206,192,152,132,152,270,224,366,144,174,132,162,150,132,150,140,132,132,124,152,150,140,140,150,152,144,162,174,120,144,174,120,178,140,174,174,132,120] := by sorry
-theorem bit_keys_6 : bitKeySizes 6 = [(3,0,1),(3,1,1),(3,2,1),(4,0,2),(4,1,2),(4,2,3),(4,3,3),(5,0,4),(5,1,5),(5,2,7),(5,3,7),(5,4,8),(6,1,10),(7,1,19),(8,1,32),(9,1,52),(10,1,81)] := by sorry
-theorem bit_cases_3_6_0 : bitExact 3 6 0 = [30] := by sorry
-theorem bit_cases_3_6_1 : bitExact 3 6 1 = [80] := by sorry
-theorem bit_cases_3_6_2 : bitExact 3 6 2 = [133] := by sorry
-theorem bit_cases_4_6_0 : bitExact 4 6 0 = [60,54] := by sorry
-theorem bit_cases_4_6_1 : bitExact 4 6 1 = [188,180] := by sorry
-theorem bit_cases_4_6_2 : bitExact 4 6 2 = [397,356,350] := by sorry
-theorem bit_cases_4_6_3 : bitExact 4 6 3 = [554,520,500] := by sorry
-theorem bit_cases_5_6_0 : bitExact 5 6 0 = [84,78,78,78] := by sorry
-theorem bit_cases_5_6_1 : bitExact 5 6 1 = [344,314,306,306,300] := by sorry
-theorem bit_cases_5_6_2 : bitExact 5 6 2 = [889,717,672,666,671,650,630] := by sorry
-theorem bit_cases_5_6_3 : bitExact 5 6 3 = [1287,1182,1125,1100,1060,1059,1020] := by sorry
-theorem bit_cases_5_6_4 : bitExact 5 6 4 = [1739,1655,1569,1528,1499,1467,1430,1415] := by sorry
-theorem bit_cases_6_6_1 : bitExact 6 6 1 = [548,464,456,432,432,428,456,456,408,420] := by sorry
-theorem bit_cases_7_6_1 : bitExact 7 6 1 = [800,638,630,626,564,540,554,568,534,568,630,528,564,504,534,516,600,516,504] := by sorry
-theorem bit_cases_8_6_1 : bitExact 8 6 1 = [1100,836,828,812,708,696,636,684,724,672,648,708,652,612,724,828,612,696,600,652,612,696,708,620,600,600,672,588,612,600,576,660] := by sorry
-theorem bit_cases_9_6_1 : bitExact 9 6 1 = [1448,1058,1050,1022,864,1022,840,732,720,822,896,798,774,868,758,758,696,786,688,868,778,896,1050,696,840,696,684,758,706,664,758,714,774,668,774,708,972,714,660,648,768,660,732,660,660,696,720,668,648,648,660,780] := by sorry
-theorem bit_cases_10_6_1 : bitExact 10 6 1 = [1844,1304,1296,1256,1032,1256,996,828,996,804,792,968,1084,932,908,1044,932,880,880,860,756,908,772,1044,752,880,1044,912,780,1084,1296,780,996,792,756,880,808,860,724,860,788,744,788,880,732,808,804,996,996,844,744,1032,732,912,788,720,720,696,864,732,684,804,720,720,696,732,792,780,752,708,772,732,720,864,720,792,688,732,720,732,828] := by sorry
-theorem bit_keys_7 : bitKeySizes 7 = [(3,1,1),(4,1,2),(5,1,4),(6,1,9),(7,1,17),(8,1,31)] := by sorry
-theorem bit_cases_3_7_1 : bitExact 3 7 1 = [210] := by sorry
-theorem bit_cases_4_7_1 : bitExact 4 7 1 = [660,600] := by sorry
-theorem bit_cases_5_7_1 : bitExact 5 7 1 = [1320,1230,1192,1158] := by sorry
-theorem bit_cases_6_7_1 : bitExact 6 7 1 = [2220,2100,2076,1924,1980,1926,1860,1800,1980] := by sorry
-theorem bit_cases_7_7_1 : bitExact 7 7 1 = [3360,3210,2976,2800,2692,2772,2814,2664,2586,2680,2778,2772,2526,2472,2520,2490,2700] := by sorry
-theorem bit_cases_8_7_1 : bitExact 8 7 1 = [4740,4560,4020,3820,3972,3532,3636,3528,3612,3510,3420,3360,3382,3618,3618,3660,3456,3450,3168,3366,3208,3168,3240,3720,3144,3336,3024,3240,3240,3180,3096] := by sorry
-theorem bit_keys_8 : bitKeySizes 8 = [(4,1,1),(5,1,3),(6,1,6)] := by sorry
-theorem bit_cases_4_8_1 : bitExact 4 8 1 = [2100] := by sorry
-theorem bit_cases_5_8_1 : bitExact 5 8 1 = [5880,4980,4740] := by sorry
-theorem bit_cases_6_8_1 : bitExact 6 8 1 = [10560,9300,9080,8780,8412,8460] := by sorry
-theorem bit_unique_count :
-    ((List.range' 3 6).map (fun r => ((bitKeySizes r).map (fun t => t.2.2)).sum)).sum =
-      2540 ∧ 1677+1117 = 2540+254 := by sorry
+  | _::xs => (cuts xs).length
+def splitMask : Block → List Bool → Block × Block
+  | [], _ => ([],[])
+  | _::_, [] => ([],[])
+  | x::xs, b::bs =>
+    let t := splitMask xs bs
+    if b then (x::t.1,t.2) else (t.1,x::t.2)
+def allMasks : Nat → List (List Bool)
+  | 0 => [[]]
+  | k+1 => (allMasks k).map (true::·) ++ (allMasks k).map (false::·)
+end Circle
+namespace Circle
+variable {V E : Type} {n : Nat} [NeZero n]
+def traceWalk (t h : E → V) : V → List E → V → Prop
+  | x, [], y => x=y
+  | x, e::es, y => x=t e ∧ traceWalk t h (h e) es y
+def gainSum (d : E → Fin n) : List E → Fin n
+  | [] => 0
+  | e::es => d e + gainSum d es
+def respects (t h : E → V) (d : E → Fin n) (f : V → Fin n) :=
+  ∀ e, f (h e) = f (t e) + d e
+def simpleTest (t h : E → V) (d : E → Fin n) :=
+  ∀ (x : V) (w : List E), traceWalk t h x w x →
+    (w.map t).Nodup → gainSum d w = 0
+def pathsExist (t h : E → V) :=
+  ∀ u v, ∃ w, traceWalk t h u w v
+def flux (t h : E → V) (xs : List E) (f : V → Int) :=
+  tot xs (fun e => f (t e)-f (h e))
+def balanced (t h : E → V) (xs : List E) := ∀ f, flux t h xs f = 0
+def joined (t h : E → V) (xs : List E) :=
+  ∀ P : V → Prop, (∀ e ∈ xs, P (t e) ↔ P (h e)) → ∀ x y, P x → P y
+def seenVertex (t : E → V) (x : V) (w : List E) (z : V) :=
+  z=x ∨ ∃ e ∈ w, t e=z
+def diagramVisits (t : E → V) (b : E → Nat) (f : V → Fin n)
+    (xs : List E) (p : Fin n) := tot xs (fun e => arc (f (t e)) (b e) p)
+def outCount [DecidableEq V] (t : E → V) (xs : List E) (x : V) :=
+  tot xs (fun e => if t e=x then 1 else 0)
+def cycleList (t h : E → V) (ws : List (List E)) :=
+  ∀ w ∈ ws, w ≠ [] ∧ (w.map t).Nodup ∧ ∃ z, traceWalk t h z w z
+end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+end Circle
+namespace Circle
+abbrev Times := Nat → Nat
+def readyD (a : Times) (xs : List Nat) (t : Nat) :=
+  xs.filter (fun x => decide (a x ≤ t))
+def rooms (a : Times) (xs : List Nat) (i : Nat) : List Nat → List Nat
+  | [] => []
+  | t::ts => ((readyD a xs t).length-(i+1)) :: rooms a xs (i+1) ts
+def schedules (a : Times) (xs : List Nat) : List Nat → List (List Nat)
+  | [] => [[]]
+  | t::ts => (readyD a xs t).flatMap (fun x => (schedules a (xs.erase x) ts).map (fun l => x::l))
+def allowedD (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ allowedD a xs ts
+  | _, _ => False
+def orderedD (ts : List Nat) := ts.Pairwise (· ≤ ·)
+def prefixOK (a : Times) (xs : List Nat) (i : Nat) : List Nat → Prop
+  | [] => True
+  | t::ts => i < (readyD a xs t).length ∧ prefixOK a xs (i+1) ts
+def contactsD (a : Times) : List Nat → List Nat → Nat
+  | _::ys, t::ts => (readyD a ys t).length + contactsD a ys ts
+  | _, _ => 0
+variable {n : Nat} [NeZero n]
+def clk (r x : Fin n) := (x+inv r).val
+def orderedWalk (a : Times) : List Nat → List Nat → List Nat → Prop
+  | [], [], [] => True
+  | y::ys, t::ts, g::gs => a y+g=t ∧ orderedWalk a ys ts gs
+  | _, _, _ => False
+def recordD (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat) (ys : List Nat)
+    (w : Walks n) := ys.Perm xs ∧ w.map Prod.fst=ys.map A ∧ ends w=B ∧ span w=s
+def meetsPool (p q : Fin n × Nat) :=
+  ∃ i j : Nat, i≤p.2 ∧ j≤q.2 ∧ p.1+Fin.ofNat n i=q.1+Fin.ofNat n j
+def choosesFirst (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ (∀ y∈xs, a y≤t → x≤y) ∧ choosesFirst a xs ts
+  | _, _ => False
+def offsetYes (x y : Fin n) (a b : Nat) : Int :=
+  if clk x (y+Fin.ofNat n b) ≤ a+b then 1 else 0
+def flipD (x y : Fin n) (a b u v : Nat) :=
+  a+b=u+v ∧ x+Fin.ofNat n u=y+Fin.ofNat n b ∧
+    y+Fin.ofNat n v=x+Fin.ofNat n a ∧ meetsPool (x,u) (y,v)
+def meetList (p : Fin n × Nat) (w : Walks n) :=
+  w.filter (fun q => offsetYes p.1 q.1 p.2 q.2 == 1)
+def totalMeet : Walks n → Nat
+  | [] => 0
+  | p::w => (meetList p w).length + totalMeet w
+end Circle
+namespace Circle
+variable {V : Type} {n : Nat}
+def wtPth (b : Nat → Nat) (l : Block) := (l.map b).sum
+def noTriplePth (b : Nat → Nat) (n : Nat) (l : Block) :=
+  ∀ u v w : Block, l.Perm (u++v++w) →
+    wtPth b u = n → wtPth b v = n → wtPth b w = n → False
+def beforePth (x y : V) (l : List V) :=
+  ∃ u v w : List V, l = u ++ x :: (v ++ y :: w)
+def marksPth (t : Nat → V) (p : V → Bool) (l : Block) := (l.map t).filter p
+def commonPth [DecidableEq V] (t : Nat → V) (u v : Block) (x : V) :=
+  decide (x ∈ u.map t ∧ x ∈ v.map t)
+def freshPth (t : Nat → V) (p : V → Bool) (l : Block) :=
+  l=[] ∨ ∃ i a, l=i::a ∧ p (t i)=true
+def legPth (t h : Nat → V) (p : V → Bool) (x y : V) (a : Block) :=
+  a ≠ [] ∧ traceWalk t h x a y ∧ p x=true ∧ marksPth t p a.tail=[]
+abbrev PairPth := Block × Block
+abbrev PairsPth := List PairPth
+def chainPth (t h : Nat → V) (p : V → Bool) (y : V) :
+    V → PairsPth → Prop
+  | x, [] => x=y
+  | x, (a,c)::ps => ∃ z, legPth t h p x z a ∧ legPth t h p x z c ∧ chainPth t h p y z ps
+def leftPth (ps : PairsPth) := ps.flatMap Prod.fst
+def rightPth (ps : PairsPth) := ps.flatMap Prod.snd
+def bluePth (b : Nat → Nat) (ps : PairsPth) :=
+  ∀ d ∈ ps, wtPth b d.1=wtPth b d.2
+def redPth (b : Nat → Nat) (n : Nat) (ps : PairsPth) :=
+  ∃ u d v, ps=u++d::v ∧ bluePth b (u++v) ∧ wtPth b d.2=wtPth b d.1+n
+variable {α β : Type}
+def ordersPth : Nat → Block → Blocks
+  | 0, _ => [[]]
+  | k+1, xs => xs.flatMap fun i => (ordersPth k (xs.erase i)).map (i :: ·)
+def wordsPth : Blocks → List Blocks
+  | [] => [[]]
+  | a::xs => (ordersPth a.length a).flatMap fun v => (wordsPth xs).map (v :: ·)
+def weightPth (xs : Blocks) := (xs.map fun v => factorial v.length).prod
+def sameBlocksPth : Blocks → Blocks → Prop
+  | [], [] => True
+  | v::ys, a::xs => v.Perm a ∧ sameBlocksPth ys xs
+  | _, _ => False
+def blocksPth (r : PairPth) (ps : PairsPth) := (r::ps).flatMap fun d => [d.1,d.2]
+def codesPth (r : PairPth) (ps : PairsPth) :=
+  (ordersPth ps.length (List.range ps.length)).flatMap fun v =>
+    (wordsPth (blocksPth r ps)).map (v :: ·)
+def insidePth (l a : Block) := l.filter fun i => decide (i∈a)
+def outsidePth (l a : Block) := l.filter fun i => !decide (i∈a)
+def validCrossPth (b : Nat → Nat) (n : Nat) (l r u v s : Block) :=
+  l.Perm (r++u++v++s) ∧ r≠[] ∧ u≠[] ∧ v≠[] ∧ s≠[] ∧
+  wtPth b u=wtPth b v ∧ wtPth b s=wtPth b r+n
+def bothPth : PairsPth → Block
+  | [] => []
+  | (u,v)::ps => u++(v++bothPth ps)
+abbrev SitePth (n : Nat) := Fin n × Nat
+def sameOnPth (l : Block) (t h u v : Nat → V) :=
+  ∀ i∈l, u i=t i ∧ v i=h i
+def drawnPth (t h : Nat → SitePth n) (y : SitePth n) : SitePth n → PairsPth → Prop
+  | x, [] => x=y
+  | x, (a,c)::ps => ∃ z, traceWalk t h x a z ∧ traceWalk t h x c z ∧
+      (∀ i∈a, (t i).2=i) ∧ (∀ i∈c.tail, (t i).2=i) ∧ drawnPth t h y z ps
+def basePth (ps : PairsPth) (y : SitePth n) (p : Fin n) : SitePth n :=
+  match ps with
+  | [] => (p,y.2)
+  | (a,_)::_ => (p,a.headD 0)
+def cycPth (a : Nat) := factorial (a-1)
+def splitMainPth (n : Nat) (p : Nat × Nat) : Int :=
+  (n:Int) * (cycPth p.1 * (cycPth p.2*p.2) : Nat)
+def splitLossPth (p : Nat × Nat) : Int :=
+  (cycPth p.1 * (cycPth p.2*p.2) * (p.1*p.2+p.1) : Nat)
+def splitBasePth (n : Nat) (p : Nat × Nat) : Int :=
+  (n:Int) * (cycPth p.1 * cycPth (p.2+1) : Nat) -
+    (factorial p.1 * factorial (p.2+1) : Nat)
+def simplePth (t h : Nat → V) (u : Block) :=
+  u≠[] ∧ (u.map t).Nodup ∧ ∃ x, traceWalk t h x u x
+def splitTermPth (n : Nat) (a : PairPth) : Int :=
+  (n:Int) * cycPth a.1.length * cycPth a.2.length
+def basicPth (n : Nat) (l : Block) (F : PairsPth) :=
+  (cycPth l.length:Int) +
+    tot F (fun a => splitTermPth n a - factorial a.1.length * (factorial a.2.length : Int))
+def signedWordsPth (r : PairPth) (ps : PairsPth) :=
+  tot (codesPth r ps) (fun _ => (-1:Int)^(ps.length+1))
+end Circle
+namespace Circle
+abbrev DVtx := Block × Block
+abbrev DShape := List DVtx
+def dWeight : Nat → Int
+  | 1 => 1
+  | 2 => -1
+  | 3 => 4
+  | _ => 0
+def dShapes : Nat → Block → Block → List DShape
+  | _, [], h => if h = [] then [[]] else []
+  | 0, _::_, _ => []
+  | k+1, a::t, h => (cuts t).flatMap fun p => (cuts h).flatMap fun q =>
+      if p.1.length+1 = q.1.length then
+        (dShapes k p.2 q.2).map ((a::p.1,q.1) :: ·)
+      else []
+def dProd (ds : DShape) : Int := (ds.map fun v => dWeight v.1.length).prod
+def dCount {α : Type} [DecidableEq α] (x : Nat → α) (u : Block) (z : α) :=
+  (u.map x).count z
+def dSame {α : Type} (x : Nat → α) (u : Block) (z : α) := ∀ i ∈ u, x i = z
+def dLocal {α : Type} (x y : Nat → α) (ds : DShape) :=
+  ∀ v ∈ ds, ∃ z, dSame x v.1 z ∧ dSame y v.2 z
+open scoped Classical in
+noncomputable def dTerm {α : Type} (x y : Nat → α) (ds : DShape) :=
+  if dLocal x y ds then dProd ds else 0
+variable {α : Type} [DecidableEq α]
+def dBinSum : Nat → (Nat → Int) → Int
+  | 0, f => f 0
+  | k+1, f => dBinSum k (fun i => f (i+1)) + dBinSum k f
+variable {n : Nat} [NeZero n]
+abbrev DStarts (n : Nat) := Nat → Fin n
+def dEnd (b : Times) (x : DStarts n) : DStarts n := fun i => x i + Fin.ofNat n (b i)
+def dUpd (a : Nat) (p : Fin n) (x : DStarts n) : DStarts n :=
+  fun i => if i=a then p else x i
+def dFree (n : Nat) [NeZero n] : Block → (DStarts n → Int) → Int
+  | [], f => f (fun _ => 0)
+  | a::u, f => S fun p => dFree n u (fun x => f (dUpd a p x))
+def dFlux (b : Times) (u : Block) (x : DStarts n) (z : Fin n) :=
+  tot u (fun i => hit (x i) z - hit (dEnd b x i) z)
+open scoped Classical in
+noncomputable def dAssignments (n : Nat) [NeZero n] (b : Times) (u : Block) (ds : DShape) :=
+  dFree n u (fun x => if dLocal x (dEnd b x) ds then 1 else 0)
+def dMono {β : Type} (c : Nat → β) (ds : DShape) := dLocal c c ds
+def dFlag (r : Block) (i : Nat) : Bool := decide (i ∈ r)
+def dConn (r : Block) (ds : DShape) :=
+  ∀ c : Nat → Bool, dMono c ds → ∀ i ∈ r, ∀ j ∈ r, c i = c j
+open scoped Classical in
+noncomputable def dRefine (b : Times) (u : Block) (x : DStarts n) (P : DShape → Prop) :=
+  tot (dShapes u.length u u) fun ds => if P ds then dTerm x (dEnd b x) ds else 0
+def dTests (r : Block) :=
+  (cuts r).filter fun p => p.1 != [] && p.2 != []
+def dNone (l : List (Block × Block)) (ds : DShape) :=
+  ∀ p ∈ l, ¬dMono (dFlag p.1) ds
+def dDepends (u : Block) (f : DStarts n → Int) :=
+  ∀ x y, (∀ i ∈ u, x i=y i) → f x=f y
+noncomputable def dAll (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  dFree n u (fun x => dRefine b u x (fun _ => True))
+noncomputable def dJoined (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  dFree n u (fun x => dRefine b u x (dConn u))
+def dOK (n : Nat) [NeZero n] (b : Times) (ds : DShape) :=
+  ∃ x : DStarts n, dLocal x (dEnd b x) ds
+open scoped Classical in
+noncomputable def dH (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  tot (dShapes u.length u u) fun ds =>
+    if dConn u ds ∧ dOK n b ds then dProd ds else 0
+def dRemove : Block → (Nat → Block → Int) → Int
+  | [], _ => 0
+  | a::u, f => f a u + dRemove u (fun b s => f b (a::s))
+def dC (u : Block) : Int := factorial (u.length-1)
+def dFirst : Block → List (Block × Block)
+  | [] => []
+  | a::u => (cuts u).map fun p => (a::p.1,p.2)
+def dPairs (n : Nat) (b : Times) (u : Block) :=
+  (dFirst u).filter fun p => (p.1.map b).sum == n && (p.2.map b).sum == n
+def dPairC (n : Nat) (b : Times) (u : Block) :=
+  tot (dPairs n b u) fun p => dC p.1 * dC p.2
+def dTriples (n : Nat) (b : Times) (u : Block) : List (Block × Block × Block) :=
+  (dFirst u).flatMap fun p => if (p.1.map b).sum=n then
+    (dPairs n b p.2).map (fun q => (p.1,q)) else []
+def dQuad (n : Nat) (b : Times) (u : Block) :=
+  tot (dTriples n b u) fun p => dC p.1 * (dC p.2.1 * dC p.2.2)
+noncomputable def dLinear (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  tot (dFirst u) fun p =>
+    if (p.1.map b).sum=n then dC p.1*dH n b p.2 else
+    if (p.2.map b).sum=n then dC p.2*dH n b p.1 else 0
+abbrev DVert (ds : DShape) := {v // v∈ds}
+abbrev DEdge (u : Block) := {i // i∈u}
+def dInc (ds : DShape) (sel : DVtx → Block) (f : Nat → DVert ds) :=
+  ∀ v : DVert ds, ∀ i ∈ sel v.val, f i=v
+def dEdgeMap {ds : DShape} (u : Block) (f : Nat → DVert ds) :=
+  fun e : DEdge u => f e.val
+def dGains (n : Nat) [NeZero n] (b : Times) (u : Block) :=
+  fun e : DEdge u => Fin.ofNat n (b e.val)
+def dFamily (n m : Nat) (b c : Times) (u : Block) :=
+  ∀ r s, u.Perm (r++s) → ((r.map b).sum=n ↔ (r.map c).sum=m)
+variable {m : Nat} [NeZero m]
+def dLengths (l : Block) : Times := fun i => l[i]?.getD 1
+end Circle
+namespace Circle
+variable {n : Nat} {V : Type}
+def familyFew (b : Times) (n : Nat) (l : Block) : Blocks :=
+  ((cuts l).map Prod.fst).filter fun a => decide (wtPth b a=n)
+def atomicFew (b : Times) (n : Nat) (l : Block) :=
+  ∀ a c : Block, a.Nodup → c.Nodup → a ⊆ l → c ⊆ l →
+    wtPth b a=n → wtPth b c=n → ∀ i, i∈a → i∈c → a.Perm c
+def loopFew (t h : Nat → V) (a : Block) := ∃ x, traceWalk t h x a x
+def meetsFew (t : Nat → V) (a c : Block) (x : V) := x∈a.map t ∧ x∈c.map t
+def touchFew (t : Nat → V) (a c : Block) := ∃ x, meetsFew t a c x
+def centralFew (t : Nat → V) (a c d : Block) :=
+  (∃ x y, meetsFew t a c x ∧ meetsFew t a d y ∧ x≠y) ∧ ¬touchFew t c d
+def shapesFew (t : Nat → V) (a c d : Block) :=
+  (∃ x, x∈a.map t ∧ x∈c.map t ∧ x∈d.map t) ∨
+  centralFew t a c d ∨ centralFew t c d a ∨ centralFew t d a c
+def doubleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c, l.Perm (a++c) ∧ simplePth t h a ∧ simplePth t h c ∧
+    wtPth b a=n ∧ ∃ x, meetsFew t a c x ∧ ∀ y, meetsFew t a c y → x=y
+def tripleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c d, l.Perm (a++c++d) ∧ simplePth t h a ∧ simplePth t h c ∧ simplePth t h d ∧
+    wtPth b a=n ∧ wtPth b c=n ∧ wtPth b d=n ∧ shapesFew t a c d
+def splitsFew (l : Block) (F : Blocks) : PairsPth :=
+  F.map fun a => (a,outsidePth l a)
+def pairsFew : Blocks → PairsPth
+  | [] => []
+  | a::F => (F.map fun c => (a,c)) ++ pairsFew F
+def legsFew (l : Block) (p : PairPth) : PairPth × PairsPth :=
+  ((insidePth p.1 p.2,outsidePth l (p.1++p.2)),
+   [(outsidePth p.1 p.2,outsidePth p.2 p.1)])
+def crossingSumFew (l : Block) (F : Blocks) :=
+  tot (pairsFew F) fun p =>
+    (factorial (insidePth p.1 p.2).length : Int) * factorial (outsidePth p.1 p.2).length *
+      factorial (outsidePth p.2 p.1).length * factorial (outsidePth l (p.1++p.2)).length
+def pairedSumFew (n : Nat) (l : Block) (F : Blocks) :=
+  (cycPth l.length:Int) + tot (splitsFew l F) (splitTermPth n) +
+    tot (splitsFew l F) (fun p => signedWordsPth p []) +
+    tot ((pairsFew F).map (legsFew l)) (fun p => signedWordsPth p.1 p.2)
+def centralCodesFew (a c d : Block) :=
+  (wordsPth [a,c,d]).flatMap fun w => (List.range (a.length-1)).map (w,·)
+def commonSumFew (a c d : Block) := tot (wordsPth [a,c,d]) (fun _ => (4:Int))
+def centralSumFew (a c d : Block) := tot (centralCodesFew a c d) (fun _ => (1:Int))
+def allThreeFew (a c d : Block) := commonSumFew a c d +
+  centralSumFew a c d + centralSumFew c d a + centralSumFew d a c
+def cycleSumFew (l : Block) : Int := factorial (l.length-1)
+def unionSumFew (a c : Block) := cycleSumFew (a++c) + signedWordsPth (a,c) []
+def polynomialFew (n : Nat) (l a c d : Block) :=
+  cycleSumFew l + signedWordsPth (a,c++d) [] + signedWordsPth (c,d++a) [] +
+    signedWordsPth (d,a++c) [] + allThreeFew a c d +
+    (n:Int) * (cycleSumFew a * unionSumFew c d + cycleSumFew c * unionSumFew d a +
+      cycleSumFew d * unionSumFew a c) +
+    (n:Int)^2 * cycleSumFew a * cycleSumFew c * cycleSumFew d
+def extraFew (n m x y z : Nat) :=
+  (factorial (x-1):Int) * factorial (y-1) * factorial (z-1) *
+    ((n:Int)^2 - (n:Int)*((x:Int)*y + (y:Int)*z + (z:Int)*x) +
+      ((m:Int)+1)*x*y*z)
+def lengthsFew : Times
+  | 0 => 1
+  | 1 => 2
+  | 2 => 4
+  | 3 => 4
+  | 4 => 6
+  | _ => 7
+def endsFew [NeZero n] (e : Fin n × Nat) := e.1 + Fin.ofNat n e.2
+def pairFew (g f : Profile n) := S fun z => g z * f z
+def primitiveFew (n : Nat) (l : Block) :=
+  ∀ a c : Block, l.Perm (a++c) → a≠[] → c≠[] → ¬n ∣ a.sum
+def atomFew (b : Times) (n : Nat) (l a : Block) :=
+  n ∣ wtPth b a ∧ ∀ u : Block, u.Nodup → u ⊆ l → n ∣ wtPth b u →
+    ∀ i∈a, i∈u → a ⊆ u
+def combineFew (b : Times) (i j : Nat) : Times := fun x =>
+  if x=i then b i+b j else b x
+variable [NeZero n]
+def labelFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  s.map fun i => Fin.ofNat n (b i)
+def difFew (n : Nat) [NeZero n] (b : Times) (i : Nat) := dif 0 (Fin.ofNat n (b i))
+def anchorFew (n : Nat) [NeZero n] (b : Times) (i : Nat) (s : Block) :=
+  Bal (labelFew n b s) (difFew n b i)
+def freeFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  Bal (labelFew n b s) (fun _ => 0)
+def forkFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  Bal (labelFew n b s) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0)
+def validFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) :=
+  ∀ z, f z+dFlux b s x z=0
+open scoped Classical in
+noncomputable def flagFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) : Int :=
+  if validFew b s f x then 1 else 0
+def branchFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  diffB (labelFew n b s) (difFew n b i) (Fin.ofNat n (b j))
+def twoNumFew (n x y : Nat) : Int :=
+  (cycPth (x+y):Int) + ((n:Int)-(x:Int)*y)*cycPth x*cycPth y
+def threeNumFew (n x y z : Nat) : Int :=
+  (cycPth (x+y+z):Int) +
+  ((n:Int)-(x:Int)*(y+z))*cycPth x*cycPth (y+z) +
+  ((n:Int)-(y:Int)*(z+x))*cycPth y*cycPth (z+x) +
+  ((n:Int)-(z:Int)*(x+y))*cycPth z*cycPth (x+y) +
+  extraFew n (x+y+z) x y z
+def acrossFew (n x y z : Nat) : Int :=
+  twoNumFew n (x+y) z - ((factorial x:Int)*twoNumFew n y z +
+    (cycPth y:Int)*twoNumFew n (x+1) z -
+    (factorial x:Int)*cycPth y*((n:Int)*cycPth z))
+end Circle
+namespace Circle
+variable {V : Type} {n : Nat}
+def rMark {ds : DShape} (x : DVert ds) := decide (2≤x.val.1.length)
+def rDraw (ds : DShape) (ps : PairsPth) :=
+  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ x, chainPth t h rMark x x ps
+def rSimple (ds : DShape) (u : Block) :=
+  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧ simplePth t h u
+def rSmall (a c : Block) := ∃ i∈a, ∀ j∈c, i<j
+def rSorted (b : Times) (n : Nat) (ps : PairsPth) :=
+  ∃ a c rest, ps=(a,c)::rest ∧ wtPth b c=wtPth b a+n ∧ bluePth b rest ∧
+    ∀ d∈rest, rSmall d.1 d.2
+def rCode (b : Times) (n : Nat) (u : Block) (ps : PairsPth) :=
+  u.Perm (bothPth ps) ∧ (∀ d∈ps, d.1≠[] ∧ d.2≠[]) ∧ rSorted b n ps
+def rLength (b : Times) (n : Nat) (u : Block) : Times :=
+  fun i => if i∈u then b i else n
+end Circle
+namespace Circle
+variable {V W : Type} {n : Nat} [NeZero n]
+def drawFibres (t h : Nat → V) (u v : Block) (ds : DShape) :=
+  ∀ w∈ds, ∃ z : V, (∀ i, i∈w.1 ↔ i∈u ∧ t i=z) ∧ (∀ i, i∈w.2 ↔ i∈v ∧ h i=z)
+def drawSingles (r : Block) : Blocks := r.map fun i => [i]
+def drawParts : PairsPth → Blocks
+  | [] => []
+  | (a,c)::ps =>
+      [a.headD 0,c.headD 0]::(drawSingles (a.tail++c.tail) ++ drawParts ps)
+def drawPartition (u : Block) (l : Blocks) (t : Nat → V) :=
+  ∀ w∈l, ∀ i∈w, ∀ j∈u, t j=t i ↔ j∈w
+def drawSizes {ds : DShape} (l : Blocks) (t : Nat → DVert ds) :=
+  ∀ w∈l, ∀ i∈w, (t i).val.1.length=w.length
+end Circle
+namespace Circle
+abbrev PDatum := PairPth × PairsPth
+def pNorm (d : PairPth) : PairPth := (d.1.mergeSort,d.2.mergeSort)
+def pLe (d e : PairPth) := decide ([d.1,d.2] ≤ [e.1,e.2])
+def pKey (d : PairPth) (ps : PairsPth) : PDatum :=
+  (pNorm d,(ps.map pNorm).mergeSort pLe)
+def pOrders : Nat → PairsPth → List PairsPth
+  | 0, _ => [[]]
+  | k+1, ps => ps.flatMap fun d => (pOrders k (ps.erase d)).map (d :: ·)
+def pWords : PairsPth → List PairsPth
+  | [] => [[]]
+  | d::ps => (ordersPth d.1.length d.1).flatMap fun a =>
+      (ordersPth d.2.length d.2).flatMap fun c => (pWords ps).map ((a,c) :: ·)
+def pMass (ps : PairsPth) := weightPth (ps.flatMap fun d => [d.1,d.2])
+def pExpand (d : PairPth) (ps : PairsPth) :=
+  (pOrders ps.length ps).flatMap fun qs => pWords (d::qs)
+def pReps {α : Type} [DecidableEq α] : List α → List α
+  | [] => []
+  | a::l => if a∈l then pReps l else a::pReps l
+def pLists {α : Type} (l : List α) : Nat → List (List α)
+  | 0 => [[]]
+  | k+1 => [] :: l.flatMap (fun i => (pLists l k).map (i::·))
+def pCandidates (u : Block) : List PDatum :=
+  let v := pLists u u.length
+  let p := v.flatMap fun i => v.map (i,·)
+  p.flatMap fun d => (pLists p u.length).map (d,·)
+def pSplits (b : Times) (n : Nat) (u : Block) :=
+  (cuts u).filter fun p => (p.1.map b).sum == n
+open scoped Classical in
+noncomputable def pHigher (b : Times) (n : Nat) (u : Block) :=
+  pReps ((pCandidates u).filter fun p =>
+    decide (p.2≠[] ∧ pKey p.1 p.2=p ∧ rCode b n u (p.1::p.2)))
+def pSingleton (d : PairPth) : PDatum := (d,[])
+noncomputable def pBuckets (b : Times) (n : Nat) (u : Block) :=
+  (pSplits b n u).map pSingleton ++ pHigher b n u
+noncomputable def pCodes (b : Times) (n : Nat) (u : Block) :=
+  (pBuckets b n u).flatMap fun p => pExpand p.1 p.2
+variable {n : Nat} [NeZero n]
+abbrev PIndex := Sum Block PairsPth
+def pSign : PIndex → Int
+  | .inl _ => 1
+  | .inr ps => (-1:Int)^ps.length
+def pMatch (a : Nat) (ds : DShape) : PIndex → Prop
+  | .inl w => rSimple ds (a::w)
+  | .inr ps => rDraw ds ps
+noncomputable def pIndices (b : Times) (n a : Nat) (u : Block) : List PIndex :=
+  (ordersPth u.length u).map Sum.inl ++ (pCodes b n (a::u)).map Sum.inr
+noncomputable def pLayer (b : Times) (n : Nat) (u : Block) (k : Nat) :=
+  (pHigher b n u).filter (fun d => d.2.length+1 == k)
+def pRange (m : Nat) := (List.range (m+1)).filter (fun k => decide (2≤k))
+noncomputable def pOrderSum (b : Times) (n : Nat) (u : Block) :=
+  tot (pRange u.length) fun k =>
+    (-1:Int)^k * factorial (k-1) * tot (pLayer b n u k) (fun d => weightPth (blocksPth d.1 d.2))
+def pPartition (b : Times) (n : Nat) (u : Block) (d : PairPth) (ps : PairsPth) :=
+  u.Perm (bothPth (d::ps)) ∧ (∀ e∈d::ps, e.1≠[] ∧ e.2≠[]) ∧
+    wtPth b d.2=wtPth b d.1+n ∧ bluePth b ps
+open scoped Classical in
+noncomputable def pOrient (d : PairPth) : PairPth :=
+  if rSmall d.1 d.2 then d else (d.2,d.1)
+noncomputable def pUnordered (d : PairPth) := pNorm (pOrient d)
+end Circle
+namespace Circle
+variable {V : Type} {n : Nat}
+def figureThree (t h : Nat → V) (u v w : Block) (common : Bool) :=
+  ∃ x y, traceWalk t h x u x ∧ traceWalk t h x v x ∧ traceWalk t h y w y ∧
+    y∈u.map t ∧ ((u++v.tail++w.tail).map t).Nodup ∧ (x=y ↔ common=true)
+def diagramThree (n : Nat) [NeZero n] (b : Times) (l a c r : Block)
+    (common : Bool) (ds : DShape) :=
+  dConn l ds ∧ dOK n b ds ∧ ∃ t h : Nat → DVert ds,
+    dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ u v w, u.Perm a ∧ v.Perm c ∧ w.Perm r ∧ figureThree t h u v w common
+abbrev keyThree := Blocks × Nat
+def marksThree (common : Bool) (u : Block) := if common then [u.headD 0] else u.tail
+def codesThree (a c r : Block) (common : Bool) :=
+  (wordsPth [a,c,r]).flatMap fun s =>
+    (marksThree common (s.headD [])).map (s,·)
+def realizationThree (t h : Nat → V) (u v w : Block) (j : Nat) :=
+  traceWalk t h (t (u.headD 0)) u (t (u.headD 0)) ∧
+  traceWalk t h (t (u.headD 0)) v (t (u.headD 0)) ∧
+  traceWalk t h (t j) w (t j) ∧ ((u++v.tail++w.tail).map t).Nodup
+def linkThree (ds : DShape) (key : keyThree) :=
+  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ u v w, key.1=[u,v,w] ∧ realizationThree t h u v w key.2
+theorem wordsThree (a c r : Block) (s : Blocks) (hs : s∈wordsPth [a,c,r]) :
+    ∃ u v w, s=[u,v,w] ∧ u.Perm a ∧ v.Perm c ∧ w.Perm r := by sorry
+theorem codeMemThree (a c r : Block) (common : Bool) (k : keyThree) :
+    k∈codesThree a c r common ↔
+      ∃ u v w, k.1=[u,v,w] ∧ u.Perm a ∧ v.Perm c ∧ w.Perm r ∧
+        k.2∈marksThree common u := by sorry
+theorem codeCountThree (a c r : Block) (common : Bool) :
+    (codesThree a c r common).length = factorial a.length * factorial c.length *
+      factorial r.length * (if common then 1 else a.length-1) := by sorry
+theorem codeUniqueThree (a c r : Block) (common : Bool) (d : (a++c++r).Nodup) :
+    (codesThree a c r common).Nodup := by sorry
+theorem rootThree (t h : Nat → V) (u : Block) (x y : V)
+    (ne : u≠[]) (tr : traceWalk t h x u y) : x=t (u.headD 0) := by sorry
+theorem headThree (u : Block) (ne : u≠[]) : u.headD 0 ∈ u := by sorry
+theorem markThree (common : Bool) (u : Block) (j : Nat) (ne : u≠[]) (d : u.Nodup) :
+    j∈marksThree common u ↔ j∈u ∧ (u.headD 0=j ↔ common=true) := by sorry
+theorem tourPermThree (u v w s t : Block) (j : Nat) (cut : u=s++j::t) :
+    (u++v++w).Perm (v++s++w++j::t) := by sorry
+theorem tourThree (t h : Nat → V) (u v w s z : Block) (j : Nat)
+    (cut : u=s++j::z) (e : realizationThree t h u v w j) :
+    traceWalk t h (t (u.headD 0)) (v++s++w++j::z) (t (u.headD 0)) := by sorry
+theorem tailRepThree (u v w : Block) (j k : Nat) (ne : u≠[]) (nv : v≠[])
+    (nw : w≠[]) (hj : j∈u) (hk : k∈u++v++w) :
+    ∃ i∈u++v.tail++w.tail, ∀ {V : Type} (t h : Nat → V),
+      realizationThree t h u v w j → t k=t i := by sorry
+theorem fixedShapeThree (l u v w : Block) (j : Nat)
+    (dl : l.Nodup) (p : l.Perm (u++v++w)) (nu : u≠[]) (nv : v≠[]) (nw : w≠[]) (mj : j∈u)
+    (ds es : DShape) (hd : ds∈dShapes l.length l l) (he : es∈dShapes l.length l l)
+    (t h : Nat → DVert ds) (r s : Nat → DVert es)
+    (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
+    (hr : dInc es Prod.fst r) (hs : dInc es Prod.snd s)
+    (a : realizationThree t h u v w j) (c : realizationThree r s u v w j) : ds=es := by sorry
+theorem traceWordThree (t h : Nat → V) (u v : Block)
+    (d : (u.map t).Nodup) (p : u.Perm v) (x y z : V)
+    (a : traceWalk t h x u y) (c : traceWalk t h x v z) : u=v := by sorry
+theorem leafThree (t h : Nat → V) (u v : Block) (x : V)
+    (tr : traceWalk t h x v x) (m : x∈u.map t) (d : ((u++v.tail).map t).Nodup) :
+    (v.map t).Nodup ∧ ∀ y, y∈u.map t → y∈v.map t → y=x := by sorry
+theorem realizationUniqueThree (t h : Nat → V) (u v w u' v' w' : Block) (j k : Nat)
+    (nu : u≠[]) (nv : v≠[]) (nw : w≠[]) (mj : j∈u) (mk : k∈u')
+    (a : realizationThree t h u v w j) (p : u.Perm u') (q : v.Perm v') (r : w.Perm w')
+    (x y : V) (tu : traceWalk t h x u' x) (tv : traceWalk t h x v' x)
+    (tw : traceWalk t h y w' y) (yk : y=t k) : u=u' ∧ v=v' ∧ w=w' ∧ j=k := by sorry
+theorem linkDataThree (ds : DShape) (u v w : Block) (j : Nat)
+    (r : linkThree ds ([u,v,w],j)) :
+    ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧ realizationThree t h u v w j := by sorry
+theorem keyUniqueThree (l u v w u' v' w' : Block) (j k : Nat)
+    (p : l.Perm (u++v++w)) (nu : u≠[]) (nv : v≠[]) (nw : w≠[])
+    (mj : j∈u) (mk : k∈u') (pu : u.Perm u') (pv : v.Perm v') (pw : w.Perm w')
+    (ds : DShape) (hd : ds∈dShapes l.length l l)
+    (d : linkThree ds ([u,v,w],j)) (e : linkThree ds ([u',v',w'],k)) :
+    ([u,v,w],j)=([u',v',w'],k) := by sorry
+theorem tourSubThree (u v w : Block) :
+    (u++v.tail++w.tail).Sublist (u++v++w) := by sorry
+theorem buildThree [NeZero n] (b : Times) (l u v w : Block) (j : Nat) (dl : l.Nodup)
+    (p : l.Perm (u++v++w)) (mj : j∈u)
+    (wu : wtPth b u=n) (wv : wtPth b v=n) (ww : wtPth b w=n) :
+    ∃ ds∈dShapes l.length l l, dConn l ds ∧ dOK n b ds ∧ linkThree ds ([u,v,w],j) := by sorry
+theorem verticesUniqueThree (l : Block) (dl : l.Nodup)
+    (ds : DShape) (hd : ds∈dShapes l.length l l) : ds.Nodup := by sorry
+theorem weightProductThree (ds : DShape) (nd : ds.Nodup) (x y : DVtx)
+    (hx : x∈ds) (hy : y∈ds)
+    (e : ∀ v∈ds, v.1.length=1+(if v=x then 1 else 0)+(if v=y then 1 else 0)) :
+    dProd ds=if x=y then 4 else 1 := by sorry
+theorem weightThree (l u v w : Block) (j : Nat)
+    (dl : l.Nodup) (p : l.Perm (u++v++w)) (nu : u≠[]) (nv : v≠[]) (nw : w≠[]) (mj : j∈u)
+    (ds : DShape) (hd : ds∈dShapes l.length l l)
+    (d : linkThree ds ([u,v,w],j)) :
+    dProd ds=if u.headD 0=j then 4 else 1 := by sorry
+theorem figMarkThree (t h : Nat → V) (u v w : Block) (common : Bool)
+    (nu : u≠[]) (du : u.Nodup) :
+    figureThree t h u v w common ↔
+      ∃ j∈marksThree common u, realizationThree t h u v w j := by sorry
+theorem memDataThree (a c r : Block) (common : Bool) (key : keyThree)
+    (h : key∈codesThree a c r common) (d : (a++c++r).Nodup)
+    (na : a≠[]) (nc : c≠[]) (nr : r≠[]) :
+    ∃ u v w j, key=([u,v,w],j) ∧ u.Perm a ∧ v.Perm c ∧ w.Perm r ∧
+      u≠[] ∧ v≠[] ∧ w≠[] ∧ j∈u ∧ (u.headD 0=j ↔ common=true) := by sorry
+theorem shapeTotalThree [NeZero n] (b : Times) (l a c r : Block) (common : Bool)
+    (dl : l.Nodup) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (f : DShape → Int) (k : Int)
+    (eq : ∀ ds∈dShapes l.length l l, dProd ds=(if common then 4 else 1) → f ds=k)
+    [∀ ds, Decidable (diagramThree n b l a c r common ds)] :
+    tot (dShapes l.length l l) (fun ds => if diagramThree n b l a c r common ds then f ds else 0) =
+      k*((factorial a.length * factorial c.length * factorial r.length *
+          (if common then 1 else a.length-1) : Nat) : Int) := by sorry
+open scoped Classical in
+theorem shapeCountThree [NeZero n] (b : Times) (l a c r : Block) (common : Bool)
+    (dl : l.Nodup) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    ((dShapes l.length l l).filter fun ds => decide (diagramThree n b l a c r common ds)).length =
+      factorial a.length * factorial c.length * factorial r.length *
+      (if common then 1 else a.length-1) := by sorry
+open scoped Classical in
+theorem shapeWeightThree [NeZero n] (b : Times) (l a c r : Block) (common : Bool)
+    (dl : l.Nodup) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    tot (dShapes l.length l l)
+      (fun ds => if diagramThree n b l a c r common ds then dProd ds else 0) =
+      (if common then 4 else 1) * ((factorial a.length * factorial c.length * factorial r.length *
+      (if common then 1 else a.length-1) : Nat) : Int) := by sorry
+def patternThree (t : Nat → V) (u v w : Block) (common : Bool) : Prop :=
+  if common then ∃ z, z∈u.map t ∧ z∈v.map t ∧ z∈w.map t else centralFew t u v w
+def geometricThree (n : Nat) [NeZero n] (b : Times) (l a c r : Block)
+    (common : Bool) (ds : DShape) :=
+  dConn l ds ∧ dOK n b ds ∧ ∃ t h : Nat → DVert ds,
+    dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ u v w, u.Perm a ∧ v.Perm c ∧ w.Perm r ∧ simplePth t h u ∧
+      simplePth t h v ∧ simplePth t h w ∧ patternThree t u v w common
+theorem memberRootThree (t h : Nat → V) (u : Block) (x : V) (ne : u≠[])
+    (tr : traceWalk t h x u x) : x∈u.map t := by sorry
+theorem memberTailThree (t h : Nat → V) (u : Block) (x : V) (ne : u≠[])
+    (tr : traceWalk t h x u x) : u.map t=x::u.tail.map t := by sorry
+theorem figurePatternThree (t h : Nat → V) (u v w : Block) (common : Bool)
+    (nu : u≠[]) (nv : v≠[]) (nw : w≠[]) (a : figureThree t h u v w common) :
+    simplePth t h u ∧ simplePth t h v ∧ simplePth t h w ∧ patternThree t u v w common := by sorry
+theorem noExtraThree (t h : Nat → V) (u v w : Block) (common : Bool)
+    (a : simplePth t h u) (c : simplePth t h v) (r : simplePth t h w)
+    (x y : V) (tu : traceWalk t h x u x) (tv : traceWalk t h x v x)
+    (tw : traceWalk t h y w y) (my : y∈u.map t) (eq : x=y ↔ common=true)
+    (uv : ∀ z, meetsFew t u v z → z=x)
+    (uw : ∀ z, meetsFew t u w z → z=y)
+    (vw : ∀ z, meetsFew t v w z → z=y) :
+    figureThree t h u v w common := by sorry
+theorem baseFigureThree (t h : Nat → V) (u v w : Block) (common : Bool)
+    (a : simplePth t h u) (c : simplePth t h v) (r : simplePth t h w)
+    (k : patternThree t u v w common)
+    (uv : ∀ x y, meetsFew t u v x → meetsFew t u v y → x=y)
+    (uw : ∀ x y, meetsFew t u w x → meetsFew t u w y → x=y)
+    (vw : ∀ x y, meetsFew t v w x → meetsFew t v w y → x=y) :
+    ∃ u' v' w', u.Perm u' ∧ v.Perm v' ∧ w.Perm w' ∧ figureThree t h u' v' w' common := by sorry
+variable [NeZero n]
+theorem meetUniqueThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (ds : DShape) (hd : ds∈dShapes l.length l l) (con : dConn l ds) (ok : dOK n b ds)
+    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
+    (a₁ : simplePth t h a) (c₁ : simplePth t h c)
+    (x y : DVert ds) (mx : meetsFew t a c x) (my : meetsFew t a c y) : x=y := by sorry
+theorem basedIffThree (b : Times) (l a c r : Block) (common : Bool) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (ds : DShape) (hd : ds∈dShapes l.length l l) :
+    diagramThree n b l a c r common ds ↔ geometricThree n b l a c r common ds := by sorry
+open scoped Classical in
+noncomputable def diagramsThree (n : Nat) [NeZero n] (b : Times) (l a c r : Block)
+    (common : Bool) :=
+  (dShapes l.length l l).filter fun ds => decide (geometricThree n b l a c r common ds)
+theorem geometricCountThree (b : Times) (l a c r : Block) (common : Bool) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    (diagramsThree n b l a c r common).length =
+      factorial a.length * factorial c.length * factorial r.length *
+      (if common then 1 else a.length-1) ∧
+    tot (diagramsThree n b l a c r common) dProd =
+      (if common then 4 else 1) * ((factorial a.length * factorial c.length * factorial r.length *
+      (if common then 1 else a.length-1) : Nat) : Int) := by sorry
+theorem commonThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    (diagramsThree n b l a c r true).length = factorial a.length * factorial c.length *
+      factorial r.length ∧
+    tot (diagramsThree n b l a c r true) dProd =
+      4*(factorial a.length:Int)*factorial c.length*factorial r.length := by sorry
+theorem centralThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    (diagramsThree n b l a c r false).length = factorial (a.length-1)*a.length*(a.length-1)*
+      factorial c.length*factorial r.length ∧
+    tot (diagramsThree n b l a c r false) dProd =
+      ((diagramsThree n b l a c r false).length:Int) := by sorry
+def anyThree (n : Nat) [NeZero n] (b : Times) (l : Block) (ds : DShape) :=
+  dConn l ds ∧ dOK n b ds ∧ ∃ t h : Nat → DVert ds,
+    dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ u v w, l.Perm (u++v++w) ∧ simplePth t h u ∧ simplePth t h v ∧ simplePth t h w
+theorem cycleMoveThree (t h r s : Nat → V) (l u : Block)
+    (eq : sameOnPth l t h r s) (sub : u ⊆ l) (a : simplePth t h u) :
+    simplePth r s u := by sorry
+theorem cyclePickThree (b : Times) (l u v w : Block) (dl : l.Nodup)
+    (atom : atomicFew b n l) (p : l.Perm (u++v++w))
+    (wu : wtPth b u=n) (wv : wtPth b v=n) (ww : wtPth b w=n)
+    (t h : Nat → V) (a : simplePth t h u) (c : simplePth t h v) (r : simplePth t h w)
+    (s : Block) (ds : s.Nodup) (hs : s ⊆ l) (ws : wtPth b s=n) :
+    ∃ z, z.Perm s ∧ simplePth t h z := by sorry
+theorem cycleMassThree (b : Times) (l u v w : Block)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (p : l.Perm (u++v++w))
+    (t h : Nat → V) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (rLength b n l i)) f)
+    (a : simplePth t h u) (c : simplePth t h v) (r : simplePth t h w) :
+    wtPth b u=n ∧ wtPth b v=n ∧ wtPth b w=n := by sorry
+theorem rawOfRoleThree (b : Times) (l a c r : Block) (p : l.Perm (a++c++r))
+    (common : Bool) (ds : DShape) (g : geometricThree n b l a c r common ds) :
+    anyThree n b l ds := by sorry
+theorem forcedSetsThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (ds : DShape) (hd : ds∈dShapes l.length l l) (g : anyThree n b l ds) :
+    ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
+    ∃ x y z, x.Perm a ∧ y.Perm c ∧ z.Perm r ∧ simplePth t h x ∧
+      simplePth t h y ∧ simplePth t h z ∧ shapesFew t x y z := by sorry
+theorem roleReadThree (b : Times) (l a c r : Block) (common : Bool) (p : l.Perm (a++c++r))
+    (ds : DShape) (hd : ds∈dShapes l.length l l)
+    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
+    (u v w : Block) (pu : u.Perm a) (pv : v.Perm c) (pw : w.Perm r)
+    (g : geometricThree n b l a c r common ds) : patternThree t u v w common := by sorry
+theorem patternDisjointThree (t : Nat → V) (a c r : Block)
+    (g : patternThree t a c r false) :
+    ¬patternThree t c r a false ∧ ¬patternThree t r a c false := by sorry
+theorem roleSumThree (t : Nat → V) (u v w : Block) (f : Int) (g : shapesFew t u v w)
+    [Decidable (patternThree t u v w true)] [Decidable (patternThree t u v w false)]
+    [Decidable (patternThree t v w u false)] [Decidable (patternThree t w u v false)] :
+    f=(if patternThree t u v w true then f else 0) +
+      (if patternThree t u v w false then f else 0) +
+      (if patternThree t v w u false then f else 0) +
+      (if patternThree t w u v false then f else 0) := by sorry
+open scoped Classical in
+theorem partitionThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (ds : DShape) (hd : ds∈dShapes l.length l l) (f : Int) :
+    (if anyThree n b l ds then f else 0) =
+      (if geometricThree n b l a c r true ds then f else 0) +
+      (if geometricThree n b l a c r false ds then f else 0) +
+      (if geometricThree n b l c r a false ds then f else 0) +
+      (if geometricThree n b l r a c false ds then f else 0) := by sorry
+open scoped Classical in
+noncomputable def allDiagramsThree (n : Nat) [NeZero n] (b : Times) (l : Block) :=
+  (dShapes l.length l l).filter fun ds => decide (anyThree n b l ds)
+theorem totalThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (f : DShape → Int) :
+    tot (allDiagramsThree n b l) f =
+      tot (diagramsThree n b l a c r true) f + tot (diagramsThree n b l a c r false) f +
+      tot (diagramsThree n b l c r a false) f + tot (diagramsThree n b l r a c false) f := by sorry
+theorem totalWeightThree (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    tot (allDiagramsThree n b l) dProd =
+      ((l.length:Int)+1)*factorial a.length*factorial c.length*factorial r.length := by sorry
+theorem individualWeightThree (b : Times) (l a c r : Block) (common : Bool) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (ds : DShape) (hd : ds∈dShapes l.length l l)
+    (g : geometricThree n b l a c r common ds) : dProd ds=if common then 4 else 1 := by sorry
 end Circle
