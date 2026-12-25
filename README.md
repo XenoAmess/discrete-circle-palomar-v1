@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-Common order of shared vertices, paired path codes, their weights and bounds on the correction order.
+The marked count by fibres and by cycles, sharp inequalities, both equality criteria, and uniform asymptotics.
 
-This proof unit covers the named theorems of Paths. The source includes
+This proof unit covers the named theorems of Fibres, Interaction, Sharp, Bounds. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.
