@@ -879,11 +879,11 @@ theorem transfer_edge (t s : Nat) [NeZero (10*t)] (hs : s+1=t) :
 theorem transfer_ratio (t s : Nat) [NeZero (10*t)] (hs : s+1<t) :
     0 < movedT t s 0 ∧ movedT t s 1 * ((s:Int)+2) * (s+3) =
     movedT t s 0 * (((s:Int)+2)*(s+3)+(10*t-4-2*(s:Int))) := by sorry
-def rawT (t s u : Nat) :=
-  if h : 0<10*t then
-    letI : NeZero (10*t) := ⟨by omega⟩
-    movedT t s u
-  else 0
+def rawAtT (t s u : Nat) : Nat → Int
+  | 0 => 0
+  | k+1 => placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin (k+1)) (3*t))
+def rawT (t s u : Nat) := rawAtT t s u (10*t)
+theorem raw_eq (t s u : Nat) [NeZero (10*t)] : rawT t s u = movedT t s u := by sorry
 theorem raw_ratio (t s : Nat) (hs : s+1<t) :
     0<rawT t s 0 ∧ rawT t s 0<rawT t s 1 ∧
     rawT t s 0=((s:Int)+1)*((s+2)*(s+3)) ∧

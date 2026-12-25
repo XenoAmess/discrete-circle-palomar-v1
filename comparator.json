@@ -173,6 +173,7 @@
     "Circle.transfer_before",
     "Circle.transfer_edge",
     "Circle.transfer_ratio",
+    "Circle.raw_eq",
     "Circle.raw_ratio",
     "Circle.linear_smallT",
     "Circle.upper_ratioT",

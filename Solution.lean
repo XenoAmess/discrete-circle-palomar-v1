@@ -4272,18 +4272,24 @@ theorem transfer_ratio (t s : Nat) [NeZero (10*t)] (hs : s+1<t) :
     exact Int.mul_pos (Int.mul_pos (by omega) (by omega)) (by omega)
   · simp only [baseT,pairValue,Nat.sub_zero,Int.natCast_mul]
     grind
-def rawT (t s u : Nat) :=
-  if h : 0<10*t then
-    letI : NeZero (10*t) := ⟨by omega⟩
-    movedT t s u
-  else 0
+def rawAtT (t s u : Nat) : Nat → Int
+  | 0 => 0
+  | k+1 => placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin (k+1)) (3*t))
+def rawT (t s u : Nat) := rawAtT t s u (10*t)
+theorem raw_eq (t s u : Nat) [NeZero (10*t)] : rawT t s u = movedT t s u := by
+  have e (n : Nat) [NeZero n] : rawAtT t s u n =
+      placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin n) (3*t)) := by
+    cases n with
+    | zero => exact False.elim (NeZero.ne 0 rfl)
+    | succ k => rfl
+  exact e (10*t)
 theorem raw_ratio (t s : Nat) (hs : s+1<t) :
     0<rawT t s 0 ∧ rawT t s 0<rawT t s 1 ∧
     rawT t s 0=((s:Int)+1)*((s+2)*(s+3)) ∧
     rawT t s 1-rawT t s 0=((s:Int)+1)*(10*t-4-2*(s:Int)) := by
   have ht : 0<10*t := by omega
   letI : NeZero (10*t) := ⟨by omega⟩
-  simp only [rawT,dite_eq_left ht,transfer_before t s hs,transfer_formula t s 0 (by omega) (by omega),
+  simp only [raw_eq,transfer_before t s hs,transfer_formula t s 0 (by omega) (by omega),
     pairValue,baseT,Nat.sub_zero,Int.natCast_zero,Int.zero_add,Int.one_mul]
   have e : 0 < ((s:Int)+1)*(10*t-4-2*(s:Int)) :=
     Int.mul_pos (by omega) (by omega)
