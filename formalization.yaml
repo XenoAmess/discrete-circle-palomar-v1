@@ -8,6 +8,8 @@ project:
     turns by one site, a sparse algorithm, a partition recurrence,
     the cycle test for the graph of endpoint constraints, the four-arc formula,
     the regular family, the single unit transfer, and pool multiplicities.
+    This snapshot targets the following modules in that project.
+    Sieve, Residue.
   authors: [Jin Xu]
   responsible_maintainers: [Jin Xu]
   license: MIT
@@ -26,7 +28,7 @@ sources:
     note: Preprint v1 and its companion archive, with additional proofs developed after publication.
 status:
   scope: >-
-    All 176 declarations listed in theorems.json. The independent
+    All 29 declarations listed in theorems.json. The independent
     statement file imports only Std. Solution contains no placeholders.
     The correspondence table distinguishes complete claims from partial results.
   sorry_count: 0
