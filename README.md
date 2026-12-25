@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-The branch counts in the decomposition into three cycles.
+The inputs with a third-order correction in Appendix C.
 
-This proof unit covers the named theorems of FewShapes. The source includes
+This proof unit covers the named theorems of HigherCheck. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.
