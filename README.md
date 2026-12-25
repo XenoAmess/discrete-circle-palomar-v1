@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-The marked count by fibres and by cycles, sharp inequalities, both equality criteria, and uniform asymptotics.
+The count in each layer of the construction and the precise degree and leading coefficient.
 
-This proof unit covers the named theorems of Fibres, Interaction, Sharp, Bounds. The source includes
+This proof unit covers the named theorems of Leading, Maximal, Orbits, CandidateLayer, Top. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.

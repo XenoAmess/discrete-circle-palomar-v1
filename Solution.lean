@@ -2994,6 +2994,112 @@ theorem supergraphSV (t h : E → V) (u v : A → V) (ys : List A)
   exact conn _ _ (px.symm.trans py)
 end Circle
 namespace Circle
+variable {V E A : Type} {r s n m : Nat}
+def shortResT (r s n m : Nat) (a b : Times) :=
+  ∀ xs : List Nat, xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+    (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u
+theorem nonemptyResT (a b : Times) :
+    shortResT r s n m a b ↔
+    ∀ xs : List Nat, xs ≠ [] → xs.Nodup → xs ⊆ List.range r → ∀ u ≤ s,
+      (xs.map a).sum % n = u ↔ (xs.map b).sum % m = u := by
+  refine ⟨fun eq xs _ => eq xs, ?_⟩
+  intro eq xs nd sub u hu
+  by_cases h : xs = []
+  · simp [h]
+  exact eq xs h nd sub u hu
+def weightResT (n : Nat) [NeZero n] (a : Times) (label : E → Option Nat) (e : E) : Fin n :=
+  match label e with
+  | none => inv 1
+  | some i => Fin.ofNat n (a i)
+theorem gainResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E) :
+    gainSum (weightResT n a label) w + Fin.ofNat n (w.filter (fun e => (label e).isNone)).length =
+    Fin.ofNat n ((w.filterMap label).map a).sum := by
+  induction w with
+  | nil => simp [gainSum]
+  | cons e w ih =>
+    rw [gainSum,weightResT,List.filter_cons,List.filterMap_cons]
+    cases label e with
+    | none =>
+      simp only [show (none : Option Nat).isNone = true from rfl,ite_true,List.length_cons,plus_one]
+      rw [assoc,← assoc (gainSum _ _),ih,comm,assoc,ai,Fin.add_zero]
+    | some i =>
+      simp only [show (some i).isNone = false from rfl,Bool.false_eq_true,ite_false,List.map_cons,List.sum_cons]
+      rw [assoc,ih]
+      exact Fin.ext (Nat.add_mod _ _ _).symm
+theorem zeroResT [NeZero n] (a : Times) (label : E → Option Nat) (w : List E)
+    (h : (w.filter (fun e => (label e).isNone)).length < n) :
+    gainSum (weightResT n a label) w = 0 ↔
+      ((w.filterMap label).map a).sum % n = (w.filter (fun e => (label e).isNone)).length := by
+  rw [← Nat.mod_eq_of_lt h]
+  change _ ↔ (Fin.ofNat n ((w.filterMap label).map a).sum).val =
+    (Fin.ofNat n (w.filter (fun e => (label e).isNone)).length).val
+  rw [← Fin.ext_iff,← gainResT]
+  constructor
+  · intro e
+    rw [e,Fin.zero_add]
+  · intro e
+    exact ((move _ _ _).mp e).trans (ai _)
+theorem nodupResT (label : E → Option A)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (w : List E) (nd : w.Nodup) : (w.filterMap label).Nodup := by
+  refine List.Pairwise.filterMap label ?_ nd
+  rintro e f ne i p j q rfl
+  exact ne (inj e f i p q)
+theorem walkResT [NeZero n] [NeZero m] (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b)
+    (w : List E) (nd : w.Nodup) :
+    gainSum (weightResT n a label) w = 0 ↔ gainSum (weightResT m b label) w = 0 := by
+  have sub : w.filterMap label ⊆ List.range r := by
+    intro i hi
+    obtain ⟨e,_,p⟩ := List.mem_filterMap.mp hi
+    exact List.mem_range.mpr (lt e i p)
+  have bound : (w.filter (fun e => (label e).isNone)).length ≤ s := by
+    have dn : (w.filter (fun e => (label e).isNone)).Nodup := List.Pairwise.filter _ nd
+    refine Nat.le_trans (dn.length_le_of_subset ?_) size
+    intro e he
+    exact cover e (Option.isNone_iff_eq_none.mp (List.mem_filter.mp he).2)
+  rw [zeroResT a label w (Nat.lt_of_le_of_lt bound hn),
+      zeroResT b label w (Nat.lt_of_le_of_lt bound hm)]
+  exact eq _ (nodupResT label inj w nd) sub _ bound
+theorem transferResT [NeZero n] [NeZero m] (t h : E → V) (d : E → Fin n) (f : E → Fin m)
+    (test : ∀ w : List E, w.Nodup → (gainSum d w = 0 ↔ gainSum f w = 0)) :
+    simpleTest t h d ↔ simpleTest t h f := by
+  have nd (w : List E) (p : (w.map t).Nodup) : w.Nodup :=
+    List.Pairwise.of_map t (fun _ _ ne e => ne (congrArg t e)) p
+  exact ⟨fun a x w hw p => (test w (nd w p)).mp (a x w hw p),
+    fun a x w hw p => (test w (nd w p)).mpr (a x w hw p)⟩
+theorem simpleResT [NeZero n] [NeZero m] (t h : E → V) (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest t h (weightResT n a label) ↔ simpleTest t h (weightResT m b label) :=
+  transferResT t h _ _ (walkResT label back inj lt cover size a b hn hm eq)
+theorem projectResT [NeZero n] (d : E → Fin n) (ys : List A) (w : List (edgesSV E ys)) :
+    gainSum (dispSV d ys) w = gainSum d (w.filterMap Sum.getLeft?) := by
+  induction w with
+  | nil => rfl
+  | cons e w ih => cases e <;> simp [gainSum,dispSV,List.filterMap_cons,ih]
+theorem sieveResT [NeZero n] [NeZero m] (t h : E → V) (p q : A → V) (ys : List A)
+    (label : E → Option Nat) (back : List E)
+    (inj : ∀ e f i, label e = some i → label f = some i → e = f)
+    (lt : ∀ e i, label e = some i → i < r)
+    (cover : ∀ e, label e = none → e ∈ back) (size : back.length ≤ s)
+    (a b : Times) (hn : s < n) (hm : s < m) (eq : shortResT r s n m a b) :
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT n a label) ys) ↔
+    simpleTest (endSV t p q ys) (endSV h q p ys) (dispSV (weightResT m b label) ys) := by
+  apply transferResT
+  intro w nd
+  rw [projectResT,projectResT]
+  apply walkResT label back inj lt cover size a b hn hm eq
+  refine nodupResT _ ?_ w nd
+  intro e f i x y
+  exact (Sum.getLeft?_eq_some_iff.mp x).trans (Sum.getLeft?_eq_some_iff.mp y).symm
+end Circle
+namespace Circle
 variable {α : Type}
 def orbitSpl (p : α → α) (x y : α) :=
   ∀ F : α → Prop, F x → (∀ z, F z → F (p z)) → F y
@@ -3717,784 +3823,6 @@ theorem no_split_contactSpl (A : Fin r → Nat) (s : Nat) (hs : s<n)
   · obtain ⟨P,u,_⟩ := cut_of_contactSpl A s hs x p g anchor v i j (Fin.ne_of_lt a) b d
     exact ⟨P,u⟩
   exact ⟨_,orbit_feasibleSpl A s hs _ _ _ _ v i j d⟩
-end Circle
-namespace Circle
-variable {n : Nat} [NeZero n]
-def crsBridge (a : Times) (xs : Block) (w g : Walks n) (p q : Fin n) :=
-  w.map Prod.snd = xs.map a ∧ w.map Prod.fst = g.map Prod.fst ∧
-    p :: ends w = ends g ++ [q]
-theorem crs_join (a : Times) (xs ys : Block) (w u g d : Walks n) (p q r : Fin n)
-    (h : crsBridge a xs w g p q) (k : crsBridge a ys u d q r) :
-    crsBridge a (xs ++ ys) (w ++ u) (g ++ d) p r := by
-  refine ⟨by simp only [List.map_append,h.1,k.1],
-    by simp only [List.map_append,h.2.1,k.2.1],?_⟩
-  have app (l m : Walks n) : ends (l ++ m) = ends l ++ ends m := List.map_append
-  rw [app,app,← List.cons_append,h.2.2,List.append_assoc,List.singleton_append,
-    k.2.2,List.append_assoc]
-theorem crs_block (a : Times) (xs : Block) (ne : xs ≠ []) (x : Fin n) (k : Nat) :
-    ∃ w d : Walks n, crsBridge a xs w ((x,k)::d) (x+Fin.ofNat n k)
-        (x+Fin.ofNat n (sigma xs a)) ∧ span d = 0 := by
-  induction xs generalizing x k with
-  | nil => contradiction
-  | cons i xs ih =>
-    let y := x+Fin.ofNat n (a i)
-    have step : crsBridge a [i] [(x,a i)] [(x,k)] (x+Fin.ofNat n k) y :=
-      ⟨rfl,rfl,rfl⟩
-    by_cases e : xs = []
-    · subst xs
-      exact ⟨[(x,a i)],[],by simpa [sigma] using step,rfl⟩
-    obtain ⟨w,d,h,q⟩ := ih e y 0
-    rw [Fin.ofNat_zero,Fin.add_zero] at h
-    refine ⟨(x,a i)::w,(y,0)::d,?_,by simpa [span] using q⟩
-    rw [show sigma (i::xs) a = a i + sigma xs a by simp [sigma],add_natD]
-    exact crs_join _ _ _ _ _ _ _ _ _ _ step h
-def crsSum : List (Fin n) → Fin n
-  | [] => 0
-  | x::xs => x+crsSum xs
-theorem crs_end_sum (w : Walks n) :
-    crsSum (ends w) = crsSum (w.map Prod.fst) + Fin.ofNat n (span w) := by
-  induction w with
-  | nil => simp [ends,span,crsSum]
-  | cons p w ih =>
-    rw [show ends (p::w) = (p.1+Fin.ofNat n p.2)::ends w from rfl,
-      crsSum,ih,List.map_cons,crsSum,
-      show span (p::w)=p.2+span w by simp [span],add_natD]
-    rw [assoc,← assoc (Fin.ofNat n p.2),comm (Fin.ofNat n p.2),assoc,assoc,assoc]
-theorem crs_close (a : Times) (xs : Block) (w g : Walks n) (p q : Fin n)
-    (h : crsBridge a xs w g p q) (m : sigma xs a = 2*n+span g) : p = q := by
-  have app (l : List (Fin n)) : crsSum (l ++ [q]) = q + crsSum l := by
-    induction l with
-    | nil => rfl
-    | cons x l ih => rw [List.cons_append,crsSum,ih,← assoc,comm x q,assoc,crsSum]
-  have u : Fin.ofNat n (span w) = Fin.ofNat n (span g) := by
-    apply Fin.ext
-    change span w%n=span g%n
-    rw [span,h.1,← show sigma xs a=(xs.map a).sum from rfl,m,Nat.add_comm,Nat.add_mul_mod_self_right]
-  have v := congrArg crsSum h.2.2
-  rw [crsSum,app,crs_end_sum,crs_end_sum,h.2.1,u] at v
-  exact ((move _ _ _).mp v).trans (cancel _ _)
-theorem crs_contact_pair (p q : Fin n × Nat) (w : Walks n)
-    (s : span (p::w) < n) (i : q ∈ w) (m : meetsPool p q) :
-    1 + totalMeet w ≤ totalMeet (p::w) := by
-  have u : q.2 ≤ span w := unit_le_mass _ _ (List.mem_map.mpr ⟨_,i,rfl⟩)
-  rw [show span (p::w)=p.2+span w by simp [span]] at s
-  have v := List.length_pos_of_mem ((pair_in_list p q w (by omega)).mpr ⟨i,m⟩)
-  rw [totalMeet]
-  omega
-theorem crs_contact_tail (l w : Walks n) : totalMeet w ≤ totalMeet (l ++ w) := by
-  induction l with
-  | nil => exact Nat.le_refl _
-  | cons p l ih => rw [List.cons_append,totalMeet]; omega
-theorem crs_contact_two (p q u v : Fin n × Nat) (l w : Walks n)
-    (s : span (p::(l ++ q::w)) < n) (i : u ∈ q::w) (j : v ∈ w)
-    (m : meetsPool p u) (k : meetsPool q v) :
-    2 ≤ totalMeet (p::(l ++ q::w)) := by
-  have b : span (q::w)<n := by
-    simp only [span,List.map_cons,List.map_append,List.sum_cons,List.sum_append] at *
-    omega
-  have h := crs_contact_pair _ _ _ s (List.mem_append_right _ i) m
-  have g := crs_contact_pair _ _ _ b j k
-  have t := crs_contact_tail l (q::w)
-  omega
-def crsRaw (n s : Nat) [NeZero n] (a : Times) (xs : Block) :=
-  ∃ (ys : Block) (w g : Walks n) (p : Fin n), ys.Perm xs ∧ crsBridge a ys w g p p ∧
-    span g = s ∧ 2 ≤ totalMeet g
-theorem crs_make (a : Times) (xs ys : Block) (s : Nat)
-    (m : sigma xs a = 2*n+s) (ord : ys.Perm xs)
-    (w g : Walks n) (p q : Fin n) (b : crsBridge a ys w g p q)
-    (sl : span g = s) (me : 2 ≤ totalMeet g) : crsRaw n s a xs := by
-  have e := crs_close _ _ _ _ _ _ b (by rw [sl,← m]; exact time_weight _ _ _ ord)
-  subst q
-  exact ⟨ys,w,g,p,ord,b,sl,me⟩
-theorem crs_residue (k : Nat) : Fin.ofNat n (k%n) = Fin.ofNat n k :=
-  Fin.ext (Nat.mod_mod _ _)
-theorem crs_disjoint (a : Times) (xs A B C : Block) (s : Nat) (hs : s<n)
-    (m : sigma xs a = 2*n+s) (ord : (A ++ B ++ C).Perm xs)
-    (eA : A≠[]) (eB : B≠[]) (eC : C≠[])
-    (hA : sigma A a%n ≤ s) (hB : sigma B a%n ≤ s) : crsRaw n s a xs := by
-  let x := Fin.ofNat n (s-sigma A a%n)
-  let y : Fin n := 0
-  let z := y + Fin.ofNat n (sigma B a)
-  obtain ⟨w,d,h,u⟩ := crs_block a A eA x 0
-  obtain ⟨v,f,i,t⟩ := crs_block a B eB y s
-  obtain ⟨r,j,k,o⟩ := crs_block a C eC z 0
-  have ex : x + Fin.ofNat n (sigma A a) = y + Fin.ofNat n s := by
-    unfold x y
-    rw [← crs_residue (sigma A a),Fin.zero_add]
-    exact (Fin.ext (Nat.add_mod _ _ n)).symm.trans
-      (congrArg (Fin.ofNat n) (Nat.sub_add_cancel hA))
-  rw [ex] at h
-  rw [Fin.ofNat_zero,Fin.add_zero] at k
-  have b := crs_join _ _ _ _ _ _ _ _ _ _ (crs_join _ _ _ _ _ _ _ _ _ _ h i) k
-  have sl : span (((x,0)::d ++ (y,s)::f) ++ (z,0)::j) = s := by
-    simp only [span,List.map_cons,List.map_append,List.sum_cons,List.sum_append] at *
-    omega
-  apply crs_make _ _ _ _ m ord _ _ _ _ b sl
-  simp only [List.append_assoc,List.cons_append] at sl ⊢
-  apply crs_contact_two (u := (y,s)) (v := (z,0)) _ _ _ _
-    (by rw [sl]; exact hs) List.mem_cons_self (by simp)
-  · exact ⟨0,s-sigma A a%n,Nat.le_refl _,Nat.sub_le _ _,by simp [x,y]⟩
-  · exact ⟨sigma B a%n,0,hB,Nat.le_refl _,by simp [z,crs_residue]⟩
-theorem crs_shift_pair (i j t z : Nat) (e : t=(i+j)%n) (h : z≤t) :
-    (Fin.ofNat n i + inv (Fin.ofNat n z)) + Fin.ofNat n j = 0 + Fin.ofNat n (t-z) := by
-  have e' : Fin.ofNat n i + Fin.ofNat n j = Fin.ofNat n t := by
-    rw [e,crs_residue]
-    exact (Fin.ext (Nat.add_mod _ _ n)).symm
-  rw [assoc,comm (inv _),← assoc,e',Fin.zero_add]
-  have r : Fin.ofNat n (t-z) + Fin.ofNat n z = Fin.ofNat n t :=
-    (Fin.ext (Nat.add_mod _ _ n)).symm.trans (congrArg (Fin.ofNat n) (Nat.sub_add_cancel h))
-  exact ((move _ _ _).mp r).symm
-theorem crs_crossing (a : Times) (xs I J U V : Block) (s : Nat) (hs : s<n)
-    (m : sigma xs a = 2*n+s) (ord : (V ++ I ++ J ++ U).Perm xs)
-    (eI : I≠[]) (eJ : J≠[]) (eU : U≠[]) (eV : V≠[])
-    (hA : (sigma I a + sigma J a)%n ≤ s)
-    (hB : (sigma I a + sigma V a)%n ≤ s) : crsRaw n s a xs := by
-  let t := (sigma I a + sigma J a)%n
-  let u := (sigma I a + sigma V a)%n
-  let z := min t u
-  let l := s+z-t-u
-  let x := Fin.ofNat n (sigma I a) + inv (Fin.ofNat n z)
-  let y : Fin n := 0
-  obtain ⟨w,d,h,o⟩ := crs_block a V eV x l
-  obtain ⟨v,f,i,g⟩ := crs_block a I eI y (u-z)
-  obtain ⟨r,j,k,p⟩ := crs_block a J eJ x z
-  obtain ⟨c,b,q,m'⟩ := crs_block a U eU y (t-z)
-  have e : x + Fin.ofNat n z = y + Fin.ofNat n (sigma I a) := by simp [x,y]
-  rw [show x+Fin.ofNat n (sigma V a)=y+Fin.ofNat n (u-z) from
-    crs_shift_pair _ _ u z rfl (Nat.min_le_right _ _)] at h
-  rw [← e] at i
-  rw [show x+Fin.ofNat n (sigma J a)=y+Fin.ofNat n (t-z) from
-    crs_shift_pair _ _ t z rfl (Nat.min_le_left _ _)] at k
-  have ch := crs_join _ _ _ _ _ _ _ _ _ _
-    (crs_join _ _ _ _ _ _ _ _ _ _ (crs_join _ _ _ _ _ _ _ _ _ _ h i) k) q
-  have sl : span ((((x,l)::d ++ (y,u-z)::f) ++ (x,z)::j) ++ (y,t-z)::b) = s := by
-    have budget : l + (u-z) + z + (t-z) = s := by
-      unfold l z t u
-      omega
-    simp only [span,List.map_cons,List.map_append,List.sum_cons,List.sum_append] at o g p m' ⊢
-    omega
-  apply crs_make _ _ _ _ m ord _ _ _ _ ch sl
-  simp only [List.append_assoc,List.cons_append] at sl ⊢
-  apply crs_contact_two (u := (x,z)) (v := (y,t-z)) _ _ _ _
-    (by rw [sl]; exact hs) (by simp) (by simp)
-  · exact ⟨0,0,Nat.zero_le _,Nat.zero_le _,rfl⟩
-  · exact ⟨0,0,Nat.zero_le _,Nat.zero_le _,rfl⟩
-def crsSplits (n s : Nat) (a : Times) (i : Nat) (xs : Block) :=
-  (cuts xs).filter fun p =>
-    !p.2.isEmpty && (sigma (i::p.1) a%n + sigma p.2 a%n == s)
-theorem crs_cut_pred (xs : Block) (nd : xs.Nodup) (p : Block × Block) :
-    p ∈ cuts xs ↔ ∃ P : Nat → Bool,
-      p = (xs.filter P,xs.filter fun j => !P j) := by
-  induction xs generalizing p with
-  | nil =>
-    constructor
-    · intro h
-      exact ⟨fun _ => false,by simpa [cuts] using h⟩
-    · rintro ⟨P,rfl⟩
-      simp [cuts]
-  | cons i xs ih =>
-    obtain ⟨e,u⟩ := List.nodup_cons.mp nd
-    have step (P : Nat → Bool) (b : Bool) :
-        ∃ Q : Nat → Bool, Q i = b ∧ xs.filter Q = xs.filter P ∧
-          (xs.filter fun j => !Q j) = (xs.filter fun j => !P j) := by
-      let Q (j : Nat) := if j = i then b else P j
-      have r (j : Nat) (h : j ∈ xs) : Q j = P j :=
-        by simp [Q,show j≠i from fun a => e (a ▸ h)]
-      exact ⟨Q,by simp [Q],List.filter_congr r,List.filter_congr
-        (fun j h => congrArg (!·) (r j h))⟩
-    simp only [cuts,List.mem_append,List.mem_map]
-    constructor
-    · rintro (⟨p,h,rfl⟩|⟨p,h,rfl⟩)
-      · obtain ⟨P,rfl⟩ := (ih u p).mp h
-        obtain ⟨Q,b,c,d⟩ := step P true
-        exact ⟨Q,by simp [b,c,d]⟩
-      · obtain ⟨P,rfl⟩ := (ih u p).mp h
-        obtain ⟨Q,b,c,d⟩ := step P false
-        exact ⟨Q,by simp [b,c,d]⟩
-    · rintro ⟨P,rfl⟩
-      have h := (ih u _).mpr ⟨P,rfl⟩
-      cases e : P i with
-      | false => exact Or.inr ⟨_,h,by simp [e]⟩
-      | true => exact Or.inl ⟨_,h,by simp [e]⟩
-theorem crs_cuts_unique (xs : Block) (nd : xs.Nodup) : (cuts xs).Nodup := by
-  induction xs with
-  | nil => simp [cuts]
-  | cons i xs ih =>
-    obtain ⟨e,u⟩ := List.nodup_cons.mp nd
-    rw [cuts,List.nodup_append]
-    refine ⟨(ih u).map _ (by intro x y h k; apply h; cases x; cases y; simpa using k),
-      (ih u).map _ (by intro x y h k; apply h; cases x; cases y; simpa using k),?_⟩
-    intro x hx y hy k
-    obtain ⟨z,_,rfl⟩ := List.mem_map.mp hx
-    obtain ⟨w,r,rfl⟩ := List.mem_map.mp hy
-    obtain ⟨P,rfl⟩ := (crs_cut_pred xs u w).mp r
-    have m : i ∈ xs.filter P := by rw [← show i::z.1 = xs.filter P from (Prod.mk.inj k).1]; exact List.mem_cons_self
-    exact e (List.mem_filter.mp m).1
-theorem crs_split_spec (n s : Nat) (a : Times) (i : Nat) (xs : Block)
-    (nd : xs.Nodup) (p : Block × Block) :
-    p ∈ crsSplits n s a i xs ↔
-      (∃ P : Nat → Bool, p=(xs.filter P,xs.filter fun j => !P j)) ∧
-      p.2≠[] ∧ sigma (i::p.1) a%n + sigma p.2 a%n = s := by
-  simp [crsSplits,crs_cut_pred xs nd]
-theorem crs_split_unique (n s : Nat) (a : Times) (i : Nat) (xs : Block)
-    (nd : xs.Nodup) : (crsSplits n s a i xs).Nodup :=
-  (crs_cuts_unique _ nd).filter _
-theorem crs_cases (a : Times) (xs I J U V : Block) (s : Nat) (hs : s<n)
-    (m : sigma xs a = 2*n+s) (ord : ((I ++ J) ++ (V ++ U)).Perm xs)
-    (eI : I≠[]) (eA : V ++ U≠[]) (eB : J ++ U≠[]) (diff : J≠[] ∨ V≠[])
-    (hA : (sigma I a + sigma J a)%n + (sigma V a + sigma U a)%n = s)
-    (hB : (sigma I a + sigma V a)%n + (sigma J a + sigma U a)%n = s) :
-    crsRaw n s a xs := by
-  by_cases j : J=[]
-  · subst J
-    have v : V≠[] := diff.resolve_left (fun h => h rfl)
-    simp only [List.append_nil,List.nil_append] at ord eB
-    simp only [show sigma [] a=0 from rfl,Nat.zero_add,Nat.add_zero] at hA hB
-    apply crs_disjoint _ _ I U V _ hs m _ eI eB v (by omega) (by omega)
-    rw [List.append_assoc]
-    exact (List.perm_append_comm.append_left I).trans ord
-  by_cases v : V=[]
-  · subst V
-    simp only [List.nil_append] at ord eA
-    simp only [show sigma [] a=0 from rfl,Nat.zero_add,Nat.add_zero] at hA hB
-    apply crs_disjoint _ _ I U J _ hs m _ eI eA j (by omega) (by omega)
-    rw [List.append_assoc] at ord ⊢
-    exact (List.perm_append_comm.append_left I).trans ord
-  by_cases u : U=[]
-  · subst U
-    rw [List.append_nil] at ord
-    simp only [show sigma [] a=0 from rfl,Nat.add_zero] at hA hB
-    apply crs_disjoint _ _ V J I _ hs m _ v j eI (by omega) (by omega)
-    exact List.perm_append_comm.trans ((List.perm_append_comm.append_left I).trans
-      (by rwa [← List.append_assoc]))
-  apply crs_crossing _ _ I J U V _ hs m _ eI j u v (by omega) (by omega)
-  rw [← List.append_assoc] at ord
-  rw [List.append_assoc V I J]
-  exact (List.perm_append_comm.append_right U).trans ord
-theorem crs_raw_splits (a : Times) (i : Nat) (xs : Block) (s : Nat) (hs : s<n)
-    (nd : xs.Nodup) (m : sigma (i::xs) a = 2*n+s)
-    (many : 2 ≤ (crsSplits n s a i xs).length) : crsRaw n s a (i::xs) := by
-  have two : ∃ p ∈ crsSplits n s a i xs, ∃ q ∈ crsSplits n s a i xs, p ≠ q := by
-    have d := crs_split_unique n s a i xs nd
-    generalize crsSplits n s a i xs = l at *
-    match l with
-    | [] | [_] => simp at many
-    | p::q::l =>
-      exact ⟨p,by simp,q,by simp,fun e => (List.nodup_cons.mp d).1 (by simp [e])⟩
-  obtain ⟨p,hp,q,hq,e⟩ := two
-  obtain ⟨⟨P,rfl⟩,neP,tP⟩ := (crs_split_spec _ _ _ _ _ nd _).mp hp
-  obtain ⟨⟨Q,rfl⟩,neQ,tQ⟩ := (crs_split_spec _ _ _ _ _ nd _).mp hq
-  let A := xs.filter P
-  let D := xs.filter fun j => !P j
-  let I := i::A.filter Q
-  let J := A.filter fun j => !Q j
-  let U := D.filter fun j => !Q j
-  let V := D.filter Q
-  have w : (A ++ D).Perm xs := List.filter_append_perm P xs
-  have b : (I ++ J).Perm (i::A) := (List.filter_append_perm Q A).cons i
-  have c : (V ++ U).Perm D := List.filter_append_perm Q D
-  have d : (I ++ V).Perm (i::xs.filter Q) := by
-    have := w.filter Q
-    rw [List.filter_append] at this
-    exact this.cons _
-  have f : (J ++ U).Perm (xs.filter fun j => !Q j) := by
-    have := w.filter fun j => !Q j
-    rwa [List.filter_append] at this
-  have pair (u v y : Block) (h : (u ++ v).Perm y) :
-      sigma u a + sigma v a = sigma y a := by
-    simpa only [sigma,List.map_append,List.sum_append] using time_weight a _ _ h
-  apply crs_cases _ _ I J U V _ hs m ((b.append c).trans (w.cons _)) (by simp [I])
-  · intro z
-    exact neP (List.eq_nil_of_length_eq_zero (by rw [← c.length_eq,z]; rfl))
-  · intro z
-    exact neQ (List.eq_nil_of_length_eq_zero (by rw [← f.length_eq,z]; rfl))
-  · by_cases j : J=[]
-    · right
-      intro v
-      have eq (l : Nat) (h : l ∈ xs) : P l = Q l := by
-        cases p : P l <;> cases q : Q l
-        · rfl
-        · exact False.elim ((List.filter_eq_nil_iff.mp v) l
-            (by simp [D,h,p]) q)
-        · exact False.elim ((List.filter_eq_nil_iff.mp j) l
-            (by simp [A,h,p]) (by simp [q]))
-        · rfl
-      exact e (Prod.ext (List.filter_congr eq) (List.filter_congr
-        (fun l h => congrArg (!·) (eq l h))))
-    · exact Or.inl j
-  · rw [pair _ _ _ b,pair _ _ _ c]
-    exact tP
-  · rw [pair _ _ _ d,pair _ _ _ f]
-    exact tQ
-theorem crs_offset_symm (p q : Fin n × Nat) (h : p.2+q.2<n) :
-    offsetYes p.1 q.1 p.2 q.2 = offsetYes q.1 p.1 q.2 p.2 := by
-  have e : meetsPool p q ↔ meetsPool q p := by
-    constructor <;> rintro ⟨i,j,u,v,t⟩ <;> exact ⟨j,i,v,u,t.symm⟩
-  have r := ((offset_iff p.1 q.1 p.2 q.2 h).symm.trans e).trans
-    (offset_iff q.1 p.1 q.2 p.2 (by omega))
-  simp only [offsetYes,r]
-theorem crs_meet_perm (w v : Walks n) (h : w.Perm v) (s : span w<n) :
-    totalMeet w = totalMeet v := by
-  induction h with
-  | nil => rfl
-  | @cons p w v h ih =>
-    have r := (h.filter (fun q => offsetYes p.1 q.1 p.2 q.2 == 1)).length_eq
-    have t : span w<n := by simp [span] at s ⊢; omega
-    rw [totalMeet,totalMeet,ih t,meetList,meetList,r]
-  | swap p q l =>
-    have t : p.2+q.2<n := by simp [span] at s; omega
-    simp only [totalMeet,meetList,List.filter_cons,crs_offset_symm p q t]
-    split <;> try simp only [List.length_cons]
-    all_goals omega
-  | trans h k ih j =>
-    rw [ih s,j (by rwa [← span_permD _ _ h])]
-def crsMove (t : Fin n) (p : Fin n × Nat) := (t+p.1,p.2)
-theorem crs_offset_move (t : Fin n) (p q : Fin n × Nat) (h : p.2+q.2<n) :
-    offsetYes (crsMove t p).1 (crsMove t q).1 (crsMove t p).2 (crsMove t q).2 =
-    offsetYes p.1 q.1 p.2 q.2 := by
-  have e : meetsPool (crsMove t p) (crsMove t q) ↔ meetsPool p q := by
-    constructor
-    · rintro ⟨i,j,u,v,b⟩
-      refine ⟨i,j,u,v,?_⟩
-      simp only [crsMove,assoc] at b
-      have := congrArg (fun l => l+inv t) b
-      simpa only [comm t (p.1+_),comm t (q.1+_),cancel] using this
-    · rintro ⟨i,j,u,v,b⟩
-      exact ⟨i,j,u,v,by simp only [crsMove,assoc,b]⟩
-  have r := ((offset_iff (crsMove t p).1 (crsMove t q).1 (crsMove t p).2
-    (crsMove t q).2 h).symm.trans e).trans (offset_iff _ _ _ _ h)
-  simp only [offsetYes,r]
-theorem crs_meet_move (t : Fin n) (w : Walks n) (s : span w < n) :
-    totalMeet (w.map (crsMove t)) = totalMeet w := by
-  induction w with
-  | nil => rfl
-  | cons p w ih =>
-    rw [show span (p::w)=p.2+span w by simp [span]] at s
-    have r (q) (i : q ∈ w) : p.2+q.2<n := by
-      have a : q.2 ≤ span w := unit_le_mass _ _ (List.mem_map.mpr ⟨_,i,rfl⟩)
-      omega
-    rw [List.map_cons,totalMeet,totalMeet,ih (by omega),meetList,meetList,
-      List.filter_map,List.length_map]
-    have e := List.filter_congr (l := w)
-      (p := fun q => offsetYes (crsMove t p).1 (crsMove t q).1
-        (crsMove t p).2 (crsMove t q).2 == 1)
-      (q := fun q => offsetYes p.1 q.1 p.2 q.2 == 1)
-      (fun q i => by rw [crs_offset_move t _ _ (r q i)])
-    simp only [Function.comp_def,e]
-def crsWalk (x : Nat → Fin n) (a : Times) (xs : Block) : Walks n :=
-  xs.map fun i => (x i,a i)
-def crsEnds (x : Nat → Fin n) (a : Times) (i : Nat) := x i + Fin.ofNat n (a i)
-theorem crs_walk_ends (x : Nat → Fin n) (a : Times) (xs : Block) :
-    ends (crsWalk x a xs) = xs.map (crsEnds x a) := by
-  simp [ends,crsWalk,crsEnds,Function.comp_def]
-omit [NeZero n] in
-theorem crs_walk_span (x : Nat → Fin n) (a : Times) (xs : Block) :
-    span (crsWalk x a xs) = sigma xs a := by
-  simp [span,crsWalk,sigma,Function.comp_def]
-theorem crs_assign {α : Type} (d : α) (xs : Block) (v : List α)
-    (nd : xs.Nodup) (len : v.length=xs.length) :
-    ∃ f : Nat → α, xs.map f=v := by
-  induction xs generalizing v with
-  | nil => exact ⟨fun _ => d, (List.eq_nil_of_length_eq_zero len).symm⟩
-  | cons i xs ih =>
-    obtain ⟨e,r⟩ := List.nodup_cons.mp nd
-    cases v with
-    | nil => contradiction
-    | cons u v =>
-      obtain ⟨f,h⟩ := ih v r (Nat.succ.inj len)
-      let b (j : Nat) := if j=i then u else f j
-      have t : xs.map b = xs.map f :=
-        List.map_congr_left (fun j h => by simp [b,show j≠i from fun a => e (a ▸ h)])
-      exact ⟨b,by rw [List.map_cons,t,h]; simp [b]⟩
-omit [NeZero n] in
-theorem crs_walk_eq (x : Nat → Fin n) (a : Times) (xs : Block) (w : Walks n)
-    (l : w.map Prod.fst=xs.map x) (r : w.map Prod.snd=xs.map a) :
-    w=crsWalk x a xs := by
-  induction xs generalizing w with
-  | nil => cases w <;> first | rfl | contradiction
-  | cons i xs ih =>
-    cases w with
-    | nil => contradiction
-    | cons p w =>
-      simp only [List.map_cons,List.cons.injEq] at l r
-      change p::w = (x i,a i)::crsWalk x a xs
-      rw [ih w l.2 r.2,show p=(x i,a i) from Prod.ext l.1 r.1]
-def crsCycle (xs : Block) (s : Nat) (a : Times) (x : Nat → Fin n) (g π : Times) :=
-  (xs.map π).Perm xs ∧
-    (∃ (j : Nat) (ys : Block), (j::ys).Perm xs ∧ (j::ys).map π = ys ++ [j]) ∧
-    (∀ i ∈ xs, crsEnds x a i = crsEnds x g (π i)) ∧ sigma xs g = s
-theorem crs_read (a : Times) (i : Nat) (xs : Block) (s : Nat) (hs : s<n)
-    (nd : (i::xs).Nodup) (raw : crsRaw n s a (i::xs)) :
-    ∃ (x : Nat → Fin n) (g π : Times), crsCycle (i::xs) s a x g π ∧
-      2 ≤ totalMeet (crsWalk x g (i::xs)) := by
-  obtain ⟨ys,w,u,p,ord,⟨lw,st,en⟩,m,me⟩ := raw
-  have dl := ord.symm.nodup nd
-  have sz : w.length=ys.length := by simpa using congrArg List.length lw
-  have tz : u.length=ys.length := by
-    have e := congrArg List.length st
-    simp only [List.length_map] at e
-    omega
-  obtain ⟨x,hx⟩ := crs_assign 0 ys (w.map Prod.fst) dl (by simpa using sz)
-  obtain ⟨g,hg⟩ := crs_assign 0 ys (u.map Prod.snd) dl (by simpa using tz)
-  have ew := crs_walk_eq x a ys w hx.symm lw
-  have eu := crs_walk_eq x g ys u (hx.trans st).symm hg.symm
-  subst w u
-  rw [crs_walk_span] at m
-  have sl : sigma (i::xs) g=s := (time_weight g _ _ ord).symm.trans m
-  have h : 2 ≤ totalMeet (crsWalk x g (i::xs)) := by
-    rw [← crs_meet_perm (crsWalk x g ys) (crsWalk x g (i::xs)) (ord.map (fun j => (x j,g j))) (by
-      change span (crsWalk x g ys)<n
-      rwa [crs_walk_span,m])]
-    exact me
-  cases ys with
-  | nil => have := ord.length_eq; contradiction
-  | cons j ys =>
-    obtain ⟨π,e⟩ := crs_assign 0 (j::ys) (ys ++ [j]) dl (by simp)
-    have pp : ((i::xs).map π).Perm (i::xs) :=
-      (ord.symm.map π).trans ((List.Perm.of_eq e).trans ((List.perm_append_singleton _ _).trans ord))
-    refine ⟨x,g,π,⟨pp,⟨j,ys,ord,e⟩,?_,sl⟩,h⟩
-    rw [crs_walk_ends,crs_walk_ends,show (j::ys).map (crsEnds x g) =
-      crsEnds x g j :: ys.map (crsEnds x g) from rfl,List.cons_append,List.cons.injEq] at en
-    obtain ⟨rfl,en⟩ := en
-    have ee : (j::ys).map (crsEnds x a) = (j::ys).map (crsEnds x g ∘ π) := by
-      rw [← List.map_map,e,List.map_append,en]; rfl
-    exact fun k hk => List.map_inj_left.mp ee k (ord.mem_iff.mpr hk)
-theorem crs_anchor (a : Times) (xs : Block) (s : Nat) (hs : s<n)
-    (x : Nat → Fin n) (g π : Times) (r : crsCycle xs s a x g π)
-    (h : 2 ≤ totalMeet (crsWalk x g xs)) (i : Nat) :
-    ∃ y : Nat → Fin n, y i=0 ∧ crsCycle xs s a y g π ∧
-      2 ≤ totalMeet (crsWalk y g xs) := by
-  let t := inv (x i)
-  let y (j) := t+x j
-  refine ⟨y,by simp [y,t,comm (inv _)],
-    ⟨r.1,r.2.1,?_,r.2.2.2⟩,?_⟩
-  · intro k hk
-    have e := r.2.2.1 k hk
-    simp only [crsEnds,y,assoc] at e ⊢
-    rw [e]
-  · have e : crsWalk y g xs=(crsWalk x g xs).map (crsMove t) := by
-      simp [crsWalk,y,crsMove,Function.comp_def]
-    rw [e,crs_meet_move _ _ (by rwa [crs_walk_span,r.2.2.2])]
-    exact h
-theorem crs_ordered_ends (a : Times) (xs ys : Block) (s : Nat)
-    (x : Nat → Fin n) (g π : Times) (c : crsCycle xs s a x g π) (o : ys.Perm xs) :
-    ends (crsWalk x g (ys.map π)) = ends (crsWalk x a ys) := by
-  rw [crs_walk_ends,crs_walk_ends,List.map_map]
-  exact List.map_congr_left (fun j h => (c.2.2.1 j (o.mem_iff.mp h)).symm)
-theorem crs_cover (a : Times) (xs : Block) (s : Nat) (hs : s<n)
-    (m : sigma xs a = 2*n+s) (x : Nat → Fin n) (g π : Times)
-    (c : crsCycle xs s a x g π) : ∀ v, 2 ≤ visits (crsWalk x a xs) v := by
-  apply (slack_matching _ s (by rwa [crs_walk_span]) hs).mpr
-  refine ⟨crsWalk x g xs,by simp [crsWalk,Function.comp_def],?_,
-    by rw [crs_walk_span,c.2.2.2]⟩
-  rw [← crs_ordered_ends _ _ _ _ _ _ _ c (List.Perm.refl xs),crs_walk_ends,crs_walk_ends]
-  exact c.1.symm.map _
-def crsOrdered (a : Times) (x : Nat → Fin n) (r : Fin n) (ys : Block) :=
-  ys.Pairwise fun i j =>
-    let u := clk r (crsEnds x a i)
-    let v := clk r (crsEnds x a j)
-    u < v ∨ (u = v ∧ i ≤ j)
-theorem crs_sort (a : Times) (xs : Block) (x : Nat → Fin n) (r : Fin n) :
-    ∃ ys : Block, ys.Perm xs ∧ crsOrdered a x r ys := by
-  let le (i j : Nat) := decide (clk r (crsEnds x a i) < clk r (crsEnds x a j) ∨
-    (clk r (crsEnds x a i) = clk r (crsEnds x a j) ∧ i ≤ j))
-  have tr (i j k : Nat) : le i j = true → le j k = true → le i k = true := by
-    simp only [le,decide_eq_true_eq]
-    omega
-  have to (i j : Nat) : (le i j || le j i) = true := by
-    simp only [Bool.or_eq_true,le,decide_eq_true_eq]
-    omega
-  refine ⟨xs.mergeSort le,List.mergeSort_perm xs le,?_⟩
-  simpa only [crsOrdered,le,decide_eq_true_eq] using List.pairwise_mergeSort tr to xs
-theorem crs_times (a : Times) (x : Nat → Fin n) (r : Fin n) (ys : Block)
-    (o : crsOrdered a x r ys) : orderedD ((ends (crsWalk x a ys)).map (clk r)) := by
-  rw [crs_walk_ends,List.map_map,orderedD,List.pairwise_map]
-  exact o.imp (fun h => h.elim Nat.le_of_lt (fun e => Nat.le_of_eq e.1))
-def crsStrict (a : Times) (xs ys : Block) (x : Nat → Fin n) (π : Times) (r : Fin n) :=
-  let b := clk r ∘ x
-  let ts := (ends (crsWalk x a ys)).map (clk r)
-  let L := (schedules b xs ts).length
-  let k := (rooms b xs 0 ts).sum
-  ys.map π ∈ schedules b xs ts ∧ 2 ≤ k ∧ 2*(L-1) < L*k
-theorem crs_pool_strict (a : Times) (xs ys : Block) (s : Nat) (hs : s<n)
-    (x : Nat → Fin n) (g π : Times) (c : crsCycle xs s a x g π)
-    (h : 2 ≤ totalMeet (crsWalk x g xs)) (r : Fin n)
-    (cut : ∀ p ∈ crsWalk x g xs, clk r p.1+p.2<n)
-    (o : ys.Perm xs) (sort : crsOrdered a x r ys) :
-    crsStrict a xs ys x π r := by
-  let w := crsWalk x g (ys.map π)
-  have p := (o.map π).trans c.1
-  have q : w.Perm (crsWalk x g xs) := p.map _
-  have st : w.map Prod.fst=(ys.map π).map x := by simp [w,crsWalk,Function.comp_def]
-  have en : ends w = ends (crsWalk x a ys) := crs_ordered_ends _ _ _ _ _ _ _ c o
-  have u : span w<n := by rw [span_permD _ _ q,crs_walk_span,c.2.2.2]; exact hs
-  have v (j) (b : j ∈ w) := cut j (q.mem_iff.mp b)
-  have ord := crs_times _ _ _ _ sort
-  rw [← en] at ord
-  have ok := (walk_totalD _ _ _ _ (unwrap_record x r _ _ st v)).2
-  have sz := p.length_eq.symm.trans ok.2
-  have mem := (schedule_iff _ _ _ _ sz).mpr ⟨p,ok.1⟩
-  have ci := contact_index r x _ w u st v ord
-  rw [crs_meet_perm _ _ q u,schedule_contacts _ _ _ _ ord sz mem] at ci
-  have z := count_all_contacts _ _ _ _ ord sz mem
-  rw [schedule_contacts _ _ _ _ ord sz mem] at z
-  unfold crsStrict
-  rw [← en]
-  exact ⟨mem,by omega,by omega⟩
-theorem crs_two_splits (a : Times) (i : Nat) (xs : Block) (s : Nat) (hs : s<n)
-    (nd : (i::xs).Nodup) (m : sigma (i::xs) a = 2*n+s)
-    (many : 2 ≤ (crsSplits n s a i xs).length) :
-    ∃ (x : Nat → Fin n) (g π : Times), x i=0 ∧ crsCycle (i::xs) s a x g π ∧
-      (∀ v, 2 ≤ visits (crsWalk x a (i::xs)) v) ∧
-      2 ≤ totalMeet (crsWalk x g (i::xs)) ∧
-      ∃ (r : Fin n) (ys : Block), (∀ p ∈ crsWalk x g (i::xs), clk r p.1+p.2<n) ∧
-        ys.Perm (i::xs) ∧ crsOrdered a x r ys ∧ crsStrict a (i::xs) ys x π r := by
-  obtain ⟨x,g,π,c,h⟩ := crs_read a i xs s hs nd
-    (crs_raw_splits _ _ _ _ hs (List.nodup_cons.mp nd).2 m many)
-  obtain ⟨y,z,d,k⟩ := crs_anchor _ _ _ hs _ _ _ c h i
-  obtain ⟨r,t⟩ := vacantD (crsWalk y g (i::xs)) (by rwa [crs_walk_span,d.2.2.2])
-  obtain ⟨ys,p,o⟩ := crs_sort a (i::xs) y r
-  have u := unwrap_list r _ t
-  exact ⟨y,g,π,z,d,crs_cover _ _ _ hs m _ _ _ d,k,
-    r,ys,u,p,o,crs_pool_strict _ _ _ _ hs _ _ _ d k r u p o⟩
-theorem crs_cuts_empty (xs : Block) :
-    (cuts xs).filter (fun p => p.2.isEmpty) = [(xs,[])] := by
-  induction xs with
-  | nil => rfl
-  | cons j xs ih => simp [cuts,List.filter_map,Function.comp_def,ih]
-theorem crs_flat_single {α β : Type} (l : List α) (p : α → Bool)
-    (f : α → β) (g : α → List β) (h : ∀ i, g i = if p i then [f i] else []) :
-    l.flatMap g = (l.filter p).map f := by
-  induction l with
-  | nil => rfl
-  | cons i l ih =>
-    rw [List.flatMap_cons,h,ih,List.filter_cons]
-    split <;> simp
-theorem crs_part_zero (k : Nat) (xs : Block) :
-    (partitions k xs).filter (fun b => b.length == 0) =
-      if xs.isEmpty then [[]] else [] := by
-  cases xs with
-  | nil => cases k <;> rfl
-  | cons j xs =>
-    cases k with
-    | zero => rfl
-    | succ k =>
-      apply List.filter_eq_nil_iff.mpr
-      intro b hb
-      rw [partitions,List.mem_flatMap] at hb
-      obtain ⟨_,_,h⟩ := hb
-      obtain ⟨b,_,rfl⟩ := List.mem_map.mp h
-      simp
-theorem crs_part_one (k : Nat) (xs : Block) :
-    (partitions (k+1) xs).filter (fun b => b.length == 1) =
-      if xs.isEmpty then [] else [[xs]] := by
-  cases xs with
-  | nil => rfl
-  | cons j xs =>
-    rw [partitions,List.filter_flatMap]
-    have u (p : Block × Block) :
-        ((partitions k p.2).map ((j::p.1) :: ·)).filter (fun b => b.length == 1) =
-          if p.2.isEmpty then [[j::p.1]] else [] := by
-      rw [List.filter_map]
-      change (((partitions k p.2).filter fun b => b.length == 0).map _) = _
-      rw [crs_part_zero]
-      split <;> rfl
-    rw [crs_flat_single (cuts xs) (fun p => p.2.isEmpty) (fun p => [j::p.1]) _ u,
-      crs_cuts_empty]
-    rfl
-theorem crs_part_two (k i : Nat) (xs : Block) :
-    (partitions (k+2) (i::xs)).filter (fun b => b.length == 2) =
-      ((cuts xs).filter (fun p => !p.2.isEmpty)).map (fun p => [i::p.1,p.2]) := by
-  rw [partitions,List.filter_flatMap]
-  apply crs_flat_single
-  intro p
-  rw [List.filter_map]
-  change (((partitions (k+1) p.2).filter fun b => b.length == 1).map _) = _
-  rw [crs_part_one]
-  cases h : p.2.isEmpty <;> rfl
-theorem crs_partition_splits (n s : Nat) (a : Times) (i : Nat) (xs : Block) :
-    ((partitions (i::xs).length ((i::xs).map a)).filter
-      (fun bs => bs.length == 2 && sigma bs (res n) == s)) =
-    (crsSplits n s a i xs).map (fun p => [(i::p.1).map a,p.2.map a]) := by
-  have cut_map (ys : Block) :
-      cuts (ys.map a) = (cuts ys).map (fun p => (p.1.map a,p.2.map a)) := by
-    induction ys with
-    | nil => rfl
-    | cons j ys ih => simp only [List.map_cons,cuts,List.map_append,List.map_map,ih,Function.comp_def]
-  have fuel := partitions_stable ((i::xs).map a) (xs.length+2) (by simp)
-  rw [List.length_map] at fuel
-  simp only [Bool.and_comm (_ == 2) (_ == s)]
-  rw [← fuel,← List.filter_filter,List.map_cons,crs_part_two,cut_map]
-  simp [List.filter_map,List.filter_filter,List.map_map,Function.comp_def,
-    crsSplits,sigma,res,Bool.and_comm]
-theorem crs_split_count (n s : Nat) (a : Times) (i : Nat) (xs : Block) :
-    ((partitions (i::xs).length ((i::xs).map a)).filter
-      (fun bs => bs.length == 2 && sigma bs (res n) == s)).length =
-      (crsSplits n s a i xs).length := by
-  rw [crs_partition_splits,List.length_map]
-def crsMarks {r : Nat} (f : Fin r → Fin n × Nat) :
-    List (Fin r) → List (Fin r × Fin r)
-  | [] => []
-  | i::xs =>
-    ((xs.filter (fun j => offsetYes (f i).1 (f j).1 (f i).2 (f j).2 == 1)).map
-      (fun j => (i,j))) ++ crsMarks f xs
-theorem crs_marks_size {r : Nat} (f : Fin r → Fin n × Nat) (xs : List (Fin r)) :
-    (crsMarks f xs).length = totalMeet (xs.map f) := by
-  induction xs with
-  | nil => rfl
-  | cons i xs ih =>
-    simp only [crsMarks,List.length_append,List.length_map,ih,List.map_cons,
-      totalMeet,meetList,List.filter_map,Function.comp_def]
-theorem crs_marks_sound {r : Nat} (f : Fin r → Fin n × Nat) (xs : List (Fin r))
-    (ord : xs.Pairwise (· < ·)) (s : span (xs.map f)<n) (p : Fin r × Fin r)
-    (h : p ∈ crsMarks f xs) :
-    p.1∈xs ∧ p.2∈xs ∧ p.1<p.2 ∧ meetsPool (f p.1) (f p.2) := by
-  induction xs with
-  | nil => contradiction
-  | cons i xs ih =>
-    obtain ⟨u,v⟩ := List.pairwise_cons.mp ord
-    rw [List.map_cons,show span (f i::xs.map f)=(f i).2+span (xs.map f) by simp [span]] at s
-    rw [crsMarks,List.mem_append] at h
-    rcases h with h|h
-    · obtain ⟨j,k,rfl⟩ := List.mem_map.mp h
-      obtain ⟨m,e⟩ := List.mem_filter.mp k
-      refine ⟨List.mem_cons_self,List.mem_cons_of_mem _ m,u j m,?_⟩
-      have b : (f j).2 ≤ span (xs.map f) :=
-        unit_le_mass _ _ (List.mem_map.mpr ⟨_,List.mem_map.mpr ⟨_,m,rfl⟩,rfl⟩)
-      apply (offset_iff (f i).1 (f j).1 (f i).2 (f j).2 (by omega)).mpr
-      simpa [offsetYes] using e
-    · obtain ⟨a,b,c,d⟩ := ih v (by omega) h
-      exact ⟨List.mem_cons_of_mem _ a,List.mem_cons_of_mem _ b,c,d⟩
-theorem crs_marks_unique {r : Nat} (f : Fin r → Fin n × Nat) (xs : List (Fin r))
-    (ord : xs.Pairwise (· < ·)) (nd : xs.Nodup) (s : span (xs.map f)<n) :
-    (crsMarks f xs).Nodup := by
-  induction xs with
-  | nil => exact List.nodup_nil
-  | cons i xs ih =>
-    obtain ⟨_,v⟩ := List.pairwise_cons.mp ord
-    obtain ⟨e,u⟩ := List.nodup_cons.mp nd
-    have t : span (xs.map f)<n := by simp [span] at s ⊢; omega
-    rw [crsMarks,List.nodup_append]
-    refine ⟨(u.filter _).map _ (by intro x y h k; exact h (Prod.mk.inj k).2),
-      ih v u t,?_⟩
-    intro a ha b hb eq
-    obtain ⟨j,_,rfl⟩ := List.mem_map.mp ha
-    subst b
-    exact e (crs_marks_sound _ _ v t _ hb).1
-theorem crs_finite_witness {r : Nat} (A : Fin r → Nat) (anchor : Fin r)
-    (s : Nat) (hs : s<n) (m : sigma (List.finRange r) A = 2*n+s)
-    (many : 2 ≤ ((partitions r ((List.finRange r).map A)).filter
-      (fun bs => bs.length == 2 && sigma bs (res n) == s)).length) :
-    ∃ (x : Fin r → Fin n) (p : Fin r → Fin r) (g : Fin r → Nat),
-      x anchor=0 ∧ ((List.finRange r).map p).Perm (List.finRange r) ∧
-      sigma (List.finRange r) g=s ∧
-      (∀ z, x z+Fin.ofNat n (A z)=x (p z)+Fin.ofNat n (g (p z))) ∧
-      ∃ t u : Fin r × Fin r, t≠u ∧
-        (t.1<t.2 ∧ meetsPool (x t.1,g t.1) (x t.2,g t.2)) ∧
-        (u.1<u.2 ∧ meetsPool (x u.1,g u.1) (x u.2,g u.2)) := by
-  let U := List.finRange r
-  let b (i : Nat) := if h : i<r then (⟨i,h⟩ : Fin r) else anchor
-  have bv (i : Fin r) : b i.val=i := by simp [b,i.isLt]
-  let a (i : Nat) := A (b i)
-  have ne : U.map Fin.val ≠ [] := by
-    intro h
-    have e := congrArg List.length h
-    simp [U] at e
-    have := anchor.isLt
-    omega
-  obtain ⟨i,xs,e⟩ : ∃ i xs, U.map Fin.val = i::xs := by
-    generalize U.map Fin.val=l at *
-    cases l with
-    | nil => contradiction
-    | cons i xs => exact ⟨_,_,rfl⟩
-  have nd : (i::xs).Nodup := by
-    rw [← e]
-    exact (List.nodup_finRange _).map _ (fun _ _ h k => h (Fin.ext k))
-  have eq : (i::xs).map a = U.map A := by
-    rw [← e,List.map_map]
-    exact List.map_congr_left (fun j _ => congrArg A (bv j))
-  have sz : (i::xs).length=r := by rw [← e,List.length_map,List.length_finRange]
-  have ma : sigma (i::xs) a=2*n+s := by rw [sigma,eq]; exact m
-  have q : 2 ≤ (crsSplits n s a i xs).length := by
-    rw [← crs_split_count,eq,sz]
-    exact many
-  obtain ⟨y,h,π,c,t⟩ := crs_read a i xs s hs nd
-    (crs_raw_splits _ _ _ _ hs (List.nodup_cons.mp nd).2 ma q)
-  obtain ⟨z,k,d,u⟩ := crs_anchor _ _ _ hs _ _ _ c t anchor.val
-  let x (l : Fin r) := z l.val
-  let g (l : Fin r) := h l.val
-  let p (l : Fin r) := b (π l.val)
-  have mem (l : Fin r) : l.val ∈ i::xs := by
-    rw [← e]
-    exact List.mem_map.mpr ⟨l,List.mem_finRange _,rfl⟩
-  have hp : (U.map p).Perm U := by
-    have pp := d.1.map b
-    rw [← e] at pp
-    have id : U.map (fun l => l)=U := congrFun List.map_id_fun U
-    simpa only [List.map_map,Function.comp_def,bv,id] using pp
-  have sg : sigma U g = s := by
-    have w := d.2.2.2
-    rw [sigma,← e,List.map_map] at w
-    exact w
-  refine ⟨x,p,g,k,hp,sg,?_,?_⟩
-  · intro l
-    have w := d.2.2.1 _ (mem l)
-    have pl : (p l).val=π l.val := by
-      have j := d.1.mem_iff.mp (List.mem_map.mpr ⟨l.val,mem l,rfl⟩)
-      rw [← e] at j
-      obtain ⟨v,_,ev⟩ := List.mem_map.mp j
-      simp only [p,← ev,bv]
-    simpa only [x,g,pl,crsEnds,a,bv] using w
-  · let f (l : Fin r) := (x l,g l)
-    have sw : span (U.map f)<n := by
-      change span (U.map fun l => (x l,g l))<n
-      simp only [span,List.map_map,Function.comp_def]
-      change sigma U g<n
-      rwa [sg]
-    have len : 2 ≤ (crsMarks f U).length := by
-      rw [crs_marks_size]
-      rw [crsWalk,← e,List.map_map] at u
-      exact u
-    have uniq := crs_marks_unique f U (List.pairwise_lt_finRange r) (List.nodup_finRange r) sw
-    have sound := crs_marks_sound f U (List.pairwise_lt_finRange r) sw
-    generalize crsMarks f U=l at len uniq sound
-    match l with
-    | [] | [_] => simp at len
-    | v::w::l =>
-      exact ⟨v,w,fun eq => (List.nodup_cons.mp uniq).1 (by simp [eq]),
-        (sound v (by simp)).2.2,(sound w (by simp)).2.2⟩
-theorem crs_marks_complete {r : Nat} (f : Fin r → Fin n × Nat) (xs : List (Fin r))
-    (ord : xs.Pairwise (· < ·)) (s : span (xs.map f)<n)
-    (i j : Fin r) (hi : i ∈ xs) (hj : j ∈ xs) (lt : i < j)
-    (h : meetsPool (f i) (f j)) : (i,j) ∈ crsMarks f xs := by
-  induction xs with
-  | nil => contradiction
-  | cons k xs ih =>
-    obtain ⟨u,v⟩ := List.pairwise_cons.mp ord
-    rw [List.map_cons,show span (f k::xs.map f)=(f k).2+span (xs.map f) by simp [span]] at s
-    rw [crsMarks,List.mem_append]
-    rcases List.mem_cons.mp hi with rfl|a
-    · have b := (List.mem_cons.mp hj).resolve_left (Fin.ne_of_gt lt)
-      have c : (f j).2 ≤ span (xs.map f) :=
-        unit_le_mass _ _ (List.mem_map.mpr ⟨_,List.mem_map.mpr ⟨_,b,rfl⟩,rfl⟩)
-      have e := (offset_iff _ _ _ _ (show (f i).2+(f j).2<n by omega)).mp h
-      exact Or.inl (List.mem_map.mpr ⟨j,List.mem_filter.mpr ⟨b,by simp [offsetYes,e]⟩,rfl⟩)
-    · have b := (List.mem_cons.mp hj).resolve_left (fun e => by have := u _ a; omega)
-      exact Or.inr (ih v (by omega) a b)
-theorem crs_mark_count {r : Nat} (f : Fin r → Fin n × Nat)
-    (s : span ((List.finRange r).map f)<n) (cs : List (Fin r × Fin r))
-    (d : cs.Nodup)
-    (spec : ∀ t, t ∈ cs ↔ t.1 < t.2 ∧ meetsPool (f t.1) (f t.2)) :
-    cs.length = totalMeet ((List.finRange r).map f) := by
-  rw [← crs_marks_size]
-  apply List.Perm.length_eq
-  apply (List.perm_ext_iff_of_nodup d (crs_marks_unique _ _ (List.pairwise_lt_finRange _)
-    (List.nodup_finRange _) s)).mpr
-  intro t
-  rw [spec]
-  exact ⟨fun h => crs_marks_complete _ _ (List.pairwise_lt_finRange _) s _ _
-    (List.mem_finRange _) (List.mem_finRange _) h.1 h.2,
-    fun e => (crs_marks_sound _ _ (List.pairwise_lt_finRange _) s _ e).2.2⟩
 end Circle
 namespace Circle
 def chooseSpc : Nat → Nat → Nat
@@ -7265,144 +6593,1263 @@ theorem avd_ie (k s : Nat) (a : Times) (l : List (Nat → Fin n)) (hs : s < n)
     (fun b A => avdHit A (avdRead q.2) b) (avdForbidden k q)
 end Circle
 namespace Circle
-theorem filterCutsUspl {α : Type} (l : List α) (A : α → Nat) (p : α → Bool) :
-    ((l.filter p).map A, (l.filter (fun z => !(p z))).map A) ∈ cuts (l.map A) := by
-  induction l with
-  | nil => simp [cuts]
-  | cons i l ih =>
-    rw [List.map_cons,cuts,List.mem_append]
-    cases h : p i with
-    | true =>
-      left
-      simp only [List.filter_cons,h,ite_true,Bool.not_true, Bool.false_eq_true,
-        ite_false,List.map_cons]
-      exact List.mem_map.mpr ⟨_,ih,rfl⟩
-    | false =>
-      right
-      simp only [List.filter_cons,h,Bool.false_eq_true,ite_false,Bool.not_false,
-        ite_true,List.map_cons]
-      exact List.mem_map.mpr ⟨_,ih,rfl⟩
-theorem feasibleUspl {n r s : Nat} (A : Fin r → Nat) (P : Fin r → Prop)
-    (h : feasibleSpl n A s P) : splitSpc n s ((List.finRange r).map A) := by
-  classical
-  obtain ⟨⟨i,hi⟩,⟨j,hj⟩,t⟩ := h
-  let p := fun z => decide (P z)
-  apply (split_iffSpc _ _ _).mpr
-  refine ⟨_,_,filterCutsUspl _ A p,?_,?_,?_⟩
-  · have e : A i ∈ ((List.finRange r).filter p).map A := by
-      exact List.mem_map.mpr ⟨i,List.mem_filter.mpr ⟨List.mem_finRange _,decide_eq_true hi⟩,rfl⟩
-    exact List.ne_nil_of_mem e
-  · have e : A j ∈ ((List.finRange r).filter (fun z => !(p z))).map A := by
-      exact List.mem_map.mpr ⟨j,List.mem_filter.mpr ⟨List.mem_finRange _,by simp [p,hj]⟩,rfl⟩
-    exact List.ne_nil_of_mem e
-  · exact Nat.le.intro t
-variable {n r s : Nat} [NeZero n]
-theorem disjointUspl (a : Times) (A : Nat → Fin n) (hr : 0 < r) (hs : s < n)
-    (no : splitSpc n s ((List.range r).map a) = false) (f g : Times)
-    (m : ordLabelled a (List.range r) s f (fun i => (A i,g i))) :
-    (∀ i < r, ∀ j < r, orbitSpl f i j) ∧
-    ∀ i < r, ∀ j < r, i ≠ j → ¬meetsPool (A i,g i) (A j,g j) := by
-  obtain ⟨p,fv,match'⟩ := ordLift _ _ hr _ _ m
-  let l := fun i : Fin r => a i.val
-  have no' (P) (e : feasibleSpl n l s P) : False := by
-    have h := feasibleUspl l P e
-    rw [← ordFinRange,List.map_map] at no
-    exact Bool.noConfusion (no.symm.trans h)
-  have all (i j : Fin r) : orbitSpl p i j := by
-    apply Classical.byContradiction
+abbrev VtxPT (k : Nat) (g : Times) := {p : Nat × Nat // p.1 < k+1 ∧ p.2 ≤ g p.1}
+def ptPT (k : Nat) (g : Times) (i u : Nat) : VtxPT k g :=
+  ⟨(i % (k+1), min u (g (i % (k+1)))), Nat.mod_lt _ (Nat.succ_pos _), Nat.min_le_right _ _⟩
+def tailPT (k : Nat) (e g : Times) (z : VtxPT k g) : VtxPT k g :=
+  if z.val.2 = g z.val.1 then ptPT k g (e z.val.1) 0 else ptPT k g z.val.1 (z.val.2+1)
+def labPT (k : Nat) (e g : Times) (z : VtxPT k g) : Option Nat :=
+  if z.val.2 = g z.val.1 then some (e z.val.1) else none
+theorem valPT (k : Nat) (g : Times) (i u : Nat) (hi : i < k+1) (hu : u ≤ g i) :
+    (ptPT k g i u).val = (i,u) := by
+  simp [ptPT,Nat.mod_eq_of_lt hi,Nat.min_eq_left hu]
+theorem selfPT (k : Nat) (g : Times) (z : VtxPT k g) : ptPT k g z.val.1 z.val.2 = z :=
+  Subtype.ext (valPT k g _ _ z.property.1 z.property.2)
+def rowPT (k : Nat) (g : Times) (i : Nat) :=
+  (List.range (g i+1)).map (ptPT k g i)
+theorem memPT (k : Nat) (g : Times) (z : VtxPT k g) :
+    z ∈ (List.range (k+1)).flatMap (rowPT k g) := by
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr (Nat.lt_succ_of_le z.property.2),selfPT k g z⟩
+theorem allPT (k : Nat) (g : Times) : ∃ vs : List (VtxPT k g), ∀ z, z ∈ vs :=
+  ⟨_,memPT k g⟩
+theorem rowFluxPT (k : Nat) (e g : Times) (f : VtxPT k g → Int) (i : Nat) (hi : i < k+1) :
+    flux (tailPT k e g) id (rowPT k g i) f =
+      f (ptPT k g (e i) 0) - f (ptPT k g i 0) := by
+  have steps (u : Nat) (hu : u ≤ g i) :
+      flux (tailPT k e g) id ((List.range u).map (ptPT k g i)) f =
+        f (ptPT k g i u) - f (ptPT k g i 0) := by
+    induction u with
+    | zero => simp [flux]
+    | succ u ih =>
+      have h : u ≤ g i := Nat.le_of_lt hu
+      have t : tailPT k e g (ptPT k g i u) = ptPT k g i (u+1) := by
+        simp [tailPT,valPT k g i u hi h,Nat.ne_of_lt hu]
+      rw [List.range_succ,List.map_append,flux_append,ih h]
+      simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+      omega
+  have t : tailPT k e g (ptPT k g i (g i)) = ptPT k g (e i) 0 := by
+    simp [tailPT,valPT k g i _ hi (Nat.le_refl _)]
+  rw [rowPT,List.range_succ,List.map_append,flux_append,steps _ (Nat.le_refl _)]
+  simp only [List.map_singleton,flux,tc,tn,id_eq,t]
+  omega
+theorem revPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    reversesSV (tailPT k e g) id := by
+  apply reverseSV _ _ _ (memPT k g)
+  intro f
+  let atZero := fun i => f (ptPT k g i 0)
+  have agg (xs : List Nat) (sub : xs ⊆ List.range (k+1)) :
+      flux (tailPT k e g) id (xs.flatMap (rowPT k g)) f =
+        tot (xs.map e) atZero - tot xs atZero := by
+    induction xs with
+    | nil => simp [flux]
+    | cons x xs ih =>
+      obtain ⟨m,ss⟩ := List.cons_subset.mp sub
+      rw [List.flatMap_cons,flux_append,rowFluxPT k e g f x (List.mem_range.mp m),
+        ih ss,List.map_cons,tc,tc]
+      unfold atZero
+      omega
+  have perm (xs ys : List Nat) (h : xs.Perm ys) : tot xs atZero = tot ys atZero := by
+    induction h <;> simp_all only [tc] <;> omega
+  rw [agg _ (List.Subset.refl _),perm _ _ p,Int.sub_self]
+theorem inRangePT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) (i : Nat) (hi : i < k+1) :
+    e i < k+1 :=
+  List.mem_range.mp (p.mem_iff.mp (List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩))
+theorem injectPT (k : Nat) (e : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (i j : Nat) (hi : i < k+1) (hj : j < k+1) (h : e i = e j) : i = j := by
+  have d := p.symm.nodup List.nodup_range
+  apply (d.getElem_inj (i:=i) (j:=j) (hi:=by simpa) (hj:=by simpa)).mp
+  simpa using h
+theorem positivePT (k : Nat) (e g : Times) (z : VtxPT k g) (i : Nat) :
+    labPT k e g z = some i ↔ z.val.2 = g z.val.1 ∧ e z.val.1 = i := by
+  unfold labPT
+  split <;> simp [*]
+theorem uniquePT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z w : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i)
+    (hw : labPT k e g w = some i) : z = w := by
+  obtain ⟨a,b⟩ := (positivePT _ _ _ _ _).mp hz
+  obtain ⟨c,d⟩ := (positivePT _ _ _ _ _).mp hw
+  have h := injectPT k e p _ _ z.property.1 w.property.1 (b.trans d.symm)
+  exact Subtype.ext (Prod.ext h (a.trans ((congrArg g h).trans c.symm)))
+theorem limitPT (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (z : VtxPT k g) (i : Nat) (hz : labPT k e g z = some i) : i < k+1 := by
+  rw [← ((positivePT _ _ _ _ _).mp hz).2]
+  exact inRangePT k e p _ z.property.1
+def backPT (k : Nat) (g : Times) (xs : List Nat) :=
+  xs.flatMap (fun i => (List.range (g i)).map (ptPT k g i))
+theorem coverPT (k : Nat) (e g : Times) (z : VtxPT k g) (hz : labPT k e g z = none) :
+    z ∈ backPT k g (List.range (k+1)) := by
+  have ne : z.val.2 ≠ g z.val.1 := by
     intro h
-    exact no' _ (orbit_feasibleSpl _ _ hs _ _ _ _ match' i j h)
+    simp [labPT,h] at hz
+  refine List.mem_flatMap.mpr ⟨z.val.1,List.mem_range.mpr z.property.1,?_⟩
+  exact List.mem_map.mpr ⟨z.val.2,List.mem_range.mpr
+    (Nat.lt_of_le_of_ne z.property.2 ne),selfPT k g z⟩
+theorem lengthPT (k : Nat) (g : Times) (xs : List Nat) :
+    (backPT k g xs).length = (xs.map g).sum := by
+  unfold backPT
+  induction xs <;> simp_all
+variable {s n m : Nat} {A : Type}
+theorem sievePT [NeZero n] [NeZero m] (k : Nat) (e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (u v : A → VtxPT k g) (ys : List A) (a b : Times)
+    (hn : s < n) (hm : s < m) (eq : shortResT (k+1) s n m a b) :
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT n a (labPT k e g)) ys) ↔
+    simpleTest (endSV (tailPT k e g) u v ys) (endSV id v u ys)
+        (dispSV (weightResT m b (labPT k e g)) ys) :=
+  sieveResT _ _ _ _ _ _ _ (uniquePT k e g p) (limitPT k e g p) (coverPT k e g)
+    (Nat.le_of_eq ((lengthPT k g _).trans q)) a b hn hm eq
+end Circle
+namespace Circle
+theorem mark_filterPos {A : Type} (l : List A) (P : A → Prop) [DecidablePred P] :
+    tot l (fun a => markSV (P a)) = ((l.filter (fun a => decide (P a))).length : Int) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [tc,ih,List.filter_cons]
+    by_cases h : P a
+    · rw [yesSV h,decide_eq_true h,ite_eq_left rfl,List.length_cons]
+      omega
+    · rw [noSV h,decide_eq_false h]
+      simp
+theorem match_equivPos {A B : Type} (l : List A) (w : List B) (P : A → Prop) (Q : B → Prop)
+    (f : A → B) (g : B → A) (dl : l.Nodup) (dw : w.Nodup)
+    (forward : ∀ a ∈ l, P a → f a ∈ w ∧ Q (f a) ∧ g (f a)=a)
+    (back : ∀ b ∈ w, Q b → g b ∈ l ∧ P (g b) ∧ f (g b)=b) :
+    tot l (fun a => markSV (P a)) = tot w (fun b => markSV (Q b)) := by
+  classical
+  rw [mark_filterPos,mark_filterPos]
+  let u := l.filter (fun a => decide (P a))
+  let v := w.filter (fun b => decide (Q b))
+  have su (a) : a ∈ u ↔ a ∈ l ∧ P a := by simp [u]
+  have sv (b) : b ∈ v ↔ b ∈ w ∧ Q b := by simp [v]
+  have du : (u.map f).Nodup := by
+    apply List.pairwise_map.mpr
+    have d : u.Nodup := dl.sublist List.filter_sublist
+    apply List.Pairwise.imp_of_mem _ d
+    intro a b ha hb ne e
+    obtain ⟨i,j⟩ := (su a).mp ha
+    obtain ⟨k,m⟩ := (su b).mp hb
+    exact ne ((forward a i j).2.2.symm.trans ((congrArg g e).trans (forward b k m).2.2))
+  have t : (u.map f).Perm v := by
+    apply nodup_permSpl du (dw.sublist List.filter_sublist)
+    intro b
+    rw [List.mem_map,sv]
+    constructor
+    · rintro ⟨a,ha,rfl⟩
+      obtain ⟨i,j⟩ := (su a).mp ha
+      obtain ⟨k,m,_⟩ := forward a i j
+      exact ⟨k,m⟩
+    · rintro ⟨i,j⟩
+      obtain ⟨k,m,e⟩ := back b i j
+      exact ⟨g b,(su _).mpr ⟨k,m⟩,e⟩
+  have b := t.length_eq
+  rw [List.length_map] at b
+  exact congrArg Int.ofNat b
+theorem enumPos {V : Type} (n : Nat) [NeZero n] (vs : List V) (all : ∀ x, x ∈ vs) :
+    ∃ l : List (V → Fin n), l.Nodup ∧ ∀ f, f ∈ l := by
+  classical
+  obtain ⟨w,h⟩ := table_listSpl vs (List.finRange n) (fun _ => 0)
+  obtain ⟨l,d,e⟩ := unique_listSpl w
+  exact ⟨l,d,fun f => (e _).mpr (h f (fun _ _ => List.mem_finRange _) (fun x nx => False.elim (nx (all x))))⟩
+variable {n : Nat} [NeZero n]
+def domainPos (k : Nat) (x : Nat → Fin n) := ∀ i, k+1 ≤ i → x i = 0
+theorem enum_domainPos (n k : Nat) [NeZero n] :
+    ∃ l : List (Nat → Fin n), l.Nodup ∧ ∀ x, x ∈ l ↔ domainPos k x := by
+  obtain ⟨w,h⟩ := table_listSpl (List.range (k+1)) (List.finRange n) (fun _ => 0)
+  exact select_listSpl w (domainPos k) (fun x b => h x (fun _ _ => List.mem_finRange _)
+    (fun i hi => b i (Nat.le_of_not_gt (fun e => hi (List.mem_range.mpr e)))))
+def consPos (a : Fin n) (x : Nat → Fin n) (i : Nat) :=
+  if i=0 then a else x (i-1)
+omit [NeZero n] in
+theorem etaPos (x : Nat → Fin n) : consPos (x 0) (x ∘ Nat.succ) = x := by
+  funext i
+  cases i <;> simp [consPos]
+omit [NeZero n] in
+theorem cons_injPos {a b : Fin n} {x y : Nat → Fin n} (e : consPos a x = consPos b y) :
+    a=b ∧ x=y := by
   constructor
-  · intro i hi j hj P a0 step
-    apply all ⟨i,hi⟩ ⟨j,hj⟩ (fun k => P k.val) a0
-    intro z h
-    rw [fv]
-    exact step z.val h
-  · intro i hi j hj ne meet
-    let I : Fin r := ⟨i,hi⟩
-    let J : Fin r := ⟨j,hj⟩
-    obtain ⟨P,e,_⟩ := cut_of_contactSpl _ _ hs _ _ _ _ match' I J
-      (fun t => ne (congrArg Fin.val t)) meet (all I J)
-    exact no' P e
-def wordsUspl (n : Nat) : Nat → List (List (Fin n))
-  | 0 => [[]]
-  | k+1 => ordProduct (List.finRange n) (wordsUspl n k) List.cons
-theorem words_memUspl (n k : Nat) (x : List (Fin n)) :
-    x ∈ wordsUspl n k ↔ x.length=k := by
-  induction k generalizing x with
-  | zero => simp [wordsUspl]
-  | succ k ih =>
-    cases x <;> simp [wordsUspl,ordProduct_mem,ih,List.mem_finRange]
-theorem words_uniqueUspl (n k : Nat) : (wordsUspl n k).Nodup := by
+  · simpa [consPos] using congrFun e 0
+  · funext i
+    simpa [consPos] using congrFun e (i+1)
+omit [NeZero n] in
+theorem expand_ndPos (w : List (Nat → Fin n)) (nd : w.Nodup) :
+    ((List.finRange n).flatMap fun a => w.map (consPos a)).Nodup := by
+  apply List.pairwise_flatMap.mpr
+  constructor
+  · exact fun a _ => nodup_mapSpl nd (consPos a) (fun _ _ e => (cons_injPos e).2)
+  · apply List.Pairwise.imp _ (List.nodup_finRange n)
+    intro a b ne x hx y hy eq
+    obtain ⟨u,_,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨v,_,rfl⟩ := List.mem_map.mp hy
+    exact ne (cons_injPos eq).1
+theorem expand_memPos (k : Nat) (w : List (Nat → Fin n))
+    (hw : ∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) (x : Nat → Fin n) :
+    x ∈ ((List.finRange n).flatMap fun a => w.map (consPos a)) ↔ ∀ i, k+1 ≤ i → x i=0 := by
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨a,_,m⟩
+    obtain ⟨u,hu,rfl⟩ := List.mem_map.mp m
+    intro i hi
+    rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+    exact (hw u).mp hu _ (by omega)
+  · intro h
+    exact ⟨x 0,List.mem_finRange _,List.mem_map.mpr ⟨x ∘ Nat.succ,
+      (hw _).mpr (fun i hi => h (i+1) (by omega)),etaPos x⟩⟩
+omit [NeZero n] in
+theorem expand_totPos (v : List (Fin n)) (w : List (Nat → Fin n)) (f : (Nat → Fin n) → Int) :
+    tot (v.flatMap fun a => w.map (consPos a)) f =
+      tot v (fun a => tot w (fun x => f (consPos a x))) := by
+  induction v with
+  | nil => rfl
+  | cons a v ih =>
+    rw [List.flatMap_cons,tc,← ih]
+    simp only [tot,List.map_append,List.sum_append,List.map_map,Function.comp_def]
+theorem visits_consPos (k : Nat) (A : Times) (a : Fin n) (x : Nat → Fin n) (v : Fin n) :
+    visits ((List.range (k+1)).map fun i => (consPos a x i,A i)) v =
+      arc a (A 0) v + visits ((List.range k).map fun i => (x i,A (i+1))) v := by
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+  simp only [Function.comp_def,consPos,Nat.succ_ne_zero,ite_false,
+    Nat.succ_sub_one,ite_true,visits]
+theorem place_listPos (k : Nat) :
+    ∃ w : List (Nat → Fin n), w.Nodup ∧ (∀ x, x ∈ w ↔ ∀ i, k ≤ i → x i=0) ∧
+      ∀ (A : Times) (f : Profile n), placements ((List.range k).map A) f =
+        tot w (fun x => markSV (∀ v,
+          2 ≤ f v + visits ((List.range k).map fun i => (x i,A i)) v)) := by
   induction k with
-  | zero => simp [wordsUspl]
+  | zero =>
+    refine ⟨[fun _ => 0],by simp,?_,?_⟩
+    · intro x
+      simp only [List.mem_singleton,Nat.zero_le,true_implies]
+      exact ⟨fun e => by rw [e]; intro; rfl,fun e => funext e⟩
+    · intro A f
+      simp only [List.range_zero,List.map_nil,placements,covered_spec,tc,tn,Int.add_zero,visits]
+      split
+      · rename_i p
+        rw [yesSV p]
+      · rename_i p
+        rw [noSV p]
   | succ k ih =>
-    exact ordProduct_unique _ (List.nodup_finRange _) ih
-      (fun _ _ _ _ _ _ _ _ e => List.cons.inj e)
-def anchorUspl (n : Nat) [NeZero n] (r : Nat) :=
-  (wordsUspl n (r-1)).map (0 :: ·)
-theorem anchor_uniqueUspl (n : Nat) [NeZero n] (r : Nat) : (anchorUspl n r).Nodup :=
-  ordMap_unique _ (words_uniqueUspl n (r-1)) (fun _ _ _ _ h => (List.cons.inj h).2)
-def siteUspl (x : List (Fin n)) (i : Nat) : Fin n := x[i]?.getD 0
-theorem anchor_memUspl (hr : 0<r) (x : List (Fin n)) :
-    x ∈ anchorUspl n r ↔ x.length=r ∧ siteUspl x 0 = 0 := by
-  cases x with
-  | nil => simp [anchorUspl,Nat.ne_of_lt hr]
-  | cons y xs =>
-    simp [anchorUspl,words_memUspl,siteUspl,eq_comm (a := y)]
-    omega
-theorem site_mapUspl (r : Nat) (f : Nat → Fin n) (i : Nat) (hi : i<r) :
-    siteUspl ((List.range r).map f) i = f i := by
-  have h : i < ((List.range r).map f).length := by simpa using hi
-  simp [siteUspl,List.getElem?_eq_getElem h]
-theorem map_siteUspl (x : List (Fin n)) (l : x.length=r) :
-    (List.range r).map (siteUspl x) = x := by
-  apply List.ext_getElem
-  · simp [l]
-  · intro i hi hj
-    simp [siteUspl,List.getElem?_eq_getElem hj]
-theorem walkUspl (x : List (Fin n)) (a : Block) (l : x.length=r) (u : a.length=r) :
-    x.zip a = avdWalk (List.range r) (siteUspl x) (avdRead a) := by
-  apply List.ext_getElem
-  · simp [avdWalk,l,u]
-  · intro i hi hj
-    have p : i < x.length := by simp [avdWalk] at hj; omega
-    have q : i < a.length := by omega
-    simp [avdWalk,siteUspl,avdRead,List.getElem?_eq_getElem p,List.getElem?_eq_getElem q]
-theorem product_totUspl {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ)
-    (g : γ → Int) :
-    tot (ordProduct xs ys f) g = tot xs (fun x => tot ys (fun y => g (f x y))) := by
-  induction xs <;> simp_all [tot,ordProduct,List.sum_append,Function.comp_def]
-theorem fullUspl (a : Block) (p : Profile n) :
-    placements a p = tot (wordsUspl n a.length)
-      (fun x => covered (fun v => p v + visits (x.zip a) v)) := by
-  induction a generalizing p with
-  | nil => simp [placements,wordsUspl,visits]
-  | cons a t ih =>
-    rw [placements,List.length_cons,wordsUspl,product_totUspl]
-    simp only [S,ih,List.zip_cons_cons,visits,Int.add_assoc]
-theorem tot_congrUspl {α : Type} (xs : List α) (f g : α → Int)
-    (h : ∀ x ∈ xs, f x = g x) : tot xs f = tot xs g :=
-  congrArg List.sum (List.map_congr_left h)
-theorem anchoredUspl (a : Nat) (as : Block) (len : (a::as).length = r) :
-    placements as (arc (0 : Fin n) a) = tot (anchorUspl n r) (fun x =>
-      markSV (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) (avdRead (a::as))) v)) := by
-  subst r
-  rw [fullUspl,anchorUspl,List.length_cons,Nat.succ_sub_one]
-  unfold tot
-  rw [List.map_map]
-  apply congrArg List.sum
+    obtain ⟨w,nd,hw,hu⟩ := ih
+    refine ⟨_,expand_ndPos w nd,expand_memPos k w hw,?_⟩
+    intro A f
+    have step : (List.range (k+1)).map A = A 0 :: (List.range k).map (A ∘ Nat.succ) := by
+      rw [List.range_succ_eq_map,List.map_cons,List.map_map]
+    rw [step,placements,expand_totPos,S]
+    apply congrArg (tot (List.finRange n))
+    funext a
+    rw [hu]
+    apply congrArg (tot w)
+    funext x
+    apply congrSV
+    simp only [Function.comp_apply,visits_consPos,Int.add_assoc]
+theorem placementsPos (k a : Nat) (as : List Nat) (A : Times) (l : List (Nat → Fin n))
+    (dl : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (eq : (List.range (k+1)).map A = a::as) :
+    placements as (arc (0 : Fin n) a) =
+      tot l (fun x => markSV ((∀ v,
+        2 ≤ visits ((List.range (k+1)).map fun i => (x i,A i)) v) ∧ x 0=0)) := by
+  obtain ⟨w,nd,hw,t⟩ := place_listPos (n:=n) k
+  rw [List.range_succ_eq_map,List.map_cons,List.map_map,List.cons.injEq] at eq
+  rw [← eq.1,← eq.2,t]
+  apply match_equivPos _ _ _ _ (consPos 0) (fun x => x ∘ Nat.succ) nd dl
+  · intro x hx h
+    refine ⟨(all _).mpr ?_,⟨?_,rfl⟩,?_⟩
+    · intro i hi
+      rw [consPos,ite_eq_right (show i ≠ 0 by omega)]
+      exact (hw _).mp hx _ (by omega)
+    · intro v
+      rw [visits_consPos]
+      exact h v
+    · funext i
+      simp [consPos]
+  · rintro x hx ⟨p,e⟩
+    have b : consPos 0 (x ∘ Nat.succ) = x := by rw [← e,etaPos]
+    refine ⟨(hw _).mpr ?_,?_,b⟩
+    · intro i hi
+      exact (all _).mp hx _ (Nat.succ_le_succ hi)
+    · intro v
+      have q := visits_consPos k A 0 (x ∘ Nat.succ) v
+      rw [b] at q
+      have z := p v
+      rw [q] at z
+      exact z
+end Circle
+namespace Circle
+variable {n m : Nat} [NeZero n] [NeZero m]
+def liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (z : VtxPT k g) :=
+  x z.val.1 + Fin.ofNat n z.val.2
+def readPC (k : Nat) (g : Times) (f : VtxPT k g → Fin n) (i : Nat) :=
+  if i < k+1 then f (ptPT k g i 0) else 0
+def leftPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.1 (g z.1)
+def rightPC (k : Nat) (g : Times) (z : AvdEq) := ptPT k g z.2.1 z.2.2
+theorem lift_valPC (k : Nat) (g : Times) (x : Nat → Fin n) (i u : Nat)
+    (hi : i<k+1) (hu : u ≤ g i) :
+    liftPC k g x (ptPT k g i u) = x i + Fin.ofNat n u := by
+  rw [liftPC,valPT k g i u hi hu]
+theorem lift_zeroPC (k : Nat) (g : Times) (x : Nat → Fin n) (i : Nat) (hi : i<k+1) :
+    liftPC k g x (ptPT k g i 0) = x i := by
+  rw [lift_valPC _ _ _ _ _ hi (Nat.zero_le _)]
+  simp
+theorem respect_realPC (k : Nat) (a e g : Times) (x : Nat → Fin n)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    respects (tailPT k e g) id (weightResT n a (labPT k e g)) (liftPC k g x) ↔
+    ∀ i ∈ List.range (k+1), avdEnd x g i = avdEnd x a (e i) := by
+  constructor
+  · intro h i m
+    have hi := List.mem_range.mp m
+    have t := h (ptPT k g i (g i))
+    simp only [id,tailPT,weightResT,labPT,valPT k g i (g i) hi (Nat.le_refl _),ite_true,
+      lift_valPC _ _ _ _ _ hi (Nat.le_refl _),lift_zeroPC _ _ _ _ (inRangePT _ _ p i hi)] at t
+    exact t
+  · intro h z
+    simp only [id,tailPT,weightResT,labPT]
+    by_cases eq : z.val.2 = g z.val.1
+    · rw [ite_eq_left eq,ite_eq_left eq,lift_zeroPC _ _ _ _ (inRangePT _ _ p _ z.property.1)]
+      rw [liftPC,eq]
+      exact h _ (List.mem_range.mpr z.property.1)
+    · rw [ite_eq_right eq,ite_eq_right eq,lift_valPC _ _ _ _ _ z.property.1
+          (Nat.lt_of_le_of_ne z.property.2 eq),plus_one,← assoc,cancel]
+      rfl
+theorem on_pathPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
+    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f)
+    (i u : Nat) (hi : i<k+1) (hu : u≤g i) :
+    f (ptPT k g i u) = readPC k g f i + Fin.ofNat n u := by
+  induction u with
+  | zero => simp [readPC,hi]
+  | succ u ih =>
+    have eq := p (ptPT k g i u)
+    simp only [tailPT,id,weightResT,labPT,valPT k g i u hi (by omega),
+      ite_eq_right (show u≠g i by omega)] at eq
+    rw [plus_one,← assoc,← ih (by omega),eq,cancel']
+theorem lift_readPC (k : Nat) (a e g : Times) (f : VtxPT k g → Fin n)
+    (p : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f) :
+    liftPC k g (readPC k g f) = f := by
+  funext z
+  exact (on_pathPC k a e g f p _ _ z.property.1 z.property.2).symm.trans
+    (congrArg f (selfPT k g z))
+theorem read_liftPC (k : Nat) (g : Times) (x : Nat → Fin n) (p : domainPos k x) :
+    readPC k g (liftPC k g x) = x := by
+  funext i
+  by_cases h : i<k+1
+  · exact (ite_eq_left h).trans (lift_zeroPC k g x i h)
+  · simp [readPC,h,p i (Nat.le_of_not_gt h)]
+theorem freePC (k : Nat) (e g : Times) (x : Nat → Fin n) :
+    avdFree (List.range (k+1)) x e g ↔
+      ∀ b ∈ avdList e g (List.range (k+1)),
+        liftPC k g x (leftPC k g b) ≠ liftPC k g x (rightPC k g b) := by
+  have eq (z) (hz : z ∈ avdList e g (List.range (k+1))) :
+      avdHit x g z ↔ liftPC k g x (leftPC k g z) = liftPC k g x (rightPC k g z) := by
+    obtain ⟨i,j,u⟩ := z
+    obtain ⟨hi,hj,_,hu⟩ := (avd_list_mem _ _ _ List.pairwise_lt_range _ _ _).mp hz
+    have le : u ≤ g j := by unfold avdOffset at hu; omega
+    simp only [avdHit,avdEnd,leftPC,rightPC,lift_valPC k g x i _ (List.mem_range.mp hi) (Nat.le_refl _),
+      lift_valPC k g x j _ (List.mem_range.mp hj) le]
+  exact ⟨fun a b m => mt (eq b m).mpr (a b m),fun a b m => mt (eq b m).mp (a b m)⟩
+def chartPC (k : Nat) (e g : Times) (ys : List AvdEq) (free : List (VtxPT k g)) :=
+  rootsSV (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
+    (endSV id (rightPC k g) (leftPC k g) ys) (ptPT k g 0 0::free)
+def testPC (n : Nat) [NeZero n] (k : Nat) (a e g : Times) (ys : List AvdEq) :=
+  simpleTest (endSV (tailPT k e g) (leftPC k g) (rightPC k g) ys)
+    (endSV id (rightPC k g) (leftPC k g) ys)
+    (dispSV (weightResT n a (labPT k e g)) ys)
+theorem candidatePC (k s : Nat) (a e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (l : List (Nat → Fin n)) (nd : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (free : List AvdEq → List (VtxPT k g)) (c : ∀ ys, chartPC k e g ys (free ys)) :
+    tot l (fun x => markSV
+      ((avdMatch (List.range (k+1)) x (avdEnd x a) s e g ∧ x 0=0) ∧
+        avdFree (List.range (k+1)) x e g)) =
+    tot (subsSV (avdList e g (List.range (k+1)))) (fun ys =>
+      (-1:Int)^ys.length * (markSV (testPC n k a e g ys) * (n : Int)^(free ys).length)) := by
+  obtain ⟨vs,full⟩ := allPT k g
+  obtain ⟨w,dw,aw⟩ := enumPos n vs full
+  have sieve := sieveSV _ _ (weightResT n a (labPT k e g)) (revPT k e g p)
+    (leftPC k g) (rightPC k g) (avdList e g (List.range (k+1))) (ptPT k g 0 0) free
+    (fun ys _ => c ys) w dw aw
+  refine Eq.trans ?_ sieve
+  apply match_equivPos _ _ _ _ (liftPC k g) (readPC k g) nd dw
+  · rintro x h ⟨⟨m,z⟩,b⟩
+    refine ⟨aw _,⟨⟨(respect_realPC _ _ _ _ _ p).mpr m.2.2,?_⟩,(freePC _ _ _ _).mp b⟩,
+      read_liftPC _ _ _ ((all _).mp h)⟩
+    rw [lift_zeroPC _ _ _ _ (by omega),z]
+  · rintro f _ ⟨⟨m,z⟩,b⟩
+    have u := lift_readPC k a e g f m
+    refine ⟨(all _).mpr ?_,⟨⟨⟨p,q,?_⟩,?_⟩,(freePC _ _ _ _).mpr ?_⟩,u⟩
+    · intro i hi
+      simp [readPC,Nat.not_lt_of_ge hi]
+    · apply (respect_realPC _ _ _ _ _ p).mp
+      rwa [u]
+    · simp [readPC,z]
+    · rwa [u]
+abbrev ChartPC (k : Nat) :=
+  (y : Block × Block) → List AvdEq → List (VtxPT k (avdRead y.2))
+def validPC (k s : Nat) (T : ChartPC k) :=
+  ∀ y ∈ avdCandidates k s, ∀ ys, chartPC k (avdRead y.1) (avdRead y.2) ys (T y ys)
+theorem chartsPC (k s : Nat) : ∃ T, validPC k s T := by
+  classical
+  have aux (y : Block × Block) (ys : List AvdEq) :
+      ∃ t, y ∈ avdCandidates k s → chartPC k (avdRead y.1) (avdRead y.2) ys t := by
+    by_cases m : y ∈ avdCandidates k s
+    · obtain ⟨vs,h⟩ := allPT k (avdRead y.2)
+      have p := (avd_candidate k s y m).1
+      obtain ⟨f,u⟩ := roots_existSV _ _
+        (reversibleSV _ _ (revPT k _ _ p) (leftPC k (avdRead y.2)) (rightPC k _) ys)
+          vs h (ptPT k _ 0 0)
+      exact ⟨_,fun _ => u⟩
+    · exact ⟨[],fun h => (m h).elim⟩
+  exact ⟨fun y ys => Classical.choose (aux y ys),fun y m ys => Classical.choose_spec (aux y ys) m⟩
+abbrev PolyPC := List (Int × Nat)
+def valuePC (z : Int) (l : PolyPC) := tot l (fun p => p.1 * z^p.2)
+noncomputable def termsPC (n : Nat) [NeZero n] (k s : Nat) (a : Times)
+    (T : ChartPC k) : PolyPC :=
+  (avdCandidates k s).flatMap fun y =>
+    (subsSV (avdForbidden k y)).map fun ys =>
+      ((-1:Int)^ys.length * markSV (testPC n k a (avdRead y.1) (avdRead y.2) ys),
+        (T y ys).length)
+theorem flatPC {A B : Type} (l : List A) (f : A → List B) (h : B → Int) :
+    tot (l.flatMap f) h = tot l (fun x => tot (f x) h) := by
+  induction l <;> simp_all [tot]
+theorem congrPC {A : Type} (l : List A) (f g : A → Int)
+    (e : ∀ a ∈ l, f a = g a) : tot l f = tot l g := by
+  rw [tot,tot,List.map_congr_left e]
+theorem evalPC (k s : Nat) (a : Times) (x : Nat) (xs : Block)
+    (T : ChartPC k) (c : validPC k s T) (hs : s<n)
+    (arcs : (List.range (k+1)).map a = x::xs) (mass : (x::xs).sum=2*n+s) :
+    valuePC n (termsPC n k s a T) = placements xs (arc (0 : Fin n) x) := by
+  obtain ⟨l,nd,all⟩ := enum_domainPos n k
+  rw [placementsPos k x xs a l nd all arcs]
+  have b := avd_sum k s a l hs (by rw [arcs,mass])
+  refine Eq.trans ?_ b.symm
+  rw [valuePC,termsPC,flatPC]
+  apply congrPC
+  intro y m
+  obtain ⟨p,q⟩ := avd_candidate k s y m
+  rw [candidatePC k s a _ _ p q l nd all _ (c y m)]
+  simp only [tot,List.map_map,Function.comp_def,Int.mul_assoc,avdForbidden]
+theorem invariantPC (k s : Nat) (a b : Times) (T : ChartPC k)
+    (hn : s<n) (hm : s<m) (eq : shortResT (k+1) s n m a b) :
+    termsPC n k s a T = termsPC m k s b T := by
+  unfold termsPC
+  have same {X Y : Type} (xs : List X) (f g : X → List Y)
+      (h : ∀ x ∈ xs, f x = g x) : xs.flatMap f = xs.flatMap g := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      rw [List.flatMap_cons,List.flatMap_cons,h x (by simp),ih (fun t r => h t (by simp [r]))]
+  apply same
+  intro y h
   apply List.map_congr_left
-  intro x hx
-  have len := (words_memUspl _ _ _).mp hx
-  have eq := walkUspl ((0 : Fin n)::x) (a::as) (congrArg Nat.succ len) rfl
-  simp only [Function.comp_def]
-  rw [← eq,covered_spec]
-  simp only [List.zip_cons_cons,visits]
+  intro ys _
+  obtain ⟨p,q⟩ := avd_candidate k s y h
+  have e : testPC n k a (avdRead y.1) (avdRead y.2) ys ↔
+      testPC m k b (avdRead y.1) (avdRead y.2) ys :=
+    sievePT _ _ _ p q _ _ ys a b hn hm eq
+  rw [congrSV e]
+theorem polynomialPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (hn : s<n) :
+    ∃ P : PolyPC, ∀ (m : Nat) [NeZero m] (b : Times) (x : Nat) (xs : Block),
+      s<m → shortResT (k+1) s n m a b → (List.range (k+1)).map b = x::xs →
+      (x::xs).sum=2*m+s → valuePC m P = placements xs (arc (0 : Fin m) x) := by
+  obtain ⟨T,c⟩ := chartsPC k s
+  refine ⟨termsPC n k s a T,?_⟩
+  intro m inst b x xs hm h eq z
+  rw [invariantPC k s a b T hn hm h]
+  exact evalPC k s b x xs T c hm eq z
+theorem terms_boundPC (n : Nat) [NeZero n] (k s : Nat) (a : Times) (T : ChartPC k) :
+    (termsPC n k s a T).length ≤
+      factorial (k+1) * ordChoose (s+k) k * 2^((k+1)*k/2 + k*s) := by
+  rw [termsPC,List.length_flatMap]
+  simpa only [sigma,Function.comp_def,List.length_map] using avd_bound k s
+end Circle
+namespace Circle
+variable {r n s : Nat}
+def layersLD (p : Fin r → Fin r) (c : Nat) :=
+  ∃ l : List (Fin r), l.length=c ∧ l.Nodup ∧
+    (∀ x∈l, ∀ y∈l, orbitSpl p x y → x=y) ∧
+    (∀ z, ∃ x∈l, orbitSpl p x z)
+def feasibleLD (n s c : Nat) (xs : Block) :=
+  ∃ bs ∈ partitions xs.length xs, bs.length=c ∧ sigma bs (res n)=s
+def weightSumLD (n s c : Nat) (xs : Block) :=
+  sigma ((partitions xs.length xs).filter (fun bs => decide (bs.length=c)))
+    (fun bs => if sigma bs (res n)=s then (bs.map (ordWeight n)).prod else 0)
+theorem layers_uniqueLD (p : Fin r → Fin r) {c d : Nat}
+    (h : layersLD p c) (k : layersLD p d) : c=d := by
+  classical
+  obtain ⟨l,rfl,nd,separate,cover⟩ := h
+  obtain ⟨u,rfl,du,apart,total⟩ := k
+  let f := fun x => Classical.choose (total x)
+  have tf (x) : f x∈u ∧ orbitSpl p (f x) x := Classical.choose_spec (total x)
+  have inj (x) (hx : x∈l) (y) (hy : y∈l) (e : f x=f y) : x=y := by
+    obtain ⟨z,hz,g⟩ := cover (f x)
+    have a := separate z hz x hx (orbit_transSpl g (tf x).2)
+    rw [e] at g
+    exact a.symm.trans (separate z hz y hy (orbit_transSpl g (tf y).2))
+  have perm : (l.map f).Perm u := by
+    apply nodup_permSpl (ordMap_unique f nd inj) du
+    intro z
+    constructor
+    · intro m
+      obtain ⟨x,_,rfl⟩ := List.mem_map.mp m
+      exact (tf x).1
+    · intro hz
+      obtain ⟨x,hx,t⟩ := cover z
+      exact List.mem_map.mpr ⟨x,hx,apart _ (tf x).1 _ hz (orbit_transSpl (tf x).2 t)⟩
+  simpa only [List.length_map] using perm.length_eq
+theorem ordAll_infoLD [NeZero n] (a : Times) (roots : List (Fin n)) (bs : Blocks)
+    (cs : List (OrdCycle n)) (h : ordAll a roots bs cs) :
+    cs.length = bs.length ∧ ∀ c ∈ cs, c.1 ≠ [] := by
+  induction bs generalizing roots cs with
+  | nil => cases cs <;> simp_all [ordAll]
+  | cons b bs ih =>
+    cases cs with
+    | nil => simp [ordAll] at h
+    | cons c cs =>
+      rw [ordAll] at h
+      obtain ⟨l,m⟩ := ih _ _ h.2
+      refine ⟨congrArg Nat.succ l,List.forall_mem_cons.mpr ⟨?_,m⟩⟩
+      obtain ⟨labels,w⟩ := c
+      intro e
+      change labels = [] at e
+      subst labels
+      cases b <;> simp [ordValid] at h
+def headLD (c : OrdCycle n) := c.1.headD 0
+theorem head_memLD (c : OrdCycle n) (h : c.1 ≠ []) : headLD c ∈ c.1 := by
+  unfold headLD
+  cases e : c.1 with
+  | nil => contradiction
+  | cons => simp
+theorem cycles_uniqueLD (cs : List (OrdCycle n)) (nd : (cs.flatMap Prod.fst).Nodup)
+    (h : ∀ c ∈ cs, c.1 ≠ []) : cs.Nodup := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    rw [List.flatMap_cons,List.nodup_append] at nd
+    rw [List.forall_mem_cons] at h
+    refine List.nodup_cons.mpr ⟨?_,ih nd.2.1 h.2⟩
+    intro m
+    have v := head_memLD c h.1
+    exact nd.2.2 _ v _ (List.mem_flatMap.mpr ⟨c,m,v⟩) rfl
+theorem read_layersLD (b : Nat → Fin r) (e : ∀ i : Fin r, b i.val=i)
+    (m : matchingSpl r n) (cs : List (OrdCycle n))
+    (d : ordReads (ordF b m) (ordW b m) cs)
+    (p : (cs.flatMap Prod.fst).Perm (List.range r)) (h : ∀ c ∈ cs, c.1 ≠ []) :
+    layersLD m.2.1 cs.length := by
+  have nd := p.symm.nodup List.nodup_range
+  have lt (k) (hk : k∈cs.flatMap Prod.fst) : k<r := List.mem_range.mp (p.mem_iff.mp hk)
+  let f := fun c : OrdCycle n => b (headLD c)
+  have same (c t) (hc : c∈cs) (ht : t∈cs) : orbitSpl m.2.1 (f c) (f t) ↔ c=t :=
+    ordOrbit b e m cs d nd lt c t hc ht _ _ (head_memLD c (h c hc)) (head_memLD t (h t ht))
+  refine ⟨cs.map f,List.length_map _,ordMap_unique f (cycles_uniqueLD _ nd h) ?_,?_,?_⟩
+  · intro c hc t ht eq
+    apply (same c t hc ht).mp
+    rw [eq]
+    exact orbit_reflSpl _ _
+  · intro x hx y hy orb
+    obtain ⟨c,hc,rfl⟩ := List.mem_map.mp hx
+    obtain ⟨t,ht,rfl⟩ := List.mem_map.mp hy
+    exact congrArg f ((same c t hc ht).mp orb)
+  · intro z
+    have u := p.mem_iff.mpr (List.mem_range.mpr z.isLt)
+    obtain ⟨c,hc,hz⟩ := List.mem_flatMap.mp u
+    refine ⟨f c,List.mem_map.mpr ⟨c,hc,rfl⟩,?_⟩
+    have t := (ordOrbit b e m cs d nd lt c c hc hc _ _
+      (head_memLD c (h c hc)) hz).mpr rfl
+    rwa [e] at t
+theorem match_layersLD [NeZero n] (a : Times) (hs : s<n)
+    (b : Nat → Fin r) (e : ∀ i : Fin r, b i.val=i)
+    (m : matchingSpl r n) (cs : List (OrdCycle n)) (v : cs∈ordMatches n a (List.range r) s)
+    (d : ordReads (ordF b m) (ordW b m) cs) (c : Nat) :
+    layersLD m.2.1 c ↔ cs.length=c := by
+  obtain ⟨bs,_,h,_⟩ := (ordMatches_iff _ _ _ hs _).mp v
+  have l := read_layersLD b e m cs d (ordMatches_shape _ _ _ hs _ v).1
+    (ordAll_infoLD _ _ _ _ h).2
+  exact ⟨layers_uniqueLD _ l,fun e' => e' ▸ l⟩
+theorem flat_filterLD {α β : Type} (xs : List α) (f : α → List β)
+    (p : α → Bool) (q : β → Bool) (h : ∀ x ∈ xs, ∀ y ∈ f x, q y=p x) :
+    (xs.flatMap f).filter q = (xs.filter p).flatMap f := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.flatMap_cons,List.filter_append,List.filter_cons,ih (fun y hy => h y (by simp [hy]))]
+    have e := h x (by simp)
+    by_cases t : p x=true
+    · rw [ite_eq_left t,List.flatMap_cons,List.filter_eq_self.mpr (fun y hy => (e y hy).trans t)]
+    · rw [ite_eq_right t,List.filter_eq_nil_iff.mpr (fun y hy v => t ((e y hy).symm.trans v))]
+      rfl
+theorem match_sizeLD (n : Nat) [NeZero n] (a : Times) (xs : Block) (s c : Nat)
+    (hs : s<n) (hne : xs ≠ []) :
+    ((ordMatches n a xs s).filter (fun cs => decide (cs.length=c))).length =
+      (sumPairs ((partitions (xs.map a).length (xs.map a)).filter (fun bs => decide (bs.length=c)))
+        (unscaled n (ordWeight n) s)).1 := by
+  rw [ordMatches,flat_filterLD _ _ (fun bs => decide (bs.length=c)) _ (by
+    intro bs _ cs h
+    rw [(ordAll_infoLD _ _ _ _ ((ordSolutions_iff _ _ _ hs _).mp h).1).1]),
+    List.length_flatMap,List.length_map,← ordParts_map,List.filter_map]
+  simp only [sumPairs,sigma,List.map_map,Function.comp_def,List.length_map]
+  congr 1
+  apply List.map_congr_left
+  intro bs h
+  obtain ⟨p,r⟩ := ordParts_shape _ _ _ (List.mem_filter.mp h).1
+  apply ordSolutions_size _ _ _ _ r
+  intro e
+  subst bs
+  exact hne (List.length_eq_zero_iff.mp p.length_eq.symm)
+theorem weight_scaleLD (n s c : Nat) (xs : Block) :
+    (sumPairs ((partitions xs.length xs).filter (fun bs => decide (bs.length=c)))
+      (unscaled n (ordWeight n) s)).1 = n^(c-1) * weightSumLD n s c xs := by
+  rw [weightSumLD,← sigma_mul]
+  simp only [sumPairs,sigma]
+  congr 1
+  apply List.map_congr_left
+  intro bs h
+  have e := of_decide_eq_true (List.mem_filter.mp h).2
+  unfold unscaled sigma
   split
-  · rename_i h; exact (yesSV h).symm
-  · rename_i h; exact (noSV h).symm
-theorem swapUspl {α β : Type} (xs : List α) (ys : List β) (f : α → β → Int) :
+  · simp only [e]
+  · simp
+open scoped Classical in
+theorem layers_sumLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (ms : List (matchingSpl r n)) (h : enumeratesSpl ms (admissibleSpl A s anchor)) (c : Nat) :
+    (ms.filter (fun m => decide (layersLD m.2.1 c))).length =
+      (sumPairs ((partitions r ((List.finRange r).map A)).filter (fun bs => decide (bs.length=c)))
+        (unscaled n (ordWeight n) s)).1 := by
+  have hr := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
+  let j : Fin r := ⟨0,hr⟩
+  let b := fun i => if h : i<r then (⟨i,h⟩ : Fin r) else j
+  have e (i : Fin r) : b i.val=i := by simp [b,i.isLt]
+  have ok := ordReanchor_enum A anchor j ms h
+  obtain ⟨T,perm,t⟩ := ordFin_perm hr A hs _ ok b e
+  have eq := (perm.filter (fun cs => decide (cs.length=c))).length_eq
+  have test (u) (hu : u∈ms.map (ordReanchor j)) :
+      decide ((T u).length=c) = decide (layersLD u.2.1 c) := by
+    have m := perm.mem_iff.mp (List.mem_map.mpr ⟨u,hu,rfl⟩)
+    simp only [match_layersLD _ hs b e u (T u) m (t u hu) c]
+  have ne : List.range r ≠ [] := fun g => by
+    have := congrArg List.length g
+    simp at this
+    omega
+  have equal : (List.range r).map (A ∘ b) = (List.finRange r).map A := by
+    rw [← ordFinRange]
+    simp only [List.map_map,Function.comp_def,e]
+  rw [List.filter_map,Function.comp_def,List.filter_congr test,List.length_map,List.filter_map,List.length_map,
+    match_sizeLD _ _ _ _ _ hs ne,equal,List.length_map,List.length_finRange] at eq
+  exact eq
+open scoped Classical in
+theorem layers_countLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (ms : List (matchingSpl r n)) (h : enumeratesSpl ms (admissibleSpl A s anchor)) (c : Nat) :
+    (ms.filter (fun m => decide (layersLD m.2.1 c))).length =
+      n^(c-1) * weightSumLD n s c ((List.finRange r).map A) := by
+  rw [layers_sumLD A anchor hs ms h,← weight_scaleLD,List.length_map,List.length_finRange]
+theorem weight_blockLD (n : Nat) (b : Block) : 0 < ordWeight n b := by
+  have fac (k) : 0 < factorial k := by
+    induction k with
+    | zero => exact Nat.zero_lt_one
+    | succ k ih => exact Nat.mul_pos (Nat.succ_pos k) ih
+  have pos (k t : Nat) : 0 < ordChoose (t+k) k := by
+    induction k with
+    | zero => simp [ordChoose]
+    | succ k ih =>
+      rw [Nat.add_succ,ordChoose]
+      omega
+  exact Nat.mul_pos (fac _) (pos _ _)
+theorem weight_prodLD (n : Nat) (bs : Blocks) : 0 < (bs.map (ordWeight n)).prod := by
+  induction bs with
+  | nil => exact Nat.zero_lt_one
+  | cons b bs ih => exact Nat.mul_pos (weight_blockLD _ _) ih
+theorem weight_posLD (n s c : Nat) (xs : Block) :
+    0 < weightSumLD n s c xs ↔ feasibleLD n s c xs := by
+  have positive {α : Type} (l : List α) (g : α → Nat) :
+      0 < sigma l g ↔ ∃ u∈l, 0 < g u := by
+    induction l with
+    | nil => simp [sigma]
+    | cons a l ih =>
+      change 0 < g a + sigma l g ↔ _
+      constructor
+      · intro e
+        by_cases ha : 0 < g a
+        · exact ⟨a,by simp,ha⟩
+        · obtain ⟨u,t,p⟩ := ih.mp (by omega)
+          exact ⟨u,by simp [t],p⟩
+      · rintro ⟨u,m,p⟩
+        rcases List.mem_cons.mp m with rfl|q
+        · omega
+        · have := ih.mpr ⟨u,q,p⟩
+          omega
+  rw [weightSumLD,positive]
+  constructor
+  · rintro ⟨bs,h,e⟩
+    obtain ⟨p,u⟩ := List.mem_filter.mp h
+    refine ⟨bs,p,of_decide_eq_true u,?_⟩
+    split at e
+    · assumption
+    · omega
+  · rintro ⟨bs,h,e,q⟩
+    exact ⟨bs,List.mem_filter.mpr ⟨h,decide_eq_true e⟩,by rw [ite_eq_left q]; exact weight_prodLD n bs⟩
+open scoped Classical in
+theorem layers_posLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (ms : List (matchingSpl r n)) (h : enumeratesSpl ms (admissibleSpl A s anchor)) (c : Nat) :
+    0 < (ms.filter (fun m => decide (layersLD m.2.1 c))).length ↔
+      feasibleLD n s c ((List.finRange r).map A) := by
+  rw [layers_countLD A anchor hs ms h,← weight_posLD]
+  constructor
+  · intro pos
+    apply Nat.pos_of_ne_zero
+    intro z
+    rw [z,Nat.mul_zero] at pos
+    exact Nat.lt_irrefl _ pos
+  · exact Nat.mul_pos (Nat.pow_pos (Nat.pos_of_ne_zero (NeZero.ne n)))
+theorem feasible_iffLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n) (c : Nat) :
+    feasibleLD n s c ((List.finRange r).map A) ↔
+      ∃ m : matchingSpl r n, admissibleSpl A s anchor m ∧ layersLD m.2.1 c := by
+  classical
+  obtain ⟨ms,h⟩ := matches_listSpl (n:=n) A s anchor
+  rw [← layers_posLD A anchor hs ms h c]
+  constructor
+  · intro pos
+    obtain ⟨m,t⟩ := List.exists_mem_of_length_pos pos
+    obtain ⟨e,u⟩ := List.mem_filter.mp t
+    exact ⟨m,(h.2 _).mp e,of_decide_eq_true u⟩
+  · rintro ⟨m,t,u⟩
+    exact List.length_pos_of_mem (List.mem_filter.mpr ⟨(h.2 m).mpr t,decide_eq_true u⟩)
+theorem match_feasibleLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (m : matchingSpl r n) (h : admissibleSpl A s anchor m) (c : Nat) (l : layersLD m.2.1 c) :
+    feasibleLD n s c ((List.finRange r).map A) :=
+  (feasible_iffLD A anchor hs c).mpr ⟨m,h,l⟩
+end Circle
+namespace Circle
+variable {r n s c : Nat}
+theorem splitMaxLD (p : Fin r → Fin r) (perm : ((List.finRange r).map p).Perm (List.finRange r))
+    (layers : layersLD p c) (i j : Fin r) (ne : i≠j) (same : orbitSpl p i j) :
+    layersLD (spliceSpl p i j) (c+1) := by
+  classical
+  let q := spliceSpl p i j
+  have qp : ((List.finRange r).map q).Perm (List.finRange r) :=
+    splice_permSpl List.mem_finRange (List.nodup_finRange _) perm i j
+  have diff : ¬orbitSpl q i j := splice_splitSpl p ne same
+  have symm {x y} (h : orbitSpl q x y) : orbitSpl q y x :=
+    orbit_symmSpl List.mem_finRange qp h
+  have rel (x y) : orbitSpl p x y ↔ orbitSpl q x y ∨
+      (orbitSpl q x i ∨ orbitSpl q x j) ∧ (orbitSpl q i y ∨ orbitSpl q j y) := by
+    have t := splice_classesSpl List.mem_finRange (List.nodup_finRange _) qp diff x y
+    rw [show spliceSpl q i j = p from splice_involSpl p i j] at t
+    exact t
+  obtain ⟨l,len,nd,apart,cover⟩ := layers
+  obtain ⟨u,hu,ui⟩ := cover i
+  obtain ⟨z,uz,before,left,right⟩ : ∃ z, ¬orbitSpl q u z ∧ orbitSpl p u z ∧
+      (orbitSpl q u i ∨ orbitSpl q z i) ∧ (orbitSpl q u j ∨ orbitSpl q z j) := by
+    by_cases e : orbitSpl q u i
+    · exact ⟨j,fun h => diff (orbit_transSpl (symm e) h),orbit_transSpl ui same,
+        .inl e,.inr (orbit_reflSpl _ _)⟩
+    · have j' : orbitSpl q u j := by
+        rcases (rel u i).mp ui with h|⟨h,_⟩
+        · contradiction
+        · exact h.resolve_left e
+      exact ⟨i,e,ui,.inr (orbit_reflSpl _ _),.inl j'⟩
+  have fresh (x) (hx : x∈l) : ¬orbitSpl q z x := by
+    intro h
+    have eq := apart u hu x hx (orbit_transSpl before ((rel z x).mpr (.inl h)))
+    exact uz (eq.symm ▸ symm h)
+  have new : z ∉ l := fun h => fresh z h (orbit_reflSpl _ _)
+  refine ⟨z::l,by simp [len],List.nodup_cons.mpr ⟨new,nd⟩,?_,?_⟩
+  · intro x hx y hy h
+    rcases List.mem_cons.mp hx with e | hx'
+    · subst x
+      rcases List.mem_cons.mp hy with e | hy'
+      · exact e.symm
+      · exact False.elim (fresh y hy' h)
+    · rcases List.mem_cons.mp hy with e | hy'
+      · subst y
+        exact False.elim (fresh x hx' (symm h))
+      · exact apart x hx' y hy' ((rel x y).mpr (.inl h))
+  · intro y
+    obtain ⟨x,hx,h⟩ := cover y
+    rcases (rel x y).mp h with v | ⟨_,v|v⟩
+    · exact ⟨x,List.mem_cons_of_mem _ hx,v⟩
+    · rcases left with w|w
+      · exact ⟨u,List.mem_cons_of_mem _ hu,orbit_transSpl w v⟩
+      · exact ⟨z,List.mem_cons_self,orbit_transSpl w v⟩
+    · rcases right with w|w
+      · exact ⟨u,List.mem_cons_of_mem _ hu,orbit_transSpl w v⟩
+      · exact ⟨z,List.mem_cons_self,orbit_transSpl w v⟩
+theorem boundMaxLD (xs : Block) (hs : s<n) (mass : xs.sum=2*n+s)
+    (pos : ∀ a ∈ xs, 0<a) (f : feasibleLD n s c xs) : c ≤ s+2 := by
+  obtain ⟨bs,h,len,feas⟩ := f
+  obtain ⟨p,nonempty⟩ := ordParts_shape _ _ _ h
+  have positive : ∀ a ∈ bs.map List.sum, 0 < a := by
+    intro a ha
+    obtain ⟨b,hb,rfl⟩ := List.mem_map.mp ha
+    cases b with
+    | nil => exact False.elim (nonempty _ hb rfl)
+    | cons i is =>
+      have t := pos i (p.mem_iff.mp (List.mem_flatten.mpr ⟨_,hb,List.mem_cons_self⟩))
+      rw [List.sum_cons]
+      omega
+  have total : (bs.map List.sum).sum=2*n+s := by
+    have eq (l : Blocks) : (l.map List.sum).sum = l.flatten.sum := by
+      induction l with
+      | nil => rfl
+      | cons x l ih => rw [List.map_cons,List.sum_cons,List.flatten_cons,List.sum_append,ih]
+    rw [eq,p.sum_nat,mass]
+  have eq : ((bs.map List.sum).map (fun x => x%n)).sum = s := by
+    rw [List.map_map]
+    exact feas
+  have le := (block_budget n s (by omega) _ positive total eq).2
+  rw [List.length_map,len] at le
+  omega
+theorem oneMaxLD (xs : Block) (hs : s<n) (mass : xs.sum=2*n+s) :
+    feasibleLD n s 1 xs := by
+  have h : xs≠[] := by intro e; rw [e,List.sum_nil] at mass; omega
+  have k : xs.length-1+1=xs.length := by
+    have := List.length_pos_iff.mpr h
+    omega
+  have t := unit_partSpc (xs.length-1) xs h
+  rw [k] at t
+  refine ⟨[xs],t,rfl,?_⟩
+  simp only [sigma,List.map_cons,List.map_nil,List.sum_cons,List.sum_nil,Nat.add_zero,res,
+    mass,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
+theorem existsMaxLD (xs : Block) (hs : s<n) (mass : xs.sum=2*n+s)
+    (pos : ∀ a ∈ xs, 0<a) :
+    ∃ p, 0<p ∧ p≤s+2 ∧ feasibleLD n s p xs ∧ ∀ d, feasibleLD n s d xs → d≤p := by
+  suffices ∀ k, (∀ d, feasibleLD n s d xs → d≤k) →
+      ∃ p, 0<p ∧ p≤s+2 ∧ feasibleLD n s p xs ∧ ∀ d, feasibleLD n s d xs → d≤p from
+    this (s+2) (fun _ h => boundMaxLD xs hs mass pos h)
+  intro k
+  induction k with
+  | zero =>
+    intro le
+    have := le 1 (oneMaxLD xs hs mass)
+    omega
+  | succ k ih =>
+    intro le
+    by_cases h : feasibleLD n s (k+1) xs
+    · exact ⟨k+1,Nat.succ_pos _,boundMaxLD xs hs mass pos h,h,le⟩
+    · apply ih
+      intro d hd
+      have t : d ≠ k+1 := fun e => h (e ▸ hd)
+      have := le d hd
+      omega
+theorem switchedMaxLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (m : matchingSpl r n) (ok : admissibleSpl A s anchor m) (layers : layersLD m.2.1 c)
+    (t : Fin r × Fin r) (contact : contactSpl m t) (same : orbitSpl m.2.1 t.1 t.2) :
+    ∃ m' : matchingSpl r n, m'.1=m.1 ∧ admissibleSpl A s anchor m' ∧ layersLD m'.2.1 (c+1) := by
+  obtain ⟨x,p,g⟩ := m
+  obtain ⟨i,j⟩ := t
+  obtain ⟨z,perm,mass,eq⟩ := ok
+  obtain ⟨lt,meet⟩ := contact
+  have ne : i≠j := Fin.ne_of_lt lt
+  obtain ⟨u,v,w,_⟩ := switch_matchSpl List.mem_finRange (List.nodup_finRange _)
+    A x g p s hs perm mass eq ne meet
+  exact ⟨(x,spliceSpl p i j,switchedSpl x g i j),rfl,⟨z,u,v,w⟩,
+    splitMaxLD p perm layers i j ne same⟩
+theorem externalMaxLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (m : matchingSpl r n) (ok : admissibleSpl A s anchor m) (layers : layersLD m.2.1 c)
+    (no : ¬feasibleLD n s (c+1) ((List.finRange r).map A))
+    (t : Fin r × Fin r) (contact : contactSpl m t) : ¬orbitSpl m.2.1 t.1 t.2 := by
+  intro same
+  obtain ⟨m',_,ok',layers'⟩ := switchedMaxLD A anchor hs m ok layers t contact same
+  exact no ((feasible_iffLD A anchor hs _).mpr ⟨m',ok',layers'⟩)
+theorem witnessMaxLD [NeZero n] (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
+    (mass : sigma (List.finRange r) A = 2*n+s) (pos : ∀ i, 0<A i) :
+    ∃ p, 0<p ∧ p-1≤s+1 ∧ feasibleLD n s p ((List.finRange r).map A) ∧
+      (∀ d, feasibleLD n s d ((List.finRange r).map A) → d≤p) ∧
+      0 < weightSumLD n s p ((List.finRange r).map A) ∧
+      ∃ m : matchingSpl r n, admissibleSpl A s anchor m ∧ layersLD m.2.1 p ∧
+        ∀ t, contactSpl m t → ¬orbitSpl m.2.1 t.1 t.2 := by
+  have positive : ∀ a ∈ (List.finRange r).map A, 0<a := by
+    intro a h
+    obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
+    exact pos i
+  obtain ⟨p,one,le,feas,top⟩ := existsMaxLD _ hs mass positive
+  obtain ⟨m,ok,layers⟩ := (feasible_iffLD A anchor hs p).mp feas
+  refine ⟨p,one,by omega,feas,top,(weight_posLD _ _ _ _).mpr feas,m,ok,layers,?_⟩
+  apply externalMaxLD A anchor hs m ok layers
+  intro t
+  have := top _ t
+  omega
+end Circle
+namespace Circle
+variable {k n : Nat} {g : Times}
+def valOB (z : VtxPT k g) : Fin (k+1) := ⟨z.val.1,z.property.1⟩
+theorem labelOB (k : Nat) (g : Times) (i : Fin (k+1)) (u : Nat) (hu : u ≤ g i.val) :
+    valOB (ptPT k g i.val u) = i := by
+  apply Fin.ext
+  simp [valOB,valPT k g i.val u i.isLt hu]
+theorem inverseOB (k : Nat) (e : Times)
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1))) :
+    ∃ p : Fin (k+1) → Fin (k+1), ∀ i, e (p i).val = i.val := by
+  obtain ⟨f,fp,h⟩ := avd_inverse _ _ List.nodup_range ep
+  exact ⟨fun i => ⟨f i.val,inRangePT k f fp _ i.isLt⟩,fun i =>
+    (h _ (List.mem_range.mpr i.isLt)).2⟩
+theorem permOB (k : Nat) (e : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) :
+    ((List.finRange (k+1)).map p).Perm (List.finRange (k+1)) := by
+  have inj (i j) (h : p i = p j) : i = j := by
+    apply Fin.ext
+    rw [← inv i,← inv j,h]
+  apply nodup_permSpl (nodup_mapSpl (List.nodup_finRange _) p inj) (List.nodup_finRange _)
+  intro z
+  refine ⟨fun _ => List.mem_finRange _,fun _ => ?_⟩
+  let i : Fin (k+1) := ⟨e z.val,inRangePT k e ep _ z.isLt⟩
+  exact List.mem_map.mpr ⟨i,List.mem_finRange _,
+    Fin.ext (injectPT k e ep _ _ (p i).isLt z.isLt (inv i))⟩
+theorem downOB (k : Nat) (e g : Times) (i u : Nat) (hi : i < k+1) (hu : u ≤ g i) :
+    linkSV (tailPT k e g) id (ptPT k g i u) (ptPT k g i 0) := by
+  induction u with
+  | zero => exact ⟨[],rfl⟩
+  | succ u ih =>
+    have h : u ≤ g i := Nat.le_of_lt hu
+    refine joinSV _ _ ?_ (ih h)
+    exact ⟨[ptPT k g i u],by simp [traceWalk,tailPT,valPT k g i u hi h,Nat.ne_of_lt hu]⟩
+theorem nextOB (k : Nat) (e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (inv : ∀ i, e (p i).val = i.val) (i : Fin (k+1)) :
+    linkSV (tailPT k e g) id (ptPT k g i.val 0) (ptPT k g (p i).val 0) := by
+  refine joinSV _ _ ?_ (downOB k e g _ _ (p i).isLt (Nat.le_refl _))
+  exact ⟨[ptPT k g (p i).val (g (p i).val)],by
+    simp [traceWalk,tailPT,valPT k g _ _ (p i).isLt (Nat.le_refl _),inv]⟩
+theorem edgeOB (k : Nat) (e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) (z : VtxPT k g) :
+    orbitSpl p (valOB (tailPT k e g z)) (valOB z) := by
+  by_cases h : z.val.2 = g z.val.1
+  · have step : p (valOB (tailPT k e g z)) = valOB z := by
+      apply Fin.ext
+      apply injectPT k e ep _ _ (Fin.isLt _) (Fin.isLt _)
+      rw [inv]
+      simp [valOB,tailPT,h,valPT k g _ _ (inRangePT k e ep _ z.property.1) (Nat.zero_le _)]
+    exact step ▸ orbit_nextSpl p (valOB (tailPT k e g z))
+  · have eq : valOB (tailPT k e g z) = valOB z := by
+      rw [tailPT,ite_eq_right h]
+      exact labelOB k g (valOB z) _ (Nat.lt_of_le_of_ne z.property.2 h)
+    rw [eq]
+    exact orbit_reflSpl _ _
+theorem linkOB (k : Nat) (e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) (z w : VtxPT k g) :
+    linkSV (tailPT k e g) id z w ↔ orbitSpl p (valOB z) (valOB w) := by
+  constructor
+  · rintro ⟨l,h⟩
+    induction l generalizing z with
+    | nil =>
+      rw [show z=w from h]
+      exact orbit_reflSpl _ _
+    | cons v l ih =>
+      rw [traceWalk] at h
+      rw [h.1]
+      exact orbit_transSpl (edgeOB k e g p ep inv v) (ih _ h.2)
+  · intro h
+    have descent (x : VtxPT k g) :
+        linkSV (tailPT k e g) id x (ptPT k g (valOB x).val 0) := by
+      have c := downOB k e g _ _ x.property.1 x.property.2
+      rw [selfPT] at c
+      exact c
+    have path := h (fun i => linkSV (tailPT k e g) id z (ptPT k g i.val 0))
+      (descent z) (fun i u => joinSV _ _ u (nextOB k e g p inv i))
+    exact joinSV _ _ path (revPT k e g ep _ _ (descent w))
+theorem nilOB {V E A : Type} (t h : E → V) (u v : A → V) (x y : V) :
+    linkSV (endSV t u v []) (endSV h v u []) x y ↔ linkSV t h x y := by
+  refine ⟨?_,injectSV _ _ _ _ _ _ _⟩
+  rintro ⟨w,hx⟩
+  induction w generalizing x with
+  | nil => exact ⟨[],hx⟩
+  | cons e w ih =>
+    rcases e with a|⟨⟨b,m⟩,_⟩
+    · rw [traceWalk] at hx
+      obtain ⟨l,r⟩ := ih _ hx.2
+      exact ⟨a::l,by rw [traceWalk]; exact ⟨hx.1,r⟩⟩
+    · exact False.elim (List.not_mem_nil m)
+theorem rootsOB (k : Nat) (e g : Times) (free : List (VtxPT k g))
+    (c : chartPC k e g [] free) :
+    rootsSV (tailPT k e g) id (ptPT k g 0 0::free) := by
+  simpa only [chartPC,rootsSV,nilOB] using c
+theorem layersOB (k : Nat) (e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) (free : List (VtxPT k g))
+    (c : chartPC k e g [] free) : layersLD p (free.length+1) := by
+  obtain ⟨nd,apart,all⟩ := rootsOB k e g free c
+  refine ⟨(ptPT k g 0 0::free).map valOB,by simp,ordMap_unique _ nd ?_,?_,?_⟩
+  · intro z hz w hw eq
+    apply apart _ hz _ hw
+    rw [linkOB k e g p ep inv,eq]
+    exact orbit_reflSpl _ _
+  · intro i hi j hj h
+    obtain ⟨z,hz,rfl⟩ := List.mem_map.mp hi
+    obtain ⟨w,hw,rfl⟩ := List.mem_map.mp hj
+    exact congrArg valOB (apart _ hz _ hw ((linkOB _ _ _ p ep inv _ _).mpr h))
+  · intro i
+    obtain ⟨z,hz,h⟩ := all (ptPT k g i.val 0)
+    refine ⟨_,List.mem_map.mpr ⟨z,hz,rfl⟩,?_⟩
+    have a := (linkOB _ _ _ p ep inv _ _).mp h
+    rwa [labelOB k g i 0 (Nat.zero_le _)] at a
+theorem matchOB [NeZero n] (k s : Nat) (a e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) (x : Nat → Fin n) :
+    avdMatch (List.range (k+1)) x (avdEnd x a) s e g ∧ x 0 = 0 ↔
+    admissibleSpl (a ∘ Fin.val) s 0 (x ∘ Fin.val,p,g ∘ Fin.val) := by
+  have sl : ((List.range (k+1)).map g).sum = sigma (List.finRange (k+1)) (g ∘ Fin.val) := by
+    rw [sigma,← ordFinRange,List.map_map]
+  constructor
+  · rintro ⟨⟨_,q,h⟩,z⟩
+    refine ⟨z,permOB k e p ep inv,sl.symm.trans q,?_⟩
+    intro i
+    have t := h _ (List.mem_range.mpr (p i).isLt)
+    rw [inv] at t
+    exact t.symm
+  · rintro ⟨z,_,q,h⟩
+    refine ⟨⟨ep,sl.trans q,?_⟩,z⟩
+    intro j hj
+    let i : Fin (k+1) := ⟨e j,inRangePT k e ep j (List.mem_range.mp hj)⟩
+    have eq := injectPT k e ep _ _ (p i).isLt (List.mem_range.mp hj) (inv i)
+    have r : avdEnd x g (p i).val = avdEnd x a (e j) := (h i).symm
+    rwa [eq] at r
+theorem subsetOB {A : Type} (xs ys : List A) (h : ys ∈ subsSV xs) : ys ⊆ xs := by
+  induction xs generalizing ys with
+  | nil => simp [subsSV] at h; simp [h]
+  | cons x xs ih =>
+    rw [subsSV,List.mem_append] at h
+    rcases h with a|b
+    · exact fun _ m => List.mem_cons_of_mem _ (ih _ a m)
+    obtain ⟨u,hu,rfl⟩ := List.mem_map.mp b
+    exact List.cons_subset.mpr ⟨List.mem_cons_self,fun _ m => List.mem_cons_of_mem _ (ih _ hu m)⟩
+theorem compareOB (k : Nat) (e g : Times)
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (ys : List AvdEq) (free0 free : List (VtxPT k g))
+    (c0 : chartPC k e g [] free0) (c : chartPC k e g ys free) :
+    free.length ≤ free0.length ∧ (free.length = free0.length →
+      ∀ z ∈ ys, linkSV (tailPT k e g) id (leftPC k g z) (rightPC k g z)) := by
+  simpa using supergraphSV _ _ _ _ _ _ _ (rootsOB k e g free0 c0) c (revPT k e g ep)
+theorem lengthOB (k : Nat) (e g : Times)
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (ys : List AvdEq) (free0 free : List (VtxPT k g))
+    (c0 : chartPC k e g [] free0) (c : chartPC k e g ys free) :
+    free.length ≤ free0.length :=
+  (compareOB k e g ep ys free0 free c0 c).1
+theorem assignmentOB [NeZero n] (k s : Nat) (a e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (inv : ∀ i, e (p i).val = i.val)
+    (ys : List AvdEq) (free : List (VtxPT k g)) (c : chartPC k e g ys free)
+    (test : testPC n k a e g ys) :
+    ∃ f : VtxPT k g → Fin n, respects (tailPT k e g) id (weightResT n a (labPT k e g)) f ∧
+      f (ptPT k g 0 0) = 0 ∧ (∀ z ∈ ys, f (leftPC k g z) = f (rightPC k g z)) ∧
+      admissibleSpl (a ∘ Fin.val) s 0 (readPC k g f ∘ Fin.val,p,g ∘ Fin.val) := by
+  obtain ⟨f,⟨r,u⟩,_⟩ := rootedSV _ _ _
+    (reversibleSV _ _ (revPT k e g ep) _ _ _) test _ c (fun _ => 0)
+  obtain ⟨hf,eq⟩ := (respectSV _ _ _ _ _ _ _).mp r
+  have anchor : f (ptPT k g 0 0) = 0 := u _ List.mem_cons_self (by simp)
+  refine ⟨f,hf,anchor,eq,(matchOB k s a e g p ep inv _).mp ⟨⟨ep,q,?_⟩,?_⟩⟩
+  · apply (respect_realPC k a e g _ ep).mp
+    rw [lift_readPC k a e g f hf]
+    exact hf
+  · simp [readPC,anchor]
+theorem witnessOB [NeZero n] (k s : Nat) (a e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (inv : ∀ i, e (p i).val = i.val)
+    (ys : List AvdEq) (free : List (VtxPT k g)) (c : chartPC k e g ys free)
+    (test : testPC n k a e g ys) :
+    ∃ x : Fin (k+1) → Fin n, admissibleSpl (a ∘ Fin.val) s 0 (x,p,g ∘ Fin.val) := by
+  obtain ⟨f,_,_,_,m⟩ := assignmentOB k s a e g p ep q inv ys free c test
+  exact ⟨_,m⟩
+theorem contactOB [NeZero n] (k : Nat) (a e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (inv : ∀ i, e (p i).val = i.val) (f : VtxPT k g → Fin n)
+    (hf : respects (tailPT k e g) id (weightResT n a (labPT k e g)) f)
+    (z : AvdEq) (m : z ∈ avdList e g (List.range (k+1)))
+    (eq : f (leftPC k g z) = f (rightPC k g z))
+    (link : linkSV (tailPT k e g) id (leftPC k g z) (rightPC k g z)) :
+    ∃ t, contactSpl (readPC k g f ∘ Fin.val,p,g ∘ Fin.val) t ∧ orbitSpl p t.1 t.2 := by
+  obtain ⟨i,j,u⟩ := z
+  obtain ⟨hi,hj,hji,off⟩ := (avd_list_mem _ _ _ List.pairwise_lt_range _ _ _).mp m
+  have hu : u ≤ g j := by unfold avdOffset at off; omega
+  let I : Fin (k+1) := ⟨i,List.mem_range.mp hi⟩
+  let J : Fin (k+1) := ⟨j,List.mem_range.mp hj⟩
+  change f (ptPT k g i (g i)) = f (ptPT k g j u) at eq
+  rw [on_pathPC k a e g f hf i _ I.isLt (Nat.le_refl _),
+    on_pathPC k a e g f hf j u J.isLt hu] at eq
+  refine ⟨(J,I),⟨hji,u,g i,hu,Nat.le_refl _,eq.symm⟩,?_⟩
+  have h := (linkOB k e g p ep inv _ _).mp (revPT k e g ep _ _ link)
+  change orbitSpl p (valOB (ptPT k g J.val u)) (valOB (ptPT k g I.val (g i))) at h
+  rw [labelOB k g J u hu,labelOB k g I _ (Nat.le_refl _)] at h
+  exact h
+theorem internalOB [NeZero n] (k s : Nat) (a e g : Times) (p : Fin (k+1) → Fin (k+1))
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (inv : ∀ i, e (p i).val = i.val)
+    (ys : List AvdEq) (free0 free : List (VtxPT k g))
+    (c0 : chartPC k e g [] free0) (c : chartPC k e g ys free) (test : testPC n k a e g ys)
+    (sub : ys ⊆ avdList e g (List.range (k+1))) (ne : ys ≠ []) (len : free.length = free0.length) :
+    ∃ (x : Fin (k+1) → Fin n) (t : Fin (k+1) × Fin (k+1)), admissibleSpl (a ∘ Fin.val) s 0 (x,p,g ∘ Fin.val) ∧
+      contactSpl (x,p,g ∘ Fin.val) t ∧ orbitSpl p t.1 t.2 := by
+  obtain ⟨z,hz⟩ := List.exists_mem_of_ne_nil ys ne
+  obtain ⟨f,hf,_,eq,adm⟩ := assignmentOB k s a e g p ep q inv ys free c test
+  have h := (compareOB k e g ep ys free0 free c0 c).2 len z hz
+  obtain ⟨t,ct,orb⟩ := contactOB k a e g p ep inv f hf z (sub hz) (eq z hz) h
+  exact ⟨_,t,adm,ct,orb⟩
+end Circle
+namespace Circle
+variable {k n : Nat} [NeZero n]
+theorem empty_chartCL (k s : Nat) (a e g : Times)
+    (p : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (l : List (Nat → Fin n)) (nd : l.Nodup) (all : ∀ x, x ∈ l ↔ domainPos k x)
+    (free : List (VtxPT k g)) (c : chartPC k e g [] free) :
+    tot l (fun x => markSV
+      (avdMatch (List.range (k+1)) x (avdEnd x a) s e g ∧ x 0=0)) =
+    markSV (testPC n k a e g []) * (n : Int)^free.length := by
+  obtain ⟨vs,full⟩ := allPT k g
+  obtain ⟨w,dw,aw⟩ := enumPos n vs full
+  have sieve := sieveSV _ _ (weightResT n a (labPT k e g)) (revPT k e g p)
+    (leftPC k g) (rightPC k g) [] (ptPT k g 0 0) (fun _ => free)
+    (by intro ys h; simp [subsSV] at h; subst ys; exact c) w dw aw
+  simp only [subsSV,List.not_mem_nil,false_implies,implies_true,and_true,tc,tn,
+    List.length_nil,Int.pow_zero,Int.one_mul,Int.add_zero] at sieve
+  refine Eq.trans ?_ sieve
+  apply match_equivPos _ _ _ _ (liftPC k g) (readPC k g) nd dw
+  · rintro x h ⟨m,z⟩
+    refine ⟨aw _,⟨(respect_realPC _ _ _ _ _ p).mpr m.2.2,?_⟩,
+      read_liftPC _ _ _ ((all _).mp h)⟩
+    rw [lift_zeroPC _ _ _ _ (by omega),z]
+  · rintro f _ ⟨m,z⟩
+    have u := lift_readPC k a e g f m
+    refine ⟨(all _).mpr ?_,⟨⟨p,q,?_⟩,?_⟩,u⟩
+    · intro i hi
+      simp [readPC,Nat.not_lt_of_ge hi]
+    · apply (respect_realPC _ _ _ _ _ p).mp
+      rwa [u]
+    · simp [readPC,z]
+def alignedCL (y : Block × Block) (m : matchingSpl (k+1) n) :=
+  (∀ i, avdRead y.1 (m.2.1 i).val = i.val) ∧
+    (avdRead y.2 ∘ Fin.val : Fin (k+1) → Nat) = m.2.2
+theorem aligned_uniqueCL (k s : Nat) (a : Times) (m : matchingSpl (k+1) n)
+    (h : admissibleSpl (a ∘ Fin.val) s 0 m)
+    (y z : Block × Block) (hy : y ∈ avdCandidates k s) (hz : z ∈ avdCandidates k s)
+    (dy : alignedCL y m) (dz : alignedCL z m) : y=z := by
+  obtain ⟨iy,gy,_,_⟩ := avd_candidates_data k s y hy
+  obtain ⟨iz,gz,_,_⟩ := avd_candidates_data k s z hz
+  apply Prod.ext
+  · rw [← iy,← iz]
+    apply List.map_congr_left
+    intro i hi
+    let j : Fin (k+1) := ⟨i,List.mem_range.mp hi⟩
+    obtain ⟨v,_,eq⟩ := List.mem_map.mp (h.2.1.mem_iff.mpr (List.mem_finRange j))
+    have de := (dy.1 v).trans (dz.1 v).symm
+    rw [eq] at de
+    exact de
+  · rw [← gy,← gz]
+    apply List.map_congr_left
+    intro i hi
+    exact congrFun (dy.2.trans dz.2.symm) ⟨i,List.mem_range.mp hi⟩
+theorem aligned_existsCL (k s : Nat) (a : Times) (m : matchingSpl (k+1) n)
+    (h : admissibleSpl (a ∘ Fin.val) s 0 m) :
+    ∃ y ∈ avdCandidates k s, alignedCL y m := by
+  let b (i : Nat) := Fin.ofNat (k+1) i
+  have bi (i : Fin (k+1)) : b i.val = i := Fin.ext (Nat.mod_eq_of_lt i.isLt)
+  have d := ordLower (Nat.zero_lt_succ k) b bi _ m h
+  obtain ⟨e,p,inv⟩ := avd_inverse _ _ List.nodup_range d.1
+  let g := fun i => (ordW b m i).2
+  refine ⟨((List.range (k+1)).map e,(List.range (k+1)).map g),
+    (avd_candidates_mem _ _ _).mpr ⟨p,by simp,d.2.1⟩,?_,?_⟩
+  · intro i
+    rw [avd_read_map _ _ _ (List.mem_range.mpr (m.2.1 i).isLt)]
+    have t := (inv _ (List.mem_range.mpr i.isLt)).1
+    simpa only [ordF,bi] using t
+  · funext i
+    simp only [Function.comp_apply,avd_read_map _ _ _ (List.mem_range.mpr i.isLt),g,ordW,bi]
+def extendCL (x : Fin (k+1) → Fin n) (i : Nat) : Fin n :=
+  if h : i < k+1 then x ⟨i,h⟩ else 0
+theorem extend_specCL (x : Fin (k+1) → Fin n) :
+    domainPos k (extendCL x) ∧ extendCL x ∘ Fin.val = x := by
+  constructor
+  · intro i h
+    simp [extendCL,Nat.not_lt_of_ge h]
+  · funext i
+    simp [extendCL,i.isLt]
+theorem extend_idCL (x : Nat → Fin n) (h : domainPos k x) :
+    extendCL (k:=k) (x ∘ Fin.val) = x := by
+  funext i
+  unfold extendCL
+  split
+  · rfl
+  · rename_i y
+    exact (h i (Nat.le_of_not_lt y)).symm
+theorem aligned_countCL (k s : Nat) (a : Times) (y : Block × Block)
+    (hy : y ∈ avdCandidates k s)
+    (ms : List (matchingSpl (k+1) n)) (h : enumeratesSpl ms (admissibleSpl (a ∘ Fin.val) s 0))
+    (free : List (VtxPT k (avdRead y.2)))
+    (ch : chartPC k (avdRead y.1) (avdRead y.2) [] free) :
+    tot ms (fun m => markSV (alignedCL y m)) =
+      markSV (testPC n k a (avdRead y.1) (avdRead y.2) []) * (n : Int)^free.length := by
+  obtain ⟨ep,q⟩ := avd_candidate k s y hy
+  obtain ⟨p,inv⟩ := inverseOB _ _ ep
+  obtain ⟨l,nd,all⟩ := enum_domainPos n k
+  rw [← empty_chartCL k s a _ _ ep q l nd all _ ch]
+  symm
+  let f (x : Nat → Fin n) : matchingSpl (k+1) n :=
+    (x ∘ Fin.val,p,avdRead y.2 ∘ Fin.val)
+  apply match_equivPos _ _ _ _ f (fun m => extendCL m.1) nd h.1
+  · intro x hx m
+    exact ⟨(h.2 _).mpr ((matchOB _ _ _ _ _ _ ep inv _).mp m),
+      ⟨inv,rfl⟩,extend_idCL x ((all x).mp hx)⟩
+  · intro m hm d
+    obtain ⟨dom,ex⟩ := extend_specCL m.1
+    have mp : p = m.2.1 := by
+      funext i
+      exact Fin.ext (injectPT _ _ ep _ _ (p i).isLt (m.2.1 i).isLt
+        ((inv i).trans (d.1 i).symm))
+    have eq : f (extendCL m.1) = m := Prod.ext ex (Prod.ext mp d.2)
+    refine ⟨(all _).mpr dom,(matchOB _ _ _ _ _ _ ep inv _).mpr ?_,eq⟩
+    change admissibleSpl (a ∘ Fin.val) s 0 (f (extendCL m.1))
+    rw [eq]
+    exact (h.2 _).mp hm
+theorem layer_of_matchCL (k s c : Nat) (a : Times) (m : matchingSpl (k+1) n)
+    (h : admissibleSpl (a ∘ Fin.val) s 0 m) :
+    tot (avdCandidates k s) (fun y => markSV (alignedCL y m ∧ layersLD m.2.1 c)) =
+      markSV (layersLD m.2.1 c) := by
+  by_cases t : layersLD m.2.1 c
+  · rw [yesSV t]
+    obtain ⟨y,hy,d⟩ := aligned_existsCL _ _ _ _ h
+    exact singleSV _ _ (avd_candidates_unique _ _) y hy ⟨d,t⟩ (fun z hz f =>
+      aligned_uniqueCL _ _ _ _ h _ _ hz hy f.1 d)
+  · rw [noSV t]
+    suffices ∀ l, tot l (fun y => markSV (alignedCL y m ∧ layersLD m.2.1 c)) = 0 from this _
+    intro l
+    induction l with
+    | nil => rfl
+    | cons y l ih => rw [tc,noSV (fun p => t p.2),ih,Int.zero_add]
+theorem layer_of_candidateCL (k s c : Nat) (a : Times) (y : Block × Block)
+    (hy : y ∈ avdCandidates k s)
+    (ms : List (matchingSpl (k+1) n)) (h : enumeratesSpl ms (admissibleSpl (a ∘ Fin.val) s 0))
+    (free : List (VtxPT k (avdRead y.2)))
+    (ch : chartPC k (avdRead y.1) (avdRead y.2) [] free) :
+    tot ms (fun m => markSV (alignedCL y m ∧ layersLD m.2.1 c)) =
+      (n : Int)^(c-1) *
+        markSV (testPC n k a (avdRead y.1) (avdRead y.2) [] ∧ free.length+1=c) := by
+  have layer (m : matchingSpl (k+1) n) (d : alignedCL y m) : layersLD m.2.1 (free.length+1) :=
+    layersOB _ _ _ _ (avd_candidate _ _ _ hy).1 d.1 _ ch
+  by_cases b : free.length+1=c
+  · subst c
+    rw [Nat.succ_sub_one,congrSV (and_iff_left rfl),Int.mul_comm,
+      ← aligned_countCL k s a y hy ms h free ch]
+    apply congrPC
+    intro m _
+    exact congrSV (and_iff_left_of_imp (layer m))
+  · rw [noSV (fun p => b p.2),Int.mul_zero]
+    have no (m : matchingSpl (k+1) n) : ¬ (alignedCL y m ∧ layersLD m.2.1 c) :=
+      fun m' => b (layers_uniqueLD _ (layer m m'.1) m'.2)
+    clear h
+    induction ms with
+    | nil => rfl
+    | cons m ms ih => rw [tc,noSV (no m),ih,Int.zero_add]
+theorem interchangeCL {A B : Type} (xs : List A) (ys : List B) (f : A → B → Int) :
     tot xs (fun x => tot ys (f x)) = tot ys (fun y => tot xs (fun x => f x y)) := by
   induction xs with
   | nil =>
@@ -7413,1450 +7860,252 @@ theorem swapUspl {α β : Type} (xs : List α) (ys : List β) (f : α → β →
     rw [tc,ih]
     clear ih
     induction ys <;> simp_all only [tn,tc] <;> omega
-theorem countUspl {α β : Type} (xs : List α) (ys : List β) (P : α → Prop) (R : α → β → Prop)
-    (nx : xs.Nodup) (ny : ys.Nodup)
-    (row : ∀ x ∈ xs, P x ↔ ∃ y ∈ ys, R x y)
-    (uniq : ∀ x ∈ xs, ∀ y ∈ ys, ∀ z ∈ ys, R x y → R x z → y=z)
-    (col : ∀ y ∈ ys, ∃ x ∈ xs, R x y ∧ ∀ z ∈ xs, R z y → z=x) :
-    tot xs (fun x => markSV (P x)) = (ys.length : Int) := by
-  have u : tot xs (fun x => markSV (P x)) =
-      tot xs (fun x => tot ys (fun y => markSV (R x y))) := by
-    apply tot_congrUspl
-    intro x hx
-    by_cases p : P x
-    · obtain ⟨y,hy,q⟩ := (row x hx).mp p
-      rw [yesSV p]
-      exact (singleSV _ _ ny y hy q (fun z hz h => uniq x hx z hz y hy h q)).symm
-    · rw [noSV p]
-      have t (y) (hy : y ∈ ys) : markSV (R x y) = 0 :=
-        noSV (fun h => p ((row x hx).mpr ⟨y,hy,h⟩))
-      rw [tot_congrUspl _ _ (fun _ => 0) t]
-      clear t col row uniq ny
-      induction ys with
-      | nil => rfl
-      | cons y ys ih => rw [tc,Int.zero_add,← ih]
-  have one (y) (hy : y ∈ ys) : tot xs (fun x => markSV (R x y)) = 1 := by
-    obtain ⟨x,hx,q,d⟩ := col y hy
-    exact singleSV _ (fun x => R x y) nx x hx q d
-  rw [u,swapUspl xs ys (fun x y => markSV (R x y)),tot_congrUspl _ _ (fun _ => 1) one]
-  clear one col row uniq ny u
-  induction ys with
-  | nil => rfl
-  | cons y ys ih => rw [tc,List.length_cons,Int.natCast_add,ih,Int.add_comm]; rfl
-theorem fin_readUspl {α : Type} (A : Fin r → α) (f : Nat → α)
-    (e : (List.range r).map f = (List.finRange r).map A) (i : Fin r) : f i.val=A i := by
-  rw [← ordFinRange,List.map_map] at e
-  exact List.map_inj_left.mp e _ (List.mem_finRange _)
-theorem fin_walkUspl (A : Fin r → Nat) (x : List (Fin n)) :
-    avdWalk (List.range r) (siteUspl x) (avdRead ((List.finRange r).map A)) =
-      (List.finRange r).map (fun i => (siteUspl x i.val, A i)) := by
-  have l : ((List.finRange r).map A).length = r := by simp
-  rw [avdWalk,← ordFinRange,List.map_map]
-  apply List.map_congr_left
-  intro i _
-  exact Prod.ext rfl (fin_readUspl A _ (avd_read _ _ l) i)
-theorem fin_siteUspl (y : Fin r → Fin n) (i : Fin r) :
-    siteUspl ((List.finRange r).map y) i.val = y i :=
-  fin_readUspl _ _ (map_siteUspl _ (by simp)) i
-theorem fin_headUspl (r : Nat) (hr : 0<r) (A : Fin r → Nat) :
-    A ⟨0,hr⟩ :: (((List.finRange r).map A).drop 1) = (List.finRange r).map A := by
-  have eq := fin_readUspl A _ (avd_read _ _ (by simp)) ⟨0,hr⟩
-  have l : ((List.finRange r).map A).length = r := by simp
-  generalize (List.finRange r).map A = b at *
-  cases b with
-  | nil => simp at l; omega
-  | cons y ys => simp [avdRead] at eq; simp [eq]
-theorem placementsUspl (r : Nat) (hr : 0<r) (A : Fin r → Nat) (xs : List (Fin r → Fin n))
-    (enum : enumeratesSpl xs (fun x => x ⟨0,hr⟩=0 ∧
-      ∀ v, 2 ≤ visits ((List.finRange r).map (fun i => (x i,A i))) v)) :
-    placements (((List.finRange r).map A).drop 1) (arc (0 : Fin n) (A ⟨0,hr⟩)) =
-      (xs.length : Int) := by
-  rw [anchoredUspl _ _ (show (A ⟨0,hr⟩ :: (((List.finRange r).map A).drop 1)).length=r by
-    rw [fin_headUspl]; simp),fin_headUspl]
-  let R := fun (x : List (Fin n)) (y : Fin r → Fin n) => x=(List.finRange r).map y
-  apply countUspl _ _ _ R (anchor_uniqueUspl _ _) enum.1
-  · intro x hx
-    obtain ⟨sz,z⟩ := (anchor_memUspl hr _).mp hx
-    rw [fin_walkUspl]
-    constructor
-    · intro h
-      refine ⟨fun i => siteUspl x i.val,(enum.2 _).mpr ⟨z,h⟩,?_⟩
-      have e := map_siteUspl x sz
-      rw [← ordFinRange,List.map_map] at e
-      exact e.symm
-    · rintro ⟨y,hy,t⟩
-      rw [show x=(List.finRange r).map y from t]
-      simpa only [fin_siteUspl] using ((enum.2 _).mp hy).2
-  · intro x _ y _ z _ h k
-    have e : (List.finRange r).map y = (List.finRange r).map z := Eq.trans (Eq.symm h) k
-    exact funext (fun i => List.map_inj_left.mp e _ (List.mem_finRange _))
-  · intro y hy
-    refine ⟨(List.finRange r).map y,(anchor_memUspl hr _).mpr ⟨by simp,?_⟩,rfl,fun _ _ e => e⟩
-    exact (fin_siteUspl y ⟨0,hr⟩).trans ((enum.2 y).mp hy).1
-def readsUspl (x : List (Fin n)) (cs : List (OrdCycle n)) :=
-  ∃ f g : Times, ordReads f (fun i => (siteUspl x i,g i)) cs
-theorem rowUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (x : List (Fin n)) (hx : x ∈ anchorUspl n r) :
-    (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) a) v) ↔
-      ∃ cs ∈ ordMatches n a (List.range r) s, readsUspl x cs := by
-  rw [avd_ord _ _ _ _ hs mass ((anchor_memUspl hr _).mp hx).2]
-  constructor
-  · rintro ⟨f,g,m⟩
-    obtain ⟨cs,h,u⟩ := (ordLabelled_iff _ _ _ hs _ _).mp m
-    exact ⟨cs,h,f,g,u⟩
-  · rintro ⟨cs,h,f,g,u⟩
-    exact ⟨f,g,(ordLabelled_iff _ _ _ hs _ _).mpr ⟨cs,h,u⟩⟩
-theorem uniqueUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false)
-    (x : List (Fin n)) (cs ds : List (OrdCycle n))
-    (h : cs ∈ ordMatches n a (List.range r) s) (k : ds ∈ ordMatches n a (List.range r) s)
-    (p : readsUspl x cs) (q : readsUspl x ds) : cs=ds := by
-  obtain ⟨f,g,u⟩ := p
-  obtain ⟨f',g',v⟩ := q
-  have eq := avd_ord_unique _ (siteUspl x) a _ hs mass
-    (fun _ _ m => (disjointUspl _ _ hr hs no _ _ m).2) f g f' g'
-    ((ordLabelled_iff _ _ _ hs _ _).mpr ⟨cs,h,u⟩)
-    ((ordLabelled_iff _ _ _ hs _ _).mpr ⟨ds,k,v⟩)
-  apply ordReads_unique _ _ _ hs List.nodup_range _ _ h k _ _ u
-  apply (ordReads_agree _ _ _ hs _ k _ _ _ _ v).mpr
-  intro i hi
-  obtain ⟨e,t⟩ := eq i (List.mem_range.mp hi)
-  exact ⟨e.symm,Prod.ext rfl t.symm⟩
-theorem columnUspl (a : Times) (hr : 0<r) (hs : s<n) (cs : List (OrdCycle n))
-    (h : cs ∈ ordMatches n a (List.range r) s) :
-    ∃ x ∈ anchorUspl n r, readsUspl x cs ∧ ∀ y ∈ anchorUspl n r, readsUspl y cs → y=x := by
-  obtain ⟨f,w,m,u⟩ := ordReads_exists _ _ _ hs List.nodup_range _ h
-  let z := fun i => (w i).1
-  have root : z 0=0 := by
-    have t := m.2.2.1
-    cases r with
-    | zero => omega
-    | succ k =>
-      simp only [List.range_succ_eq_map,ordRoot,List.mem_singleton] at t
-      exact t
-  refine ⟨(List.range r).map z,(anchor_memUspl hr _).mpr ⟨by simp,?_⟩,⟨f,fun i => (w i).2,?_⟩,?_⟩
-  · rw [site_mapUspl _ _ _ hr,root]
-  · apply (ordReads_agree _ _ _ hs _ h _ _ _ _ u).mpr
-    intro i hi
-    exact ⟨rfl,Prod.ext (site_mapUspl _ z _ (List.mem_range.mp hi)).symm rfl⟩
-  · rintro y hy ⟨f',g',v⟩
-    have e := (ordReads_agree _ _ _ hs _ h _ _ _ _ u).mp v
-    refine (map_siteUspl y ((anchor_memUspl hr _).mp hy).1).symm.trans ?_
-    exact List.map_congr_left (fun i hi => (congrArg Prod.fst (e i hi).2).symm)
-theorem match_countUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false) :
-    tot (anchorUspl n r) (fun x => markSV
-      (∀ v, 2 ≤ visits (avdWalk (List.range r) (siteUspl x) a) v)) =
-      ((ordMatches n a (List.range r) s).length : Int) := by
-  apply countUspl _ _ _ readsUspl (anchor_uniqueUspl _ _) (ordMatches_unique _ _ _ List.nodup_range hs)
-    (rowUspl _ hr hs mass) _ (columnUspl _ hr hs)
-  exact fun x _ cs h ds k => uniqueUspl _ hr hs mass no x cs ds h k
-theorem chooseUspl (m k : Nat) : ordChoose m k = chooseSpc m k := by
-  induction m generalizing k with
-  | zero => cases k <;> rfl
-  | succ m ih => cases k <;> simp [ordChoose,chooseSpc,ih]
-theorem singleUspl (a : Times) (hr : 0<r) (hs : s<n)
-    (mass : ((List.range r).map a).sum = 2*n+s)
-    (no : splitSpc n s ((List.range r).map a) = false) :
-    (ordMatches n a (List.range r) s).length =
-      factorial (r-1) * chooseSpc (s+r-1) (r-1) := by
-  have ne : List.range r ≠ [] := List.ne_nil_of_mem (List.mem_range.mpr hr)
-  have res' : res n ((List.range r).map a) = s := by
-    rw [res,mass,Nat.mul_comm 2,Nat.mul_add_mod,Nat.mod_eq_of_lt hs]
-  rw [ordMatches_size _ _ _ ne,nosplit_sumSpc _ _ _ _ hs mass no]
-  simp only [ordWeight,List.length_map,List.length_range,res',chooseUspl,
-    show s+(r-1) = s+r-1 by omega]
-theorem baselineUspl (n r s : Nat) [NeZero n] (hr : 3 ≤ r) (hs : s<n)
-    (a : Nat) (as : Block) (mem : a::as ∈ admSpc n r s)
-    (no : splitSpc n s (a::as) = false) :
-    placements as (arc (0 : Fin n) a) =
-      (↑(factorial (r-1) * chooseSpc (s+r-1) (r-1)) : Int) := by
-  obtain ⟨sz,mass,_⟩ := (admSpc_iff _ _ _ _).mp mem
-  have p : 0<r := by omega
-  have e := avd_read _ _ sz
-  have t := (congrArg List.sum e).trans mass
-  have u : splitSpc n s ((List.range r).map (avdRead (a::as))) = false := by rw [e,no]
-  rw [anchoredUspl _ _ sz,match_countUspl _ p hs t u,singleUspl _ p hs t u]
+theorem scaleCL {A : Type} (l : List A) (f : A → Int) (d : Int) :
+    tot l (fun x => d * f x) = d * tot l f := by
+  induction l with
+  | nil => simp
+  | cons x xs ih => rw [tc,tc,ih,Int.mul_add]
+open scoped Classical in
+theorem candidate_layerCL (n : Nat) [NeZero n] (k s c : Nat) (a : Times)
+    (T : ChartPC k) (hs : s<n) (hc : 1≤c) (cT : validPC k s T) :
+    ((avdCandidates k s).filter (fun y =>
+      decide (testPC n k a (avdRead y.1) (avdRead y.2) [] ∧ (T y []).length+1=c))).length =
+    weightSumLD n s c ((List.range (k+1)).map a) := by
+  obtain ⟨ms,h⟩ := matches_listSpl (n:=n) (r:=k+1) (a ∘ Fin.val) s 0
+  let hit (y : Block × Block) :=
+    testPC n k a (avdRead y.1) (avdRead y.2) [] ∧ (T y []).length+1=c
+  let f (y : Block × Block) (m : matchingSpl (k+1) n) :=
+    markSV (alignedCL y m ∧ layersLD m.2.1 c)
+  have row (y) (hy : y ∈ avdCandidates k s) :
+      tot ms (f y) = (n : Int)^(c-1) * markSV (hit y) :=
+    layer_of_candidateCL k s c a y hy ms h _ (cT y hy [])
+  have col (m) (hm : m ∈ ms) :
+      tot (avdCandidates k s) (fun y => f y m) = markSV (layersLD m.2.1 c) :=
+    layer_of_matchCL k s c a m ((h.2 m).mp hm)
+  have eq := interchangeCL (avdCandidates k s) ms f
+  rw [congrPC _ _ _ row,congrPC _ _ _ col,scaleCL _ (fun y => markSV (hit y)),
+    mark_filterPos,mark_filterPos,layers_countLD _ _ hs ms h c,← List.map_map,ordFinRange,
+    ← Int.natCast_pow,← Int.natCast_mul] at eq
+  have hn : 0 < n^(c-1) := by
+    obtain ⟨j,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show c≠0 by omega)
+    rw [Nat.succ_sub_one]
+    exact Nat.pow_pos (Nat.pos_of_ne_zero (NeZero.ne n))
+  exact Nat.eq_of_mul_eq_mul_left hn (Int.ofNat_inj.mp eq)
 end Circle
 namespace Circle
-theorem intAdd {α : Type} (l : List α) (f g : α → Nat) :
-    sigma l (fun x => f x + g x) = sigma l f + sigma l g := by
-  induction l <;> simp_all only [sigma,List.map_cons,List.sum_cons,List.map_nil,List.sum_nil] <;> omega
-theorem intConst {α : Type} (l : List α) (u : Nat) :
-    sigma l (fun _ => u) = l.length*u := by
-  induction l <;> simp_all [sigma,Nat.succ_mul,Nat.add_comm]
-theorem intSwap {α β : Type} (xs : List α) (ys : List β) (f : α → β → Nat) :
-    sigma xs (fun x => sigma ys (f x)) = sigma ys (fun y => sigma xs (fun x => f x y)) := by
-  induction xs with
-  | nil => change 0 = sigma ys (fun _ => 0); rw [intConst,Nat.mul_zero]
-  | cons x xs ih =>
-    change sigma ys (f x) + sigma xs _ =
-      sigma ys (fun y => f x y + sigma xs (fun z => f z y))
-    rw [ih,intAdd]
-theorem intFlat {α β : Type} (xs : List α) (f : α → List β) (g : β → Nat) :
-    sigma (xs.flatMap f) g = sigma xs (fun x => sigma (f x) g) := by
-  induction xs <;> simp_all [sigma]
-theorem intProd {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ) (g : γ → Nat) :
-    sigma (ordProduct xs ys f) g = sigma xs (fun x => sigma ys (fun y => g (f x y))) := by
-  simp only [ordProduct,intFlat]
-  simp only [sigma,List.map_map,Function.comp_def]
-theorem intCongr {α : Type} {xs : List α} {f g : α → Nat} (h : ∀ x ∈ xs, f x = g x) :
-    sigma xs f=sigma xs g := congrArg List.sum (List.map_congr_left h)
-theorem intTimes {α : Type} (l : List α) (f : α → Nat) (u : Nat)
-    (h : ∀ x ∈ l, f x=u) : sigma l f = l.length*u :=
-  (intCongr (f:=f) (g:=fun _ => u) h).trans (intConst l u)
-variable {n : Nat} [NeZero n]
-def intHit (p q : Fin n × Nat) := (offsetYes p.1 q.1 p.2 q.2).toNat
-def intPair (w v : Walks n) := sigma w (fun p => sigma v (intHit p))
-def intOuter : List (OrdCycle n) → Nat
-  | [] => 0
-  | c::cs => sigma cs (fun d => intPair c.2 d.2) + intOuter cs
-def intShift (t : Fin n) (p : Fin n × Nat) := (p.1+t,p.2)
-theorem intTranslate (p q : Fin n × Nat) (h : p.2+q.2<n) :
-    sigma (List.finRange n) (fun t => intHit p (intShift t q)) = p.2+q.2+1 := by
-  have e (l : List (Fin n)) :
-      (sigma l (fun t => intHit p (intShift t q)) : Int) =
-      tot l (fun t => offsetYes p.1 (q.1+t) p.2 q.2) := by
-    induction l with
-    | nil => rfl
-    | cons t l ih =>
-      rw [tc]
-      have non : 0 ≤ offsetYes p.1 (q.1+t) p.2 q.2 := by unfold offsetYes; split <;> omega
-      simp only [sigma,List.map_cons,List.sum_cons,Int.natCast_add,intHit,intShift,
-        Int.toNat_of_nonneg non] at ih ⊢
-      rw [ih]
-  exact Int.ofNat_inj.mp ((e _).trans (contact_translations _ _ _ _ h))
-theorem intOneMove (p : Fin n × Nat) (v : Walks n) (h : p.2+span v<n) :
-    sigma (List.finRange n) (fun t => sigma (v.map (intShift t)) (intHit p)) =
-    (p.2+1)*v.length+span v := by
-  induction v with
-  | nil => change sigma (List.finRange n) (fun _ => 0)=_; rw [intConst,Nat.mul_zero]; simp [span]
-  | cons q v ih =>
-    rw [show span (q::v)=q.2+span v by simp [span]] at h ⊢
-    have e (t : Fin n) : sigma ((q::v).map (intShift t)) (intHit p) =
-        intHit p (intShift t q) + sigma (v.map (intShift t)) (intHit p) := by simp [sigma]
-    simp only [e,intAdd,intTranslate p q (by omega),ih (by omega),List.length_cons,Nat.mul_succ]
-    omega
-theorem intPairMove (w v : Walks n) (h : span w + span v < n) :
-    sigma (List.finRange n) (fun t => intPair w (v.map (intShift t))) =
-      (w.length+span w)*v.length+w.length*span v := by
-  induction w with
-  | nil => change sigma (List.finRange n) (fun _ => 0)=_; rw [intConst,Nat.mul_zero]; simp [span]
-  | cons p w ih =>
-    rw [show span (p::w)=p.2+span w by simp [span]] at h ⊢
-    have e (t : Fin n) : intPair (p::w) (v.map (intShift t)) =
-        sigma (v.map (intShift t)) (intHit p) + intPair w (v.map (intShift t)) := by
-      simp [intPair,sigma]
-    simp only [e,intAdd,intOneMove p v (by omega),ih (by omega),List.length_cons,
-      Nat.add_mul,Nat.one_mul]
-    omega
-theorem intMarch (a : Times) (xs gs : Block) (x t : Fin n) :
-    ordMarch a xs gs (x+t) = (ordMarch a xs gs x).map (intShift t) := by
-  induction xs generalizing gs x with
-  | nil => rfl
-  | cons i xs ih =>
-    cases gs with
-    | nil => rfl
-    | cons g gs =>
-      simp only [ordMarch,ordAdd_swap x t,ordAdd_swap (x+inv _) t,ih,List.map_cons]
-      rfl
-theorem intBuild (a : Times) (i : Nat) (ys gs : Block) (t : Fin n) :
-    (ordBuild a i ys (t,gs)).2 = (ordBuild a i ys (0,gs)).2.map (intShift t) := by
-  simp only [ordBuild,List.map_cons,intShift,Fin.zero_add]
-  rw [comm t,intMarch]
-def intKernel (n : Nat) (d k : Nat) (b : Block) :=
-  (d+k)*b.length+d*res n b
-theorem intCycle (w : Walks n) (a : Times) (b : Block) (ne : b ≠ [])
-    (h : span w+res n (b.map a)<n) :
-    sigma (ordCycles a (List.finRange n) b) (fun c => intPair w c.2) =
-      ordWeight n (b.map a)*intKernel n w.length (span w) (b.map a) := by
-  cases b with
-  | nil => contradiction
-  | cons i xs =>
-    let us := ordAlloc xs.length (res n ((i::xs).map a))
-    let K := intKernel n w.length (span w) ((i::xs).map a)
-    have sw (ys : Block) (p : ys ∈ ordPerm xs) (gs : Block) (q : gs ∈ us) :
-        sigma (List.finRange n) (fun t => intPair w (ordBuild a i ys (t,gs)).2) = K := by
-      let v := (ordBuild a i ys ((0 : Fin n),gs)).2
-      have st : v.map Prod.snd=gs := ordBuild_data _ _ _ _ _ _ _ p q
-      have z := (ordAlloc_mem _ _ _).mp q
-      have sv : span v=res n ((i::xs).map a) := by rw [span,st,z.2]
-      have sz : v.length=((i::xs).map a).length := by
-        have e := congrArg List.length st
-        rw [List.length_map,z.1] at e
-        rw [List.length_map,List.length_cons,e]
-      have val := intPairMove w v (by rwa [sv])
-      rw [sz,sv] at val
-      apply Eq.trans _ val
-      apply intCongr
-      intro t _
-      rw [intBuild]
-    have wt : ordWeight n ((i::xs).map a) = (ordPerm xs).length*us.length := by
-      simp only [ordWeight,List.length_map,List.length_cons,Nat.succ_sub_one,
-        ordPerm_size,us,ordAlloc_size]
-    rw [ordCycles,intProd,wt,Nat.mul_assoc]
-    apply intTimes
-    intro ys p
-    rw [intProd,intSwap]
-    exact intTimes _ _ _ (sw ys p)
-theorem intBox {α β : Type} (X : List α) (Y : List β)
-    (f : α → Nat) (g : β → Nat) (z : Nat) :
-    z * sigma X (fun x => sigma Y (fun y => f x+g y)) =
-      (z*sigma X f)*Y.length+X.length*(z*sigma Y g) := by
-  simp only [intAdd,intConst,sigma_mul,Nat.mul_add]
-  congr 1 <;> ac_rfl
-theorem intAllCycles (a : Times) (bs : Blocks) (w : Walks n)
-    (hb : ∀ b∈bs, b≠[]) (h : span w + sigma (bs.map (List.map a)) (res n)<n) :
-    n * sigma (ordSets a (List.finRange n) bs)
-      (fun cs => sigma cs (fun c => intPair w c.2)) =
-    (ordSets a (List.finRange n) bs).length *
-      sigma (bs.map (List.map a)) (intKernel n w.length (span w)) := by
-  induction bs with
-  | nil => simp [ordSets,sigma]
-  | cons b bs ih =>
-    have non := hb b (by simp)
-    have hh : span w+(res n (b.map a)+sigma (bs.map (List.map a)) (res n))<n := h
-    have tail := ih (fun c k => hb _ (by simp [k])) (by omega)
-    let C := ordCycles a (List.finRange n) b
-    let T := ordSets a (List.finRange n) bs
-    let f (c : OrdCycle n) := intPair w c.2
-    let K := intKernel n w.length (span w)
-    have e : n*sigma C f=C.length*K (b.map a) := by
-      unfold C f K
-      rw [intCycle _ _ _ non (by omega),ordCycles_size _ _ _ non,List.length_finRange,Nat.mul_assoc]
-    rw [ordSets,intProd,ordProduct_size]
-    change n * sigma C (fun c => sigma T (fun cs => f c + sigma cs f)) =
-      C.length*T.length * (K (b.map a) + sigma (bs.map (List.map a)) K)
-    rw [intBox C T f (fun cs => sigma cs f),e,tail,Nat.mul_add]
-    congr 1 <;> ac_rfl
-theorem intSumSets (a : Times) (roots : List (Fin n)) (bs : Blocks)
-    (hb : ∀ b∈bs, b≠[]) (h : sigma (bs.map (List.map a)) (res n)<n) :
-    n * sigma (ordSets a roots bs) intOuter =
-      (ordSets a roots bs).length * pairSum n (bs.map (List.map a)) := by
-  induction bs generalizing roots with
-  | nil => simp [ordSets,intOuter,pairSum,sigma]
-  | cons b bs ih =>
-    have nonempty (c) (k : c∈bs) := hb c (by simp [k])
-    have hh : res n (b.map a)+sigma (bs.map (List.map a)) (res n)<n := h
-    have tail := ih (List.finRange n) nonempty (by omega)
-    let C := ordCycles a roots b
-    let T := ordSets a (List.finRange n) bs
-    let B := bs.map (List.map a)
-    let K := sigma B (interaction n (b.map a))
-    have e (c) (hc : c ∈ C) : n*sigma T (fun cs => intOuter (c::cs)) =
-        T.length * (K+pairSum n B) := by
-      have m := ordCycles_span _ _ _ _ hc
-      obtain ⟨u,v⟩ := ordValid_shape _ _ _ _ ((ordCycles_iff _ _ _ _).mp hc).1
-      have z : c.2.length = (b.map a).length := by rw [List.length_map,← v,u.length_eq]
-      have t := intAllCycles a bs c.2 nonempty (by rwa [m])
-      rw [m,z] at t
-      simp only [intOuter,intAdd,Nat.mul_add]
-      rw [t,tail]
-      rfl
-    rw [ordSets,intProd,ordProduct_size,← sigma_mul]
-    exact (intTimes C _ _ e).trans (by rw [Nat.mul_assoc]; rfl)
-theorem intSolutions (a : Times) (bs : Blocks) (s : Nat) (hs : s<n)
-    (hb : ∀ b ∈ bs, b ≠ []) :
-    sigma (ordSolutions n a bs s) intOuter =
-      (unscaled n (ordWeight n) s (bs.map (List.map a))).2 := by
-  by_cases h : sigma (bs.map (List.map a)) (res n) = s
-  · cases bs with
-    | nil => rw [ordSolutions,ite_eq_left h,unscaled,ite_eq_left h]; rfl
-    | cons b bs =>
-      have size := ordSolutions_size (n:=n) a (b::bs) s (by simp) hb
-      rw [ordSolutions,ite_eq_left h,unscaled,ite_eq_left h] at size ⊢
-      apply Nat.eq_of_mul_eq_mul_left (Nat.pos_of_ne_zero (NeZero.ne n))
-      rw [intSumSets _ _ _ hb (by rwa [h]),size]
-      cases bs with
-      | nil => simp [pairSum,sigma]
-      | cons d bs =>
-        simp only [List.map_cons,List.length_cons,Nat.succ_sub_one,Nat.pow_succ]
-        ac_rfl
-  · rw [ordSolutions,ite_eq_right h,unscaled,ite_eq_right h]
-    rfl
-theorem intMatches (a : Times) (xs : Block) (s : Nat) (hs : s<n) :
-    sigma (ordMatches n a xs s) intOuter =
-      (sumPairs (partitions (xs.map a).length (xs.map a))
-        (unscaled n (ordWeight n) s)).2 := by
-  rw [ordMatches,intFlat,List.length_map,← ordParts_map]
-  unfold sumPairs
-  simp only [sigma,List.map_map,Function.comp_def]
-  congr 1
-  apply List.map_congr_left
-  intro bs h
-  exact intSolutions _ _ _ hs (ordParts_shape _ _ _ h).2
-def intSquare {α : Type} (xs : List α) (f : α → α → Nat) :=
-  sigma xs (fun x => sigma xs (f x))
-theorem intAppend {α : Type} (xs ys : List α) (f : α → α → Nat) :
-    intSquare (xs ++ ys) f = intSquare xs f + intSquare ys f +
-      sigma xs (fun i => sigma ys (fun j => f i j + f j i)) := by
-  have ap (g : α → Nat) : sigma (xs++ys) g=sigma xs g+sigma ys g := by
-    simp [sigma]
-  simp only [intSquare,ap,intAdd]
-  rw [intSwap ys xs f]
+def coeffTP (L : PolyPC) (d : Nat) : Int :=
+  tot L (fun t => if t.2 = d then t.1 else 0)
+def degreeTP (L : PolyPC) (d : Nat) :=
+  coeffTP L d ≠ 0 ∧ ∀ j, d < j → coeffTP L j = 0
+theorem degree_uniqueTP (L : PolyPC) (d j : Nat) (a : degreeTP L d) (b : degreeTP L j) :
+    d = j := by
+  have lt : ¬d<j := fun h => b.1 (a.2 _ h)
+  have gt : ¬j<d := fun h => a.1 (b.2 _ h)
   omega
-theorem intSquare_perm {α : Type} {xs ys : List α} (p : xs.Perm ys) (f : α → α → Nat) :
-    intSquare xs f=intSquare ys f := by
-  have a (g : α → Nat) : sigma xs g=sigma ys g := (p.map g).sum_nat
-  simp only [intSquare,a]
-theorem intSquare_map {α β : Type} (xs : List α) (f : β → β → Nat) (g : α → β) :
-    intSquare (xs.map g) f = intSquare xs (fun x y => f (g x) (g y)) := by
-  simp only [intSquare,sigma,List.map_map,Function.comp_def]
-theorem intSquare_zero {α : Type} (xs : List α) (f : α → α → Nat)
-    (z : ∀ i ∈ xs, ∀ j ∈ xs, f i j=0) : intSquare xs f=0 := by
-  unfold intSquare
-  rw [intTimes _ _ 0 (fun i hi => by rw [intTimes _ _ 0 (z _ hi),Nat.mul_zero]),Nat.mul_zero]
-theorem intSquare_blocks (cs : List (OrdCycle n)) (f : Nat → Nat → Nat)
-    (w : Nat → Fin n × Nat) (nd : (cs.flatMap Prod.fst).Nodup)
-    (values : ∀ c∈cs, c.2=c.1.map w)
-    (inside : ∀ c∈cs, ∀ i∈c.1, ∀ j∈c.1, f i j=0)
-    (across : ∀ c∈cs, ∀ d∈cs, c≠d → ∀ i∈c.1, ∀ j∈d.1,
-      f i j + f j i = intHit (w i) (w j)) :
-    intSquare (cs.flatMap Prod.fst) f = intOuter cs := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    rw [List.flatMap_cons,List.nodup_append] at nd
-    have tail := ih nd.2.1 (fun z h => values _ (by simp [h]))
-      (fun z h => inside _ (by simp [h]))
-      (fun z h t u => across _ (by simp [h]) _ (by simp [u]))
-    rw [List.flatMap_cons,intAppend,intSquare_zero _ _ (inside _ (by simp)),tail,
-      Nat.zero_add,intOuter,Nat.add_comm]
-    apply congrArg (· + intOuter cs)
-    simp only [intFlat]
-    rw [intSwap]
-    apply intCongr
-    intro d hd
-    rw [intPair,values c (by simp),values d (by simp [hd])]
-    simp only [sigma,List.map_map,Function.comp_def]
-    apply intCongr
-    intro i hi
-    apply intCongr
-    intro j hj
-    have ne : c≠d := by
-      intro e
-      subst d
-      exact (nd.2.2 i hi _ (List.mem_flatMap.mpr ⟨c,hd,hi⟩)) rfl
-    exact across c (by simp) d (by simp [hd]) ne i hi j hj
-theorem intFlag_count {α : Type} (l : List α) (p : α → Bool) :
-    sigma l (fun x => if p x then 1 else 0) = (l.filter p).length := by
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    rw [List.filter_cons]
-    simp only [sigma,List.map_cons,List.sum_cons] at ih ⊢
-    split <;> simp [ih,Nat.add_comm]
-theorem intMark_count {α : Type} (xs : List α)
-    (nd : xs.Nodup) (all : ∀ i, i∈xs) (p : α × α → Bool)
-    (l : List (α × α)) (d : l.Nodup) (spec : ∀ t, t∈l ↔ p t = true) :
-    intSquare xs (fun i j => if p (i,j) then 1 else 0) = l.length := by
-  let q := ordProduct xs xs Prod.mk
-  have n : q.Nodup := ordProduct_unique _ nd nd
-    (fun _ _ _ _ _ _ _ _ eq => Prod.mk.inj eq)
-  have h : (q.filter p).Perm l := by
-    apply nodup_permSpl (n.filter _) d
-    intro t
-    have v : t ∈ q := (ordProduct_mem _ _ _ _).mpr ⟨t.1,all _,t.2,all _,rfl⟩
-    simp only [List.mem_filter,v,true_and,spec]
-  rw [← h.length_eq,← intFlag_count]
-  exact (intProd xs xs Prod.mk (fun t => if p t then 1 else 0)).symm
-variable {r : Nat}
-theorem intMark_value (p : Fin r × Fin r → Bool) (m : matchingSpl r n)
-    (spec : ∀ t, p t=true ↔ contactSpl m t ∧ externalSpl m t)
-    (small : sigma (List.finRange r) m.2.2<n) (i j : Fin r)
-    (u : ¬orbitSpl m.2.1 i j) (v : ¬orbitSpl m.2.1 j i) :
-    (if p (i,j) then 1 else 0) + (if p (j,i) then 1 else 0) =
-      intHit (m.1 i,m.2.2 i) (m.1 j,m.2.2 j) := by
-  have ne : i ≠ j := fun eq => u (eq ▸ orbit_reflSpl _ i)
-  have q := (pair_sumSpl (List.nodup_finRange r) (List.mem_finRange i)
-    (List.mem_finRange j) ne m.2.2).1
-  have e : meetsPool (m.1 j,m.2.2 j) (m.1 i,m.2.2 i) ↔
-      meetsPool (m.1 i,m.2.2 i) (m.1 j,m.2.2 j) :=
-    ⟨meet_reverseSpl _ _,meet_reverseSpl _ _⟩
-  have a := offset_iff (m.1 i) (m.1 j) (m.2.2 i) (m.2.2 j) (by omega)
-  simp only [spec,externalSpl,contactSpl,u,v,not_false_eq_true,and_true,
-    e,a,intHit,offsetYes]
-  split <;> split <;> split <;> simp_all <;> omega
-open scoped Classical in
-theorem intOuter_count (b : Nat → Fin r) (e : ∀ i : Fin r, b i.val=i)
-    (m : matchingSpl r n) (small : sigma (List.finRange r) m.2.2<n)
-    (cs : List (OrdCycle n)) (perm : (cs.flatMap Prod.fst).Perm (List.range r))
-    (d : ordReads (ordF b m) (ordW b m) cs)
-    (ts : List (Fin r × Fin r)) (spec : enumeratesSpl ts (contactSpl m)) :
-    ((ts.filter (fun t => decide (externalSpl m t))).length) = intOuter cs := by
-  let p (t : Fin r × Fin r) := decide (contactSpl m t ∧ externalSpl m t)
-  have flag (t) : p t=true ↔ contactSpl m t ∧ externalSpl m t := by simp [p]
-  have nd := perm.symm.nodup List.nodup_range
-  have lt (k) (h : k ∈ cs.flatMap Prod.fst) := List.mem_range.mp (perm.mem_iff.mp h)
-  have raw := intMark_count _ (List.nodup_finRange r) List.mem_finRange p
-    (ts.filter fun t => decide (externalSpl m t)) (spec.1.filter _)
-    (fun t => by simp only [List.mem_filter,spec.2,decide_eq_true_eq,flag])
-  let f (i j : Nat) := if p (b i,b j) then 1 else 0
-  have orig : intSquare (List.range r) f =
-      intSquare (List.finRange r) (fun i j => if p (i,j) then 1 else 0) := by
-    rw [← ordFinRange,intSquare_map]
-    simp only [f,e]
-  rw [← raw,← orig,← intSquare_perm perm]
-  apply intSquare_blocks _ _ (ordW b m) nd (fun c h => (d _ h).2)
-  · intro c hc i hi j hj
-    have same := (ordOrbit b e m cs d nd lt c c hc hc i j hi hj).mpr rfl
-    simp only [f,flag,externalSpl,same,not_true_eq_false,and_false,ite_false]
-  · intro c hc z hz ne i hi j hj
-    exact intMark_value p m flag small (b i) (b j)
-      (fun h => ne ((ordOrbit b e m cs d nd lt c z hc hz i j hi hj).mp h))
-      (fun h => ne ((ordOrbit b e m cs d nd lt z c hz hc j i hj hi).mp h).symm)
-open scoped Classical in
-theorem intD_exact (A : Fin r → Nat) (s : Nat) (hs : s<n) (anchor : Fin r)
-    (ms : List (matchingSpl r n)) (cs : matchingSpl r n → List (Fin r × Fin r))
-    (e : enumeratesSpl ms (admissibleSpl A s anchor))
-    (h : ∀ m ∈ ms, enumeratesSpl (cs m) (contactSpl m)) :
-    sigma ms (fun m => ((cs m).filter (fun t => decide (externalSpl m t))).length) =
-      (sumPairs (partitions r ((List.finRange r).map A)) (unscaled n (ordWeight n) s)).2 := by
-  have hr : 0<r := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
-  let j : Fin r := ⟨0,hr⟩
-  let b (i : Nat) := if h : i < r then (⟨i,h⟩ : Fin r) else j
-  have bv (i : Fin r) : b i.val=i := by simp [b,i.isLt]
-  have g := ordReanchor_enum A anchor j ms e
-  obtain ⟨T,perm,d⟩ := ordFin_perm hr A hs _ g b bv
-  have lift : (List.range r).map (A ∘ b) = (List.finRange r).map A := by
-    rw [← ordFinRange]
-    simp only [List.map_map,Function.comp_def,bv]
-  have full := intMatches (A ∘ b) (List.range r) s hs
-  rw [lift,List.length_map,List.length_finRange] at full
-  have changeOfIndex : sigma ms (fun m => intOuter (T (ordReanchor j m))) =
-      sigma (ordMatches n (A ∘ b) (List.range r) s) intOuter := by
-    simpa only [sigma,List.map_map,Function.comp_def] using (perm.map intOuter).sum_nat
-  rw [← full,← changeOfIndex]
-  apply intCongr
-  intro m hm
-  let u := ordReanchor j m
-  have v : u ∈ ms.map (ordReanchor j) := List.mem_map.mpr ⟨_,hm,rfl⟩
-  have w := perm.mem_iff.mp (List.mem_map.mpr ⟨_,v,rfl⟩)
-  have small : sigma (List.finRange r) u.2.2<n :=
-    Nat.lt_of_le_of_lt (Nat.le_of_eq ((g.2 _).mp v).2.2.1) hs
-  have spec : enumeratesSpl (cs m) (contactSpl u) :=
-    ⟨(h _ hm).1,fun t => ((h _ hm).2 t).trans (ordReanchor_contact j m t).symm⟩
-  exact intOuter_count b bv u small (T u) (ordMatches_shape _ _ _ hs _ w).1 (d u v) _ spec
-theorem intMarked_exact (A : Fin r → Nat) (s : Nat) (hs : s<n) (anchor : Fin r)
-    (ms : List (matchingSpl r n)) (cs : matchingSpl r n → List (Fin r × Fin r))
-    (e : enumeratesSpl ms (admissibleSpl A s anchor))
-    (h : ∀ m ∈ ms, enumeratesSpl (cs m) (contactSpl m)) :
-    sigma ms (fun m => (cs m).length) =
-      2 * (sumPairs (partitions r ((List.finRange r).map A)) (unscaled n (ordWeight n) s)).2 := by
-  rw [double_countSpl _ _ hs _ _ _ e h,intD_exact _ _ hs _ _ _ e h]
-end Circle
-namespace Circle
-variable {α β : Type} {r n : Nat}
-theorem assignFib [DecidableEq α] (l : List α) (nd : l.Nodup) (k : List β) (b : β)
-    (e : l.length=k.length) : ∃ f : α → β, l.map f=k := by
-  induction l generalizing k with
-  | nil => cases k <;> first | exact ⟨fun _ => b,rfl⟩ | contradiction
-  | cons x l ih =>
-    cases k with
-    | nil => contradiction
-    | cons y k =>
-      obtain ⟨a,c⟩ := List.nodup_cons.mp nd
-      obtain ⟨f,h⟩ := ih c k (Nat.succ.inj e)
-      let g := fun z => if z=x then y else f z
-      have t : l.map g=l.map f :=
-        List.map_congr_left (fun z hz => by simp [g,show z≠x from fun r => a (r ▸ hz)])
-      exact ⟨g,by rw [List.map_cons,t,h]; simp [g]⟩
-theorem pointFib {l : List α} {f g : α → β} (h : l.map f=l.map g)
-    (x : α) (m : x ∈ l) : f x=g x := by
-  induction l with
-  | nil => contradiction
-  | cons y l ih =>
-    obtain ⟨a,b⟩ := List.cons.inj h
-    rcases List.mem_cons.mp m with rfl|k
-    · exact a
-    · exact ih b k
-def drawFib (x : Fin r → Fin n) (g : Fin r → Nat) (l : List (Fin r)) : Walks n :=
-  l.map (fun i => (x i,g i))
-theorem draw_dataFib (x : Fin r → Fin n) (g : Fin r → Nat) (l : List (Fin r)) :
-    (drawFib x g l).map Prod.fst=l.map x ∧ span (drawFib x g l)=sigma l g := by
-  simp [drawFib,span,sigma,Function.comp_def]
-theorem lengthsFib (x : Fin r → Fin n) (l : List (Fin r)) (nd : l.Nodup)
-    (w : Walks n) (e : w.map Prod.fst=l.map x) : ∃ g, w=drawFib x g l := by
-  have sz := congrArg List.length e
-  simp only [List.length_map] at sz
-  obtain ⟨g,f⟩ := assignFib l nd (w.map Prod.snd) 0 (by simp [sz])
-  refine ⟨g,?_⟩
-  clear nd
-  induction l generalizing w with
-  | nil =>
-    exact List.length_eq_zero_iff.mp sz
-  | cons i l ih =>
-    cases w with
-    | nil => contradiction
-    | cons z w =>
-      obtain ⟨a,b⟩ := List.cons.inj e
-      obtain ⟨c,d⟩ := List.cons.inj f
-      exact congr (congrArg List.cons (Prod.ext a c.symm)) (ih _ b (Nat.succ.inj sz) d)
-variable [NeZero n]
-def endFib (x : Fin r → Fin n) (A : Fin r → Nat) (i : Fin r) := x i+Fin.ofNat n (A i)
-def successFib (A : Fin r → Nat) (anchor : Fin r) (x : Fin r → Fin n) :=
-  x anchor=0 ∧ ∀ v, 2 ≤ visits (drawFib x A (List.finRange r)) v
-theorem endsFib (x : Fin r → Fin n) (g : Fin r → Nat) (l : List (Fin r)) :
-    ends (drawFib x g l)=l.map (endFib x g) := by
-  simp [ends,drawFib,Function.comp_def,endFib]
-theorem decodeFib (A : Fin r → Nat) (s : Nat) (anchor : Fin r) (x : Fin r → Fin n)
-    (a : x anchor=0) (l y : List (Fin r)) (u : l.Perm (List.finRange r))
-    (v : y.Perm (List.finRange r)) (w : Walks n)
-    (st : w.map Prod.fst=y.map x) (en : ends w=l.map (endFib x A)) (sl : span w=s) :
-    ∃ p g, admissibleSpl A s anchor (x,p,g) ∧ l.map p=y := by
-  obtain ⟨p,h⟩ := assignFib l ((List.nodup_finRange r).perm u.symm) y anchor
-    (u.length_eq.trans v.length_eq.symm)
-  obtain ⟨g,rfl⟩ := lengthsFib x y ((List.nodup_finRange r).perm v.symm) _ st
-  rw [endsFib,← h,List.map_map] at en
-  rw [(draw_dataFib _ _ _).2] at sl
-  refine ⟨p,g,⟨a,?_,((v.map g).sum_nat).symm.trans sl,?_⟩,h⟩
-  · exact (u.symm.map p).trans (h.symm ▸ v)
-  · intro z
-    exact (pointFib en z (u.mem_iff.mpr (List.mem_finRange _))).symm
-theorem encodeFib (A : Fin r → Nat) (s : Nat) (anchor : Fin r) (x : Fin r → Fin n)
-    (p : Fin r → Fin r) (g : Fin r → Nat) (m : admissibleSpl A s anchor (x,p,g))
-    (l : List (Fin r)) (u : l.Perm (List.finRange r)) :
-    let y := l.map p
-    y.Perm (List.finRange r) ∧ ends (drawFib x g y)=l.map (endFib x A) ∧
-      span (drawFib x g y)=s := by
-  intro y
-  obtain ⟨_,h,k,t⟩ := m
-  have b : y.Perm (List.finRange r) := (u.map p).trans h
-  refine ⟨b,?_,(draw_dataFib _ _ _).2.trans (((b.map g).sum_nat).trans k)⟩
-  rw [endsFib,show y=l.map p from rfl,List.map_map]
-  exact List.map_congr_left (fun z _ => (t z).symm)
-theorem success_iffFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r) (x : Fin r → Fin n) :
-    successFib A anchor x ↔ ∃ p g, admissibleSpl A s anchor (x,p,g) := by
-  let U := List.finRange r
-  have e := slack_matching (drawFib x A U) s ((draw_dataFib _ _ _).2.trans massA) hs
-  unfold successFib
-  rw [e]
-  constructor
-  · rintro ⟨a,w,h,b,c⟩
-    rw [(draw_dataFib _ _ _).1] at h
-    obtain ⟨g,rfl⟩ := lengthsFib x U (List.nodup_finRange _) w h
-    rw [endsFib,endsFib] at b
-    obtain ⟨y,v,t⟩ := perm_liftD _ _ _ b
-    have k : span (drawFib x g y)=s :=
-      (span_permD _ _ (v.map _)).trans c
-    obtain ⟨p,f,u,_⟩ := decodeFib A s anchor x a U y (.refl _) v (drawFib x g y)
-      (draw_dataFib _ _ _).1 ((endsFib _ _ _).trans t) k
-    exact ⟨p,f,u⟩
-  · rintro ⟨p,g,u⟩
-    obtain ⟨v,b,c⟩ := encodeFib _ _ _ _ _ _ u U (.refl _)
-    have k := v.map (fun i => (x i,g i))
-    refine ⟨u.1,drawFib x g U,by rw [(draw_dataFib _ _ _).1,(draw_dataFib _ _ _).1],
-      ?_,(span_permD _ _ k.symm).trans c⟩
-    rw [endsFib x A,← b]
-    exact k.symm.map _
-theorem place_listFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r) :
-    ∃ xs : List (Fin r → Fin n), enumeratesSpl xs (successFib A anchor) := by
-  obtain ⟨ms,_,e⟩ := matches_listSpl (n:=n) A s anchor
-  apply select_listSpl (ms.map Prod.fst)
-  intro x h
-  obtain ⟨p,g,t⟩ := (success_iffFib A s hs massA anchor x).mp h
-  exact List.mem_map.mpr ⟨(x,p,g),(e _).mpr t,rfl⟩
-def orderFib (i j : Fin r) := if i<j then (i,j) else (j,i)
-omit [NeZero n] in
-theorem order_injFib (i j k : Fin r) (h : orderFib i j=orderFib i k) : j=k := by
-  unfold orderFib at h
-  split at h <;> split at h <;> simp only [Prod.mk.injEq] at h <;> grind
-open scoped Classical in
-noncomputable def pairsFib (x : Fin r → Fin n) (g : Fin r → Nat) :
-    List (Fin r) → List (Fin r × Fin r)
-  | [] => []
-  | i::l => ((l.filter (fun j => decide (meetsPool (x i,g i) (x j,g j)))).map
-      (orderFib i)) ++ pairsFib x g l
-theorem pairs_okFib (x : Fin r → Fin n) (p : Fin r → Fin r) (g : Fin r → Nat)
-    (l : List (Fin r)) (nd : l.Nodup) :
-    enumeratesSpl (pairsFib x g l) (fun t => t.1∈l ∧ t.2∈l ∧ contactSpl (x,p,g) t) := by
-  classical
-  induction l with
-  | nil => exact ⟨by simp [pairsFib],fun _ => by simp [pairsFib]⟩
-  | cons i l ih =>
-    obtain ⟨e,d⟩ := List.nodup_cons.mp nd
-    obtain ⟨a,b⟩ := ih d
-    rw [pairsFib]
-    constructor
-    · rw [List.nodup_append]
-      refine ⟨nodup_mapSpl (d.filter _) _ (order_injFib i),a,?_⟩
-      intro t h u k q
-      obtain ⟨j,_,rfl⟩ := List.mem_map.mp h
-      subst u
-      have f := (b _).mp k
-      unfold orderFib at f
-      split at f
-      · exact e f.1
-      · exact e f.2.1
-    · rintro ⟨j,k⟩
-      simp only [List.mem_append,List.mem_map,List.mem_filter,decide_eq_true_eq,b,List.mem_cons]
-      constructor
-      · rintro (⟨w,⟨hw,m⟩,t⟩|⟨h,k,u⟩)
-        · have v : i≠w := fun z => e (z.symm ▸ hw)
-          unfold orderFib at t
-          split at t
-          · rename_i r
-            cases t
-            exact ⟨.inl rfl,.inr hw,r,m⟩
-          · rename_i r
-            cases t
-            exact ⟨.inr hw,.inl rfl,show j < i by omega,meet_reverseSpl _ _ m⟩
-        · exact ⟨.inr h,.inr k,u⟩
-      · rintro ⟨u,v,h,t⟩
-        change j<k at h
-        rcases u with rfl|u
-        · exact .inl ⟨k,⟨v.resolve_left (Fin.ne_of_lt h).symm,t⟩,by simp [orderFib,h]⟩
-        rcases v with rfl|v
-        · exact .inl ⟨j,⟨u,meet_reverseSpl _ _ t⟩,by simp [orderFib,show ¬k<j by omega]⟩
-        exact .inr ⟨u,v,h,t⟩
-theorem pairs_sizeFib (x : Fin r → Fin n) (g : Fin r → Nat)
-    (l : List (Fin r)) (nd : l.Nodup) (sl : sigma (List.finRange r) g<n) :
-    (pairsFib x g l).length=totalMeet (drawFib x g l) := by
-  classical
-  induction l with
-  | nil => rfl
-  | cons i l ih =>
-    obtain ⟨e,d⟩ := List.nodup_cons.mp nd
-    have t (j) (h : j∈l) : g i+g j<n := by
-      have m := (pair_sumSpl (List.nodup_finRange r) (List.mem_finRange i)
-        (List.mem_finRange j) (fun v => e (v.symm ▸ h)) g).1
-      omega
-    rw [pairsFib,List.length_append,List.length_map,ih d]
-    change _ = (meetList (x i,g i) (drawFib x g l)).length+totalMeet (drawFib x g l)
-    unfold meetList drawFib
-    rw [List.filter_map,List.length_map]
-    congr 2
-    apply List.filter_congr
-    intro j h
-    simp [offsetYes,offset_iff _ _ _ _ (t j h)]
-    split <;> simp_all
-theorem contact_sizeFib (x : Fin r → Fin n) (p : Fin r → Fin r) (g : Fin r → Nat)
-    (l : List (Fin r)) (v : l.Perm (List.finRange r)) (sl : sigma (List.finRange r) g<n)
-    (c : List (Fin r × Fin r)) (h : enumeratesSpl c (contactSpl (x,p,g))) :
-    c.length=totalMeet (drawFib x g l) := by
-  have d := (List.nodup_finRange r).perm v.symm
-  obtain ⟨a,b⟩ := pairs_okFib x p g l d
-  have u (i : Fin r) : i∈l := v.mem_iff.mpr (List.mem_finRange _)
-  rw [← pairs_sizeFib _ _ _ d sl]
-  exact (nodup_permSpl h.1 a (fun t => by rw [h.2,b]; simp only [u,true_and])).length_eq
-theorem sortedFib (B : Fin r → Fin n) (c : Fin n) :
-    ∃ l : List (Fin r), l.Perm (List.finRange r) ∧ orderedD ((l.map B).map (clk c)) := by
-  let le := fun i j => decide (clk c (B i) ≤ clk c (B j))
-  refine ⟨_,List.mergeSort_perm (List.finRange r) le,?_⟩
-  unfold orderedD
-  rw [List.pairwise_map,List.pairwise_map]
-  have h := List.pairwise_mergeSort (le:=le) (by simp [le]; intros; omega)
-    (by simp [le]; intros; omega) (List.finRange r)
-  exact h.imp (fun e => of_decide_eq_true e)
-def codeFib (l : List (Fin r)) (m : matchingSpl r n) := (l.map m.2.1).map Fin.val
-theorem code_injFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (anchor : Fin r) (x : Fin r → Fin n) (l : List (Fin r)) (u : l.Perm (List.finRange r))
-    (m k : matchingSpl r n) (a : m.1=x ∧ admissibleSpl A s anchor m)
-    (b : k.1=x ∧ admissibleSpl A s anchor k) (e : codeFib l m=codeFib l k) : m=k := by
-  obtain ⟨x',p,g⟩ := m
-  obtain ⟨x'',q,f⟩ := k
-  change x'=x ∧ _ at a
-  change x''=x ∧ _ at b
-  obtain ⟨rfl,a⟩ := a
-  obtain ⟨rfl,b⟩ := b
-  have z : l.map p=l.map q := (List.map_inj_right (fun _ _ t => Fin.ext t)).mp e
-  have h : p=q := funext (fun i => pointFib z i (u.mem_iff.mpr (List.mem_finRange _)))
-  subst q
-  have small (j : Fin r) (d : Fin r → Nat) (t : sigma (List.finRange r) d=s) : d j<n := by
-    have k : d j≤sigma (List.finRange r) d :=
-      unit_le_mass _ _ (List.mem_map.mpr ⟨j,List.mem_finRange _,rfl⟩)
-    omega
-  have t : g=f := by
-    funext j
-    have perm : ((List.finRange r).map p).Perm (List.finRange r) := a.2.1
-    obtain ⟨i,_,rfl⟩ := List.mem_map.mp (perm.mem_iff.mpr (List.mem_finRange j))
-    have d := (a.2.2.2 i).symm.trans (b.2.2.2 i)
-    have w := congrArg (clk (x'' (p i))) d
-    rw [clk_step,clk_step,show clk (x'' (p i)) (x'' (p i))=0 by simp [clk],
-      Nat.zero_add,Nat.zero_add,Nat.mod_eq_of_lt (small _ _ a.2.2.1),
-      Nat.mod_eq_of_lt (small _ _ b.2.2.1)] at w
-    exact w
-  rw [t]
-def extendFib (x : Fin r → Fin n) (i : Nat) := if h : i<r then x ⟨i,h⟩ else 0
-theorem labelsFib (x : Fin r → Fin n) (l : List (Fin r)) :
-    (l.map Fin.val).map (extendFib x)=l.map x := by
-  simp [List.map_map,extendFib,Function.comp_def]
-theorem vacancyFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (anchor : Fin r) (x : Fin r → Fin n) (ok : ∃ p g, admissibleSpl A s anchor (x,p,g)) :
-    ∃ c : Fin n, ∀ (p : Fin r → Fin r) (g : Fin r → Nat),
-      admissibleSpl A s anchor (x,p,g) → ∀ l : List (Fin r), l.Perm (List.finRange r) →
-      ∀ t ∈ drawFib x g (l.map p), clk c t.1 + t.2<n := by
-  obtain ⟨p,g,m⟩ := ok
-  let U := List.finRange r
-  obtain ⟨u,v,z⟩ := encodeFib _ _ _ _ _ _ m U (.refl _)
-  obtain ⟨c,h⟩ := vacantD (drawFib x g (U.map p)) (by omega)
-  refine ⟨c,?_⟩
-  intro q f a l e
-  obtain ⟨b,d,k⟩ := encodeFib _ _ _ _ _ _ a l e
-  have t : visits (drawFib x f (l.map q))=visits (drawFib x g (U.map p)) := by
-    apply same_flow _ _ (by rw [visits_mass,visits_mass,k,z])
-    intro i
-    rw [visits_flow,visits_flow,(draw_dataFib _ _ _).1,(draw_dataFib _ _ _).1,d,v,
-      ticks_perm ((b.trans u.symm).map x),ticks_perm (e.map _)]
-  exact unwrap_list _ _ (by rwa [t])
-theorem readsFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (anchor : Fin r) (x : Fin r → Fin n) (p : Fin r → Fin r) (g : Fin r → Nat)
-    (m : admissibleSpl A s anchor (x,p,g)) (l : List (Fin r)) (u : l.Perm (List.finRange r))
-    (c : Fin n) (d : ∀ t ∈ drawFib x g (l.map p), clk c t.1+t.2<n)
-    (o : orderedD ((l.map (endFib x A)).map (clk c)))
-    (cs : List (Fin r × Fin r)) (e : enumeratesSpl cs (contactSpl (x,p,g))) :
-    let a := clk c ∘ extendFib x
-    let xs := (List.finRange r).map Fin.val
-    let ts := (l.map (endFib x A)).map (clk c)
-    let ys := codeFib l (x,p,g)
-    ys ∈ schedules a xs ts ∧ cs.length=(rooms a xs 0 ts).sum ∧
-    sigma xs a+s=ts.sum := by
-  intro a xs ts ys
-  obtain ⟨v,b,k⟩ := encodeFib _ _ _ _ _ _ m l u
-  have f : (drawFib x g (l.map p)).map Prod.fst=ys.map (extendFib x) :=
-    (draw_dataFib _ _ _).1.trans (labelsFib _ _).symm
-  have w := unwrap_record _ c _ _ f d
-  rw [b] at w
-  obtain ⟨z,h,q⟩ := walk_totalD _ _ _ _ w
-  have y : ys.Perm xs := v.map Fin.val
-  have sz : xs.length=ts.length := y.length_eq.symm.trans q
-  have t := (schedule_iff _ _ _ _ sz).mpr ⟨y,h⟩
-  have sl : sigma (List.finRange r) g<n := by rw [show sigma (List.finRange r) g=s from m.2.2.1]; exact hs
-  refine ⟨t,?_,?_⟩
-  · rw [contact_sizeFib x p g _ v sl _ e,contact_index c _ _ _ (by omega) f d (by rwa [b]),b]
-    exact schedule_contacts _ _ _ _ o sz t
-  · change sigma ys a+span (drawFib x g (l.map p))=ts.sum at z
-    rw [k] at z
-    exact (congrArg (fun j => j+s) ((y.map a).sum_nat.symm)).trans z
-theorem schedule_liftFib (A : Fin r → Nat) (s : Nat)
-    (anchor : Fin r) (x : Fin r → Fin n) (a : x anchor=0)
-    (l : List (Fin r)) (u : l.Perm (List.finRange r)) (c : Fin n)
-    (cost : sigma ((List.finRange r).map Fin.val) (clk c ∘ extendFib x)+s=
-      ((l.map (endFib x A)).map (clk c)).sum)
-    (ys : List Nat) (h : ys ∈ schedules (clk c ∘ extendFib x)
-      ((List.finRange r).map Fin.val) ((l.map (endFib x A)).map (clk c))) :
-    ∃ m : matchingSpl r n, (m.1=x ∧ admissibleSpl A s anchor m) ∧ codeFib l m=ys := by
-  have sz : ((List.finRange r).map Fin.val).length=((l.map (endFib x A)).map (clk c)).length :=
-    by simp [u.length_eq]
-  obtain ⟨p,b⟩ := (schedule_iff _ _ _ _ sz).mp h
-  obtain ⟨w,z,t,k⟩ := timeline _ _ _ _ b
-  rw [(p.map _).sum_nat] at k
-  unfold sigma at cost
-  have v : span w=s := by omega
-  obtain ⟨y,m,rfl⟩ := perm_liftD _ _ _ p.symm
-  rw [labelsFib] at z
-  obtain ⟨q,g,d,e⟩ := decodeFib A s anchor x a l y u m w z t v
-  exact ⟨(x,q,g),⟨rfl,d⟩,by simp only [codeFib,e]⟩
-theorem pool_fibreFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (anchor : Fin r) (x : Fin r → Fin n) (ok : ∃ p g, admissibleSpl A s anchor (x,p,g))
-    (ms : List (matchingSpl r n))
-    (e : enumeratesSpl ms (fun m => m.1=x ∧ admissibleSpl A s anchor m)) :
-    ∃ l : List Nat, ms.length=multiplicity l ∧
-      ∀ m∈ms, ∀ cs, enumeratesSpl cs (contactSpl m) → cs.length=l.sum := by
-  obtain ⟨c,d⟩ := vacancyFib A s hs anchor x ok
-  obtain ⟨l,u,o⟩ := sortedFib (endFib x A) c
-  obtain ⟨p,g,m⟩ := ok
-  obtain ⟨cs,h⟩ := contacts_listSpl (x,p,g)
-  obtain ⟨t,_,cost⟩ := readsFib A s hs anchor x p g m l u c (d _ _ m l u) o cs h
-  let a := clk c ∘ extendFib x
-  let xs := (List.finRange r).map Fin.val
-  let ts := (l.map (endFib x A)).map (clk c)
-  have k : (ms.map (codeFib l)).Nodup := by
-    apply List.pairwise_map.mpr
-    refine List.Pairwise.imp_of_mem ?_ e.1
-    intro v w hv hw ne z
-    exact ne (code_injFib A s hs anchor x l u v w ((e.2 v).mp hv) ((e.2 w).mp hw) z)
-  have bij : (ms.map (codeFib l)).Perm (schedules a xs ts) := by
-    have nd := nodup_mapSpl (List.nodup_finRange r) Fin.val (fun _ _ t => Fin.ext t)
-    refine nodup_permSpl k (schedule_nodup _ _ _ nd) ?_
-    intro ys
-    constructor
-    · intro b
-      obtain ⟨⟨y,q,f⟩,j,rfl⟩ := List.mem_map.mp b
-      have v : y=x ∧ admissibleSpl A s anchor (y,q,f) := (e.2 _).mp j
-      obtain ⟨rfl,v⟩ := v
-      obtain ⟨b',z⟩ := contacts_listSpl (y,q,f)
-      exact (readsFib _ _ hs _ _ _ _ v l u c (d _ _ v l u) o b' z).1
-    · intro b
-      obtain ⟨v,z,f⟩ := schedule_liftFib A s anchor x m.1 l u c cost ys b
-      exact List.mem_map.mpr ⟨v,(e.2 v).mpr z,f⟩
-  refine ⟨rooms a xs 0 ts,?_,?_⟩
-  · have z := bij.length_eq
-    rw [List.length_map] at z
-    exact z.trans (schedule_size _ _ _ o (schedule_prefix _ _ _ _ o t))
-  · rintro ⟨y,q,f⟩ j b z
-    have v : y=x ∧ admissibleSpl A s anchor (y,q,f) := (e.2 _).mp j
-    obtain ⟨rfl,v⟩ := v
-    exact (readsFib _ _ hs _ _ _ _ v l u c (d _ _ v l u) o b z).2.1
-omit [NeZero n] in
-theorem mult_posFib (l : List Nat) : 0<multiplicity l := by
-  induction l with
-  | nil => exact Nat.zero_lt_one
-  | cons x l ih => exact Nat.mul_pos (Nat.succ_pos x) ih
-omit [NeZero n] in
-theorem mult_zeroFib (l : List Nat) : multiplicity l=1 ↔ l.sum=0 := by
-  induction l with
-  | nil => simp [multiplicity]
-  | cons x l ih =>
-    change (x+1)*multiplicity l=1 ↔ x+l.sum=0
-    have p := mult_posFib l
-    have b := Nat.mul_le_mul_left x p
-    rw [Nat.add_mul,Nat.one_mul]
-    rw [Nat.mul_one] at b
-    by_cases h : x=0
-    · simpa [h] using ih
-    · omega
-omit [NeZero n] in
-theorem sigma_constFib (l : List α) (f : α → Nat) (c : Nat)
-    (h : ∀ x∈l, f x=c) : sigma l f=l.length*c := by
-  induction l with
-  | nil => simp [sigma]
-  | cons x l ih =>
-    rw [show sigma (x::l) f=f x+sigma l f from rfl,h _ List.mem_cons_self,
-      ih (fun y hy => h y (List.mem_cons_of_mem _ hy)),List.length_cons,Nat.succ_mul,Nat.add_comm]
-omit [NeZero n] in
-theorem productsFib (l : List α) (f : α → Nat) (ds : List Nat)
-    (h : l.length=multiplicity ds) (u : ∀ x∈l, f x=ds.sum) :
-    1≤l.length ∧ 2*l.length ≤ 2+sigma l f ∧
-    (1=l.length ↔ ∀ x∈l, f x=0) ∧ (2*l.length = 2+sigma l f ↔ ∀ x∈l, f x≤1) := by
-  have p := mult_posFib ds
-  have nn := List.length_pos_iff.mp (show 0<l.length by omega)
-  obtain ⟨x,hx⟩ := List.exists_mem_of_ne_nil l nn
-  rw [sigma_constFib l f _ u,h]
-  obtain ⟨a,b⟩ := contact_bound ds
-  have v := mult_zeroFib ds
-  refine ⟨p,by omega,⟨fun e z hz => (u _ hz).trans (v.mp e.symm),?_⟩,⟨?_,?_⟩⟩
-  · intro t
-    exact (v.mpr ((u _ hx).symm.trans (t x hx))).symm
-  · intro e z hz
-    rw [u z hz]
-    exact b.mp (by omega)
-  · intro t
-    have k := b.mpr (by rw [← u x hx]; exact t _ hx)
-    omega
-omit [NeZero n] in
-theorem partitionFib (xs : List α) (ms : List β) (p : β → α)
-    (f : α → List β) (dx : xs.Nodup) (dm : ms.Nodup)
-    (full : ∀ m ∈ ms, p m ∈ xs)
-    (parts : ∀ x∈xs, enumeratesSpl (f x) (fun m => m∈ms ∧ p m=x)) :
-    (xs.flatMap f).Perm ms := by
-  have d : (xs.flatMap f).Nodup := by
-    apply List.pairwise_flatMap.mpr
-    refine ⟨fun x hx => (parts x hx).1,List.Pairwise.imp_of_mem ?_ dx⟩
-    intro x y hx hy ne a ha b hb e
-    subst b
-    exact ne ((((parts x hx).2 _).mp ha).2.symm.trans (((parts y hy).2 _).mp hb).2)
-  refine nodup_permSpl d dm ?_
-  intro m
-  rw [List.mem_flatMap]
-  constructor
-  · rintro ⟨x,h,u⟩
-    exact (((parts x h).2 _).mp u).1
-  · intro h
-    exact ⟨p m,full m h,((parts _ (full m h)).2 _).mpr ⟨h,rfl⟩⟩
-omit [NeZero n] in
-theorem aggregateFib (xs : List α) (f : α → List β) (k : β → Nat)
-    (h : ∀ x∈xs, ∃ ds : List Nat, (f x).length=multiplicity ds ∧
-      ∀ m∈f x, k m=ds.sum) :
-    let ms := xs.flatMap f
-    xs.length ≤ ms.length ∧ 2*ms.length ≤ 2*xs.length+sigma ms k ∧
-    (xs.length=ms.length ↔ ∀ m∈ms, k m=0) ∧
-    (2*ms.length=2*xs.length+sigma ms k ↔ ∀ m∈ms, k m≤1) := by
+theorem zeroTP {A : Type} (xs : List A) (f : A → Int) (h : ∀ x ∈ xs, f x = 0) :
+    tot xs f = 0 := by
   induction xs with
-  | nil => simp [sigma]
-  | cons x xs ih =>
-    obtain ⟨ds,u,v⟩ := h x List.mem_cons_self
-    obtain ⟨p,q,r,t⟩ := productsFib _ k _ u v
-    obtain ⟨a,b,c,d⟩ := ih (fun y hy => h _ (List.mem_cons_of_mem _ hy))
-    have app (l u : List β) (P : β → Prop) :
-        (∀ m∈l++u, P m) ↔ (∀ m∈l, P m) ∧ (∀ m∈u, P m) := by simp; grind
-    have s (l u : List β) : sigma (l++u) k=sigma l k+sigma u k := by simp [sigma]
-    dsimp only
-    rw [List.flatMap_cons,List.length_append,List.length_cons,s,app,app,← r,← c,← t,← d]
-    omega
-theorem decomposeFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (ms : List (matchingSpl r n))
-    (cs : matchingSpl r n → List (Fin r × Fin r))
-    (dx : enumeratesSpl xs (successFib A anchor))
-    (dm : enumeratesSpl ms (admissibleSpl A s anchor))
-    (dc : ∀ m∈ms, enumeratesSpl (cs m) (contactSpl m)) :
-    ∃ f : (Fin r → Fin n) → List (matchingSpl r n), (xs.flatMap f).Perm ms ∧
-      ∀ x∈xs, enumeratesSpl (f x) (fun m => m.1=x ∧ admissibleSpl A s anchor m) ∧
-      ∃ ds : List Nat, (f x).length=multiplicity ds ∧ ∀ m∈f x, (cs m).length=ds.sum := by
-  classical
-  let f := fun x => ms.filter (fun m => decide (m.1=x))
-  have e (x) : enumeratesSpl (f x) (fun m => m.1=x ∧ admissibleSpl A s anchor m) := by
-    refine ⟨dm.1.filter _,?_⟩
-    intro m
-    simp only [f,List.mem_filter,decide_eq_true_eq,dm.2,and_comm]
-  have full (m : matchingSpl r n) (h : m∈ms) : m.1∈xs := by
-    apply (dx.2 _).mpr
-    apply (success_iffFib A s hs massA anchor _).mpr
-    exact ⟨m.2.1,m.2.2,(dm.2 _).mp h⟩
-  refine ⟨f,partitionFib xs ms Prod.fst f dx.1 dm.1 full ?_,?_⟩
-  · exact fun x _ => ⟨dm.1.filter _,fun m => by simp [f]⟩
-  intro x hx
-  have u := (success_iffFib A s hs massA anchor x).mp ((dx.2 _).mp hx)
-  obtain ⟨ds,a,b⟩ := pool_fibreFib A s hs anchor x u (f x) (e x)
-  refine ⟨e x,ds,a,?_⟩
-  intro m h
-  exact b m h (cs m) (dc m (List.mem_filter.mp h).1)
-open scoped Classical in
-noncomputable def externalCountFib (ms : List (matchingSpl r n))
-    (cs : matchingSpl r n → List (Fin r × Fin r)) :=
-  sigma ms (fun m => ((cs m).filter (fun t => decide (externalSpl m t))).length)
-theorem boundsFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (ms : List (matchingSpl r n))
-    (cs : matchingSpl r n → List (Fin r × Fin r))
-    (dx : enumeratesSpl xs (successFib A anchor))
-    (dm : enumeratesSpl ms (admissibleSpl A s anchor))
-    (dc : ∀ m∈ms, enumeratesSpl (cs m) (contactSpl m)) :
-    let N := xs.length
-    let M := ms.length
-    let D := externalCountFib ms cs
-    M≤N+D ∧ N≤M ∧
-    (N=M ↔ ∀ m∈ms, (cs m).length=0) ∧
-    (M=N+D ↔ ∀ m∈ms, (cs m).length≤1) := by
-  intro N M D
-  obtain ⟨f,h,z⟩ := decomposeFib A s hs massA anchor xs ms cs dx dm dc
-  let k := fun m => (cs m).length
-  have q := aggregateFib xs f k (fun x hx => (z x hx).2)
-  have b : sigma (xs.flatMap f) k=2*D :=
-    (h.map k).sum_nat.trans (double_countSpl A s hs anchor ms cs dm dc)
-  dsimp only at q
-  rw [b,h.length_eq] at q
-  obtain ⟨a,u,v,w⟩ := q
-  have eq (P : matchingSpl r n → Prop) :
-      (∀ m∈ms, P m) ↔ (∀ m∈xs.flatMap f, P m) :=
-    ⟨fun t m e => t m (h.mem_iff.mp e),fun t m e => t m (h.mem_iff.mpr e)⟩
-  refine ⟨by unfold M N; omega,a,?_,?_⟩
-  · exact v.trans (eq _).symm
-  · exact (show M=N+D ↔ 2*ms.length=2*xs.length+2*D by unfold M N; omega).trans
-      (w.trans (eq _).symm)
-theorem equalityFib (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (ms : List (matchingSpl r n))
-    (cs : matchingSpl r n → List (Fin r × Fin r))
-    (dx : enumeratesSpl xs (successFib A anchor))
-    (dm : enumeratesSpl ms (admissibleSpl A s anchor))
-    (dc : ∀ m∈ms, enumeratesSpl (cs m) (contactSpl m)) :
-    ((¬∃ P, feasibleSpl n A s P) → xs.length=ms.length) ∧
-    (atMostOneSpl n A s → ms.length=xs.length+externalCountFib ms cs) := by
-  obtain ⟨_,_,a,b⟩ := boundsFib A s hs massA anchor xs ms cs dx dm dc
-  constructor
-  · intro no
-    apply a.mpr
-    intro m h
-    apply List.length_eq_zero_iff.mpr
-    apply Classical.byContradiction
-    intro v
-    obtain ⟨t,p⟩ := List.exists_mem_of_ne_nil (cs m) v
-    exact no (no_split_contactSpl A s hs anchor m ((dm.2 m).mp h) t (((dc m h).2 t).mp p))
-  · intro one
-    exact b.mpr (fun m h => few_marksSpl A s hs anchor m ((dm.2 m).mp h) one _ (dc m h))
-end Circle
-namespace Circle
-variable {r n s : Nat}
-def splitCountSh (n s : Nat) (A : Fin r → Nat) :=
-  ((partitions r ((List.finRange r).map A)).filter
-    (fun bs => bs.length == 2 && sigma bs (res n) == s)).length
-def extendSh (A : Fin r → Nat) (i : Nat) := if h : i<r then A ⟨i,h⟩ else 0
-theorem rangeSh (hr : 0<r) : ∃ l, List.range r=0::l := by
-  cases r with
-  | zero => contradiction
-  | succ r => exact ⟨_,List.range_succ_eq_map⟩
-theorem countSh (A : Fin r → Nat) (l : Block) (e : List.range r=0::l) :
-    splitCountSh n s A=(crsSplits n s (extendSh A) 0 l).length := by
-  have eq : (0::l).map (extendSh A)=(List.finRange r).map A := by
-    rw [← e,← ordFinRange,List.map_map]
-    simp [Function.comp_def,extendSh]
-  have sz : (0::l).length=r := by rw [← e,List.length_range]
-  rw [← crs_split_count,eq,sz]
-  rfl
-theorem orientSh (A : Fin r → Nat) (P : Fin r → Prop) (h : feasibleSpl n A s P)
-    (j : Fin r) : feasibleSpl n A s (fun x => (P x ↔ P j)) := by
-  by_cases a : P j
-  · simpa only [a,iff_true] using h
-  obtain ⟨⟨u,t⟩,⟨v,k⟩,e⟩ := h
-  simp only [a,iff_false]
-  refine ⟨⟨v,k⟩,⟨u,fun m => m t⟩,?_⟩
-  rw [Nat.add_comm]
-  refine Eq.trans ?_ e
-  congr 5 <;> funext i <;> by_cases h : P i <;> simp [h]
-theorem sideSh (A : Fin r → Nat) (P : Fin r → Prop) (h : feasibleSpl n A s P)
-    (hr : 0<r) (l : Block) (e : List.range r=0::l) :
-    ∃ p ∈ crsSplits n s (extendSh A) 0 l,
-      ∀ x : Fin r, x.val ∈ 0::p.1 ↔ (P x ↔ P ⟨0,hr⟩) := by
-  classical
-  let S := fun x => (P x ↔ P ⟨0,hr⟩)
-  let f := fun i => if t : i<r then decide (S ⟨i,t⟩) else false
-  let g := fun i => !(f i)
-  have b (x : Fin r) : f x.val=decide (S x) := by simp [f]
-  have z : f 0=true := by simp [f,S,hr]
-  have m (x : Fin r) : x.val∈0::l := by rw [← e]; exact List.mem_range.mpr x.isLt
-  have left : (0::l).filter f=0::l.filter f := by simp [z]
-  have right : (0::l).filter g=l.filter g := by simp [g,z]
-  refine ⟨(l.filter f,l.filter g),?_,?_⟩
-  · have nd : (0::l).Nodup := e ▸ List.nodup_range
-    rw [crs_split_spec _ _ _ _ _ (List.nodup_cons.mp nd).2]
-    obtain ⟨_,⟨j,hj⟩,t⟩ := orientSh A P h ⟨0,hr⟩
-    refine ⟨⟨f,rfl⟩,?_,?_⟩
-    · have u : j.val∈l.filter g := by
-        rw [← right,List.mem_filter]
-        exact ⟨m _,by simp [g,b,S,hj]⟩
-      exact List.ne_nil_of_mem u
-    · change sigma (0::l.filter f) _ %n + sigma (l.filter g) _ %n=_
-      rw [← left,← right,← e,← ordFinRange,List.filter_map,List.filter_map]
-      simpa [sigma,Function.comp_def,extendSh,b,g,S] using t
-  · intro x
-    change x.val∈0::l.filter f ↔ S x
-    rw [← left,List.mem_filter,b,decide_eq_true_eq]
-    exact and_iff_right (m x)
-theorem smallSh (A : Fin r → Nat) (hr : 0<r) :
-    (splitCountSh n s A=0 → ¬∃ P, feasibleSpl n A s P) ∧
-    (splitCountSh n s A≤1 → atMostOneSpl n A s) := by
-  obtain ⟨l,e⟩ := rangeSh hr
-  rw [countSh A l e]
-  constructor
-  · rintro z ⟨P,h⟩
-    obtain ⟨_,m,_⟩ := sideSh A P h hr l e
-    have := List.length_pos_of_mem m
-    omega
-  · intro z P Q a b i j
-    obtain ⟨p,m,g⟩ := sideSh A P a hr l e
-    obtain ⟨q,u,v⟩ := sideSh A Q b hr l e
-    have eq : p=q := by
-      generalize crsSplits n s (extendSh A) 0 l=t at z m u
-      match t with
-      | [] => contradiction
-      | [_] => simp only [List.mem_singleton] at m u; exact m.trans u.symm
-      | _::_::_ => simp at z
-    subst q
-    have hi := (g i).symm.trans (v i)
-    have hj := (g j).symm.trans (v j)
-    grind
-variable [NeZero n]
-theorem cycleSh (a : Times) (i : Nat) (l : Block) (roots : List (Fin n)) (z : 0∈roots) :
-    ∃ c, c∈ordCycles a roots (i::l) ∧
-      ∀ w : Nat → Fin n × Nat, c.2=c.1.map w → (w i).1=0 := by
-  let t := res n ((i::l).map a)
-  let gs := t::List.replicate l.length 0
-  have g : gs∈ordAlloc l.length t := by
-    rw [ordAlloc_mem]
-    exact ⟨by simp [gs],by rw [show gs=t::List.replicate l.length 0 by rfl,List.sum_cons,
-      ((ordAlloc_zero _ _).mp rfl).2,Nat.add_zero]⟩
-  refine ⟨ordBuild a i l (0,gs),?_,?_⟩
-  · rw [ordCycles,ordProduct_mem]
-    exact ⟨l,(ordPerm_mem _ _).mpr (.refl _),_,(ordProduct_mem _ _ _ _).mpr
-      ⟨0,z,gs,g,rfl⟩,rfl⟩
-  · intro w h
-    exact congrArg Prod.fst (List.cons.inj h).1.symm
-theorem firstSh (a : Times) (l : Block) (e : List.range r=0::l)
-    (hr : 0<r) (hs : s<n) (q : 0<(crsSplits n s a 0 l).length) :
-    ∃ m : matchingSpl r n, admissibleSpl (a ∘ Fin.val) s ⟨0,hr⟩ m ∧ ∃ t, contactSpl m t := by
-  obtain ⟨⟨u,v⟩,h⟩ := List.exists_mem_of_ne_nil _ (List.length_pos_iff.mp q)
-  have h1 := (List.mem_filter.mp h).2
-  cases v with
-  | nil => simp at h1
-  | cons j v =>
-    have hp : [0::u,j::v] ∈ partitions (List.range r).length (List.range r) := by
-      rw [e]
-      have len : (0::l).length≤l.length+2 := by simp
-      have fe : [0::u,j::v]∈(partitions (l.length+2) (0::l)).filter
-          (fun b => b.length==2) := by
-        rw [crs_part_two]
-        exact List.mem_map.mpr ⟨(u,j::v),List.mem_filter.mpr ⟨(List.mem_filter.mp h).1,rfl⟩,rfl⟩
-      have b := (List.mem_filter.mp fe).1
-      rwa [partitions_stable _ _ len] at b
-    have mass : sigma [(0::u).map a,(j::v).map a] (res n)=s := by
-      simpa [sigma,res] using h1
-    obtain ⟨c,k,c0⟩ := cycleSh a 0 u [(0 : Fin n)] List.mem_cons_self
-    obtain ⟨d,m,d0⟩ := cycleSh a j v (List.finRange n) (List.mem_finRange _)
-    have set : [c,d]∈ordSets a [0] [0::u,j::v] := by
-      simp only [ordSets,ordProduct_mem,List.mem_singleton]
-      exact ⟨c,k,[d],⟨d,m,[],rfl,rfl⟩,rfl⟩
-    obtain ⟨b,t⟩ := ordSets_sound _ _ _ _ set
-    have valid := (ordMatches_iff a (List.range r) s hs [c,d]).mpr
-      ⟨_,hp,b,t.trans mass⟩
-    obtain ⟨f,w,y,z⟩ := ordReads_exists _ _ _ hs List.nodup_range _ valid
-    obtain ⟨p,_,ok⟩ := ordLift a (fun i => (w i).1) hr f (fun i => (w i).2) y
-    have perm := (ordParts_shape _ _ _ hp).1
-    have mj : j∈List.range r := perm.mem_iff.mp (by simp)
-    have j0 : 0≠j := by
-      have nd := List.nodup_range.perm perm.symm
-      intro r
-      subst j
-      exact (List.nodup_cons.mp nd).1 (by simp)
-    let i : Fin r := ⟨0,hr⟩
-    let k : Fin r := ⟨j,List.mem_range.mp mj⟩
-    refine ⟨_,ok,(i,k),show i<k by change 0<j; omega,0,0,Nat.zero_le _,Nat.zero_le _,?_⟩
-    change (w 0).1+Fin.ofNat n 0=(w j).1+Fin.ofNat n 0
-    rw [c0 w (z c (by simp)).2,d0 w (z d (by simp)).2]
-theorem oneSh (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
-    (q : 0<splitCountSh n s A) :
-    ∃ m : matchingSpl r n, admissibleSpl A s anchor m ∧ ∃ t, contactSpl m t := by
-  have hr : 0<r := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
-  obtain ⟨l,e⟩ := rangeSh hr
-  rw [countSh _ _ e] at q
-  obtain ⟨m,h,t,k⟩ := firstSh _ _ e hr hs q
-  have eq : extendSh A ∘ Fin.val=A := by funext i; simp [extendSh]
-  rw [eq] at h
-  exact ⟨_,ordReanchor_match A _ anchor m h,t,(ordReanchor_contact _ _ _).mpr k⟩
-theorem twoSh (A : Fin r → Nat) (anchor : Fin r) (hs : s<n)
-    (mass : sigma (List.finRange r) A=2*n+s) (q : 2≤splitCountSh n s A) :
-    ∃ m : matchingSpl r n, admissibleSpl A s anchor m ∧
-      ∃ t u, t≠u ∧ contactSpl m t ∧ contactSpl m u := by
-  obtain ⟨x,p,g,a,b,c,d,t,u,m,h,k⟩ := crs_finite_witness A anchor s hs mass q
-  exact ⟨(x,p,g),⟨a,b,c,d⟩,t,u,m,h,k⟩
-theorem sharpSh (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (ms : List (matchingSpl r n))
-    (cs : matchingSpl r n → List (Fin r × Fin r))
-    (dx : enumeratesSpl xs (successFib A anchor))
-    (dm : enumeratesSpl ms (admissibleSpl A s anchor))
-    (dc : ∀ m∈ms, enumeratesSpl (cs m) (contactSpl m)) :
-    let N := xs.length
-    let M := ms.length
-    let D := externalCountFib ms cs
-    let q := splitCountSh n s A
-    M≤N+D ∧ N≤M ∧ (N=M ↔ q=0) ∧ (M=N+D ↔ q≤1) := by
-  intro N M D q
-  have hr : 0<r := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
-  obtain ⟨a,b,h,k⟩ := boundsFib A s hs massA anchor xs ms cs dx dm dc
-  obtain ⟨h',k'⟩ := equalityFib A s hs massA anchor xs ms cs dx dm dc
-  obtain ⟨u,v⟩ := smallSh (n:=n) (s:=s) A hr
-  refine ⟨a,b,⟨?_,fun e => h' (u e)⟩,⟨?_,fun e => k' (v e)⟩⟩
-  · intro e
-    apply Classical.byContradiction
-    intro t
-    obtain ⟨m,g,z,c⟩ := oneSh A anchor hs (show 0<q by omega)
-    have j := (dm.2 m).mpr g
-    have w := List.length_pos_of_mem (((dc m j).2 z).mpr c)
-    exact Nat.ne_of_gt w (h.mp e m j)
-  · intro e
-    apply Classical.byContradiction
-    intro t
-    obtain ⟨m,g,z,y,d,c,f⟩ := twoSh A anchor hs massA (show 2≤q by omega)
-    have j := (dm.2 m).mpr g
-    have left := ((dc m j).2 z).mpr c
-    have right := ((dc m j).2 y).mpr f
-    have l := k.mp e m j
-    generalize cs m=w at left right l
-    match w with
-    | [] => contradiction
-    | [_] => simp only [List.mem_singleton] at left right; exact d (left.trans right.symm)
-    | _::_::_ => simp at l
-def sumsSh (n s : Nat) (A : Fin r → Nat) :=
-  sumPairs (partitions r ((List.finRange r).map A)) (unscaled n (ordWeight n) s)
-theorem boundsSh (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (dx : enumeratesSpl xs (successFib A anchor)) :
-    let N := xs.length
-    let M := (sumsSh n s A).1
-    let D := (sumsSh n s A).2
-    let q := splitCountSh n s A
-    M≤N+D ∧ N≤M ∧ (N=M ↔ q=0) ∧ (M=N+D ↔ q≤1) := by
-  obtain ⟨ms,cs,dm,dc,_⟩ := anchored_halfSpl A s hs anchor
-  have d : externalCountFib ms cs=(sumsSh n s A).2 :=
-    intD_exact A s hs anchor ms cs dm (fun m _ => dc m)
-  have m : ms.length=(sumsSh n s A).1 := ordM_exact A anchor hs ms dm
-  have h := sharpSh A s hs massA anchor xs ms cs dx dm (fun m _ => dc m)
-  dsimp only at h
-  rw [d,m] at h
-  exact h
-omit [NeZero n] in
-theorem singleSh (A : Fin r → Nat) (hr : 0<r) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) :
-    let B := (List.finRange r).map A
-    (partitions r B).filter (fun b => b.length == 1)=[[B]] ∧ res n B=s := by
-  intro B
-  have len : B.length=r := by simp [B]
-  have ne : B≠[] := fun e => by simp [e] at len; omega
-  constructor
-  · cases r with
-    | zero => contradiction
-    | succ r => rw [crs_part_one]; simp [ne]
-  · change sigma (List.finRange r) A%n=s
-    rw [massA,Nat.add_comm,Nat.add_mul_mod_self_right,Nat.mod_eq_of_lt hs]
-omit [NeZero n] in
-theorem positiveSh (A : Fin r → Nat) (hr : 0<r) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) :
-    0<(sumsSh n s A).1 := by
-  let B := (List.finRange r).map A
-  obtain ⟨p,q⟩ := singleSh A hr hs massA
-  have h : [B]∈partitions r B :=
-    (List.mem_filter.mp (show [B]∈(partitions r B).filter (fun b => b.length == 1) by
-      rw [p]; exact List.mem_cons_self)).1
-  have f (t : Nat) : 0<factorial t := by
-    induction t with
-    | zero => exact Nat.zero_lt_one
-    | succ t ih => rw [factorial]; exact Nat.mul_pos (Nat.succ_pos _) ih
-  have g (t : Nat) : 0<ordChoose (s+t) t := by
-    induction t with
-    | zero => simp [ordChoose]
-    | succ t ih =>
-      rw [Nat.add_succ,ordChoose]
-      omega
-  have u : 0<(unscaled n (ordWeight n) s [B]).1 := by
-    change res n B=s at q
-    simp [unscaled,sigma,ordWeight,q]
-    exact Nat.mul_pos (f _) (g _)
-  exact Nat.lt_of_lt_of_le u (unit_le_mass _ _ (List.mem_map.mpr ⟨_,h,rfl⟩))
-theorem relativeSh (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (dx : enumeratesSpl xs (successFib A anchor)) :
-    let M := (sumsSh n s A).1
-    0<M ∧ xs.length≤M ∧ 2*n*(M-xs.length) ≤ (r*(r-1)+2*(r-1)*s)*M := by
-  intro M
-  have hr : 0<r := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
-  obtain ⟨a,b,_,_⟩ := boundsSh A s hs massA anchor xs dx
-  refine ⟨positiveSh A hr hs massA,b,?_⟩
-  have non : (List.finRange r).map A≠[] := by
-    intro e
-    have t := congrArg List.length e
-    simp at t
-    omega
-  have t := partition_upperD n (Nat.pos_of_ne_zero (NeZero.ne n)) (ordWeight n)
-    ((List.finRange r).map A) non s r (by simp)
-  rw [List.length_map,List.length_finRange] at t
-  change 2*n*(sumsSh n s A).2+(r+2*s)*M≤(r*r+2*r*s)*M at t
-  have v : r*r+2*r*s=(r*(r-1)+2*(r-1)*s)+(r+2*s) := by
-    have h : r-1+1=r := by omega
-    conv => lhs; lhs; rhs; rw [← h]
-    conv => lhs; rhs; lhs; rhs; rw [← h]
-    simp only [Nat.mul_add,Nat.add_mul,Nat.mul_one]
-    omega
-  rw [v,Nat.add_mul _ (r+2*s) M] at t
-  exact Nat.le_trans (Nat.mul_le_mul_left (2*n) (show M-xs.length≤(sumsSh n s A).2 by
-    unfold M; omega)) (Nat.le_of_add_le_add_right t)
-theorem precisionSh (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (dx : enumeratesSpl xs (successFib A anchor))
-    (k : Nat) (small : k*(r*(r+s))<n) :
-    let M := (sumsSh n s A).1
-    0<M ∧ xs.length≤M ∧ k*(M-xs.length)<M := by
-  intro M
-  obtain ⟨p,b,t⟩ := relativeSh A s hs massA anchor xs dx
-  refine ⟨p,b,?_⟩
-  have aux : r*(r-1)+2*(r-1)*s ≤ 2*(r*(r+s)) := by
-    have h := Nat.mul_le_mul_left r (Nat.sub_le r 1)
-    have z := Nat.mul_le_mul_right s (Nat.mul_le_mul_left 2 (Nat.sub_le r 1))
-    rw [Nat.mul_add,Nat.mul_add,← Nat.mul_assoc 2 r s]
-    omega
-  have q := Nat.mul_le_mul_left k (Nat.le_trans t (Nat.mul_le_mul_right M aux))
-  have d := Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_left small
-    (show 0<2 by omega)) p
-  have l : (2*n)*(k*(M-xs.length))=k*(2*n*(M-xs.length)) := by
-    rw [← Nat.mul_assoc,Nat.mul_comm (2*n),Nat.mul_assoc]
-  have u : k*(2*(r*(r+s))*M)=2*(k*(r*(r+s)))*M := by
-    rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm k 2,Nat.mul_assoc 2 k]
-  apply Nat.lt_of_mul_lt_mul_left (a:=2*n)
-  rw [l]
-  exact Nat.lt_of_le_of_lt q (u.symm ▸ d)
-theorem uniformSh (R S : Nat → Nat)
-    (small : ∀ k, ∃ n₀, ∀ n≥n₀, k*(R n*(R n+S n))<n) :
-    ∀ k, ∃ n₀, ∀ n≥n₀, ∀ [NeZero n], ∀ (A : Fin (R n) → Nat) (anchor : Fin (R n)),
-      S n<n → sigma (List.finRange (R n)) A=2*n+S n →
-      ∀ xs : List (Fin (R n) → Fin n), enumeratesSpl xs (successFib A anchor) →
-        let M := (sumsSh n (S n) A).1
-        0<M ∧ xs.length≤M ∧ k*(M-xs.length)<M := by
-  intro k
-  obtain ⟨n₀,h⟩ := small k
-  exact ⟨n₀,fun n hn _ A anchor hs m xs e => precisionSh A _ hs m anchor xs e k (h n hn)⟩
-omit [NeZero n] in
-theorem first_onlySh (l : Block) (ne : l ≠ []) (hs : s<n)
-    (no : ((partitions l.length l).filter
-      (fun bs => bs.length == 2 && sigma bs (res n) == s)).length=0)
-    (bs : Blocks) (mem : bs∈partitions l.length l) (ok : sigma bs (res n)=s) :
-    bs.length=1 := by
-  cases l with
-  | nil => contradiction
-  | cons i l =>
-    rw [List.length_cons,partitions,List.mem_flatMap] at mem
-    obtain ⟨⟨u,v⟩,c,h⟩ := mem
-    obtain ⟨ts,m,rfl⟩ := List.mem_map.mp h
-    have e : res n (i::u)+sigma ts (res n)=s := ok
-    have b : sigma ts (res n)%n=res n v := (parts_data n _ v ts m).2
-    rw [Nat.mod_eq_of_lt (by omega)] at b
-    by_cases z : v=[]
-    · have t := (ordParts_shape _ v ts m).2
-      have d := (ordParts_shape _ v ts m).1
-      cases ts with
-      | nil => rfl
-      | cons x xs =>
-        have p := d.length_eq
-        simp [z] at p
-        exact False.elim (t x List.mem_cons_self p.1)
-    have f : (u,v)∈crsSplits n s id i l := by
-      apply List.mem_filter.mpr
-      refine ⟨c,?_⟩
-      have a : res n (i::u)+res n v=s := by omega
-      simpa [z,sigma,res] using a
-    have w := (crs_split_count n s id i l)
-    simp only [List.map_id] at w
-    have k := List.length_pos_of_mem f
-    omega
-omit [NeZero n] in
-theorem filter_zeroSh {α : Type} (l : List α) (b : α → Bool) (f : α → Nat)
-    (h : ∀ x∈l, b x=false → f x=0) :
-    sigma l f=sigma (l.filter b) f := by
-  induction l with
   | nil => rfl
-  | cons x l ih =>
-    have e := ih (fun y z => h _ (List.mem_cons_of_mem _ z))
-    cases t : b x
-    · have u := h _ List.mem_cons_self t
-      simp [sigma,t,u] at e ⊢
-      exact e
-    · simp [sigma,t] at e ⊢
-      exact e
-theorem baselineSh (A : Fin r → Nat) (s : Nat) (hs : s<n)
-    (massA : sigma (List.finRange r) A=2*n+s) (anchor : Fin r)
-    (xs : List (Fin r → Fin n)) (dx : enumeratesSpl xs (successFib A anchor))
-    (no : splitCountSh n s A=0) :
-    xs.length=factorial (r-1)*ordChoose (s+r-1) (r-1) := by
-  have hr : 0<r := Nat.lt_of_le_of_lt (Nat.zero_le _) anchor.isLt
-  let B := (List.finRange r).map A
-  have len : B.length=r := by simp [B]
-  have ne : B≠[] := fun e => by simp [e] at len; omega
-  obtain ⟨one,w⟩ := singleSh A hr hs massA
-  have a := (boundsSh A s hs massA anchor xs dx).2.2.1.mpr no
-  rw [a]
-  change sigma (partitions r B) (fun bs => (unscaled n (ordWeight n) s bs).1)=_
-  rw [filter_zeroSh _ (fun bs => bs.length == 1),one]
-  · simp [unscaled,sigma,ordWeight,w,show s+(r-1)=s+r-1 by omega]
-  · intro bs mem f
-    unfold unscaled
+  | cons x xs ih =>
+    rw [tc,h x List.mem_cons_self,ih (fun y m => h y (List.mem_cons_of_mem _ m)),Int.zero_add]
+theorem collectTP (L : PolyPC) (d : Nat)
+    (support : ∀ t ∈ L, t.1 ≠ 0 → t.2 ≤ d) (z : Int) :
+    valuePC z L = tot (List.range (d+1)) (fun j => coeffTP L j * z^j) := by
+  let f (t : Int × Nat) (j : Nat) := (if t.2 = j then t.1 else 0) * z^j
+  have one (t : Int × Nat) (ht : t ∈ L) :
+      tot (List.range (d+1)) (f t) = t.1 * z^t.2 := by
+    by_cases e : t.1 = 0
+    · rw [e,Int.zero_mul]
+      exact zeroTP _ _ (fun _ _ => by simp [f,e])
+    have m := List.mem_range.mpr (Nat.lt_succ_of_le (support t ht e))
+    have pin := singleSV (List.range (d+1)) (fun j => j = t.2) List.nodup_range t.2 m rfl
+      (fun _ _ q => q)
+    have eq (j) : f t j = t.1*z^t.2 * markSV (j = t.2) := by
+      by_cases q : j = t.2
+      · rw [yesSV q]
+        simp [f,q]
+      · rw [noSV q]
+        simp [f,Ne.symm q]
+    rw [congrPC _ _ _ (fun j _ => eq j),scaleCL,pin,Int.mul_one]
+  have col (j : Nat) : tot L (fun t => f t j) = coeffTP L j * z^j := by
+    simp only [f,coeffTP,Int.mul_comm _ (z^j),scaleCL]
+  rw [valuePC,← congrPC L _ _ one,interchangeCL]
+  exact congrPC _ _ _ (fun j _ => col j)
+theorem nil_sumTP (xs : List AvdEq) (f : List AvdEq → Int)
+    (h : ∀ ys ∈ subsSV xs, ys ≠ [] → f ys = 0) :
+    tot (subsSV xs) f = f [] := by
+  induction xs with
+  | nil => simp [subsSV]
+  | cons x xs ih =>
+    rw [subsSV] at h ⊢
+    have right := zeroTP ((subsSV xs).map (x::·)) f (by
+      intro ys m
+      apply h ys (List.mem_append_right _ m)
+      obtain ⟨ts,_,rfl⟩ := List.mem_map.mp m
+      simp)
+    have left := ih (fun ys m => h ys (List.mem_append_left _ m))
+    unfold tot at left right ⊢
+    rw [List.map_append,List.sum_append,left,right,Int.add_zero]
+variable {n m : Nat} [NeZero n] [NeZero m]
+theorem top_termTP (k s p : Nat) (a e g : Times) (hs : s<n)
+    (top : ∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p)
+    (ep : ((List.range (k+1)).map e).Perm (List.range (k+1)))
+    (q : ((List.range (k+1)).map g).sum = s)
+    (ys : List AvdEq) (sub : ys ⊆ avdList e g (List.range (k+1)))
+    (free0 free : List (VtxPT k g))
+    (c0 : chartPC k e g [] free0) (c : chartPC k e g ys free)
+    (test : testPC n k a e g ys) :
+    free.length+1 ≤ p ∧ (free.length+1 = p → ys = []) := by
+  obtain ⟨u,inv⟩ := inverseOB k e ep
+  have layer := layersOB _ _ _ u ep inv _ c0
+  have bound (j) (f : feasibleLD n s j ((List.finRange (k+1)).map (a ∘ Fin.val))) : j≤p := by
+    rw [← List.map_map,ordFinRange] at f
+    exact top _ f
+  obtain ⟨x,h⟩ := witnessOB _ _ _ _ _ _ ep q inv _ _ c test
+  have upper := bound _ (match_feasibleLD _ _ hs _ h _ layer)
+  have le := lengthOB _ _ _ ep _ _ _ c0 c
+  refine ⟨by omega,?_⟩
+  intro eq
+  apply Classical.byContradiction
+  intro ne
+  obtain ⟨z,t,ok,contact,internal⟩ := internalOB _ _ _ _ _ _ ep q inv _ _ _
+    c0 c test sub ne (by omega)
+  exact externalMaxLD _ _ hs _ ok layer (fun f => by have := bound _ f; omega)
+    t contact internal
+theorem supportTP (k s p : Nat) (a : Times) (T : ChartPC k) (hs : s<n) (cT : validPC k s T)
+    (top : ∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p) :
+    ∀ t ∈ termsPC n k s a T, t.1 ≠ 0 → t.2 ≤ p-1 := by
+  intro t h
+  obtain ⟨y,hy,r⟩ := List.mem_flatMap.mp h
+  obtain ⟨ys,mem,rfl⟩ := List.mem_map.mp r
+  intro nz
+  obtain ⟨ep,q⟩ := avd_candidate k s y hy
+  have test : testPC n k a (avdRead y.1) (avdRead y.2) ys := by
+    apply Classical.byContradiction
+    intro neg
+    exact nz (by simp [noSV neg])
+  have b := (top_termTP k s p _ _ _ hs top ep q ys (subsetOB _ _ mem)
+    _ _ (cT _ hy []) (cT _ hy ys) test).1
+  exact Nat.le_sub_one_of_lt b
+noncomputable def termTP (n : Nat) [NeZero n] (k d : Nat) (a : Times)
+    (T : ChartPC k) (y : Block × Block) (ys : List AvdEq) : Int :=
+  if (T y ys).length = d then
+    (-1:Int)^ys.length * markSV (testPC n k a (avdRead y.1) (avdRead y.2) ys)
+  else 0
+theorem collect_termsTP (n : Nat) [NeZero n] (k s d : Nat) (a : Times) (T : ChartPC k) :
+    coeffTP (termsPC n k s a T) d =
+      tot (avdCandidates k s) (fun y => tot (subsSV (avdForbidden k y)) (termTP n k d a T y)) := by
+  rw [coeffTP,termsPC,flatPC]
+  simp only [tot,List.map_map,Function.comp_def]
+  rfl
+theorem leading_rowTP (k s p d : Nat) (a : Times) (T : ChartPC k) (hs : s<n)
+    (cT : validPC k s T)
+    (top : ∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p) (high : p≤d+1)
+    (y : Block × Block) (hy : y ∈ avdCandidates k s) :
+    tot (subsSV (avdForbidden k y)) (termTP n k d a T y) =
+      markSV (testPC n k a (avdRead y.1) (avdRead y.2) [] ∧ (T y []).length+1=d+1) := by
+  rw [nil_sumTP]
+  · by_cases eq : (T y []).length=d
+    · simp [termTP,eq]
+    · rw [termTP,ite_eq_right eq,noSV (fun h => eq (Nat.succ.inj h.2))]
+  · intro ys mem ne
+    unfold termTP
     split
-    · rename_i ok
-      have t := first_onlySh B ne hs (by rw [len]; exact no) bs (by rw [len]; exact mem) ok
-      simp [t] at f
+    · rename_i h
+      suffices ¬testPC n k a (avdRead y.1) (avdRead y.2) ys by rw [noSV this,Int.mul_zero]
+      intro test
+      obtain ⟨ep,q⟩ := avd_candidate k s y hy
+      obtain ⟨le,empty⟩ := top_termTP k s p _ _ _ hs top ep q ys (subsetOB _ _ mem)
+        _ _ (cT _ hy []) (cT _ hy ys) test
+      exact ne (empty (by omega))
     · rfl
-end Circle
-namespace Circle
-theorem bounds_placements (n r s : Nat) [NeZero n] (hr : 0<r) (A : Fin r → Nat)
-    (hs : s<n) (massA : sigma (List.finRange r) A=2*n+s) :
-    let N := placements (((List.finRange r).map A).drop 1) (arc (0 : Fin n) (A ⟨0,hr⟩))
-    let M := (sumsSh n s A).1
-    let D := (sumsSh n s A).2
-    let q := splitCountSh n s A
-    0<M ∧ (M:Int)-D ≤ N ∧ N ≤ M ∧ (N=M ↔ q=0) ∧ (N=(M:Int)-D ↔ q≤1) ∧
-      (q=0 → N=(↑(factorial (r-1)*ordChoose (s+r-1) (r-1)) : Int)) ∧
-      2*n*((M:Int)-N) ≤ ↑((r*(r-1)+2*(r-1)*s)*M) := by
-  intro N M D q
-  obtain ⟨xs,e⟩ := place_listFib A s hs massA ⟨0,hr⟩
-  have z : N = xs.length := placementsUspl r hr A xs e
-  obtain ⟨m,x,h,j⟩ := boundsSh A s hs massA _ xs e
-  obtain ⟨pos,_,rel⟩ := relativeSh A s hs massA _ xs e
-  refine ⟨pos,by omega,by omega,by omega,by omega,fun no => ?_,?_⟩
-  · rw [z,baselineSh A s hs massA _ xs e no]
-  · rw [z,← Int.ofNat_sub x]
-    simpa only [Int.natCast_mul,show ((2:Nat):Int)=2 by decide] using (Int.ofNat_le.mpr rel)
+theorem high_coeffTP (k s p d : Nat) (a : Times) (T : ChartPC k) (hs : s<n)
+    (cT : validPC k s T)
+    (top : ∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p) (high : p≤d+1) :
+    coeffTP (termsPC n k s a T) d =
+      (weightSumLD n s (d+1) ((List.range (k+1)).map a) : Int) := by
+  classical
+  rw [collect_termsTP,congrPC _ _ _ (leading_rowTP k s p d a T hs cT top high),
+    mark_filterPos,candidate_layerCL n k s (d+1) a T hs (by omega) cT]
+theorem exact_layerTP (k s p : Nat) (a : Times) (T : ChartPC k) (hs : s<n)
+    (cT : validPC k s T) (hp : 0<p) (feas : feasibleLD n s p ((List.range (k+1)).map a))
+    (top : ∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p) :
+    degreeTP (termsPC n k s a T) (p-1) ∧
+    coeffTP (termsPC n k s a T) (p-1) =
+      (weightSumLD n s p ((List.range (k+1)).map a) : Int) ∧
+    0 < coeffTP (termsPC n k s a T) (p-1) := by
+  have e := high_coeffTP k s p (p-1) a T hs cT top (by omega)
+  rw [Nat.sub_add_cancel hp] at e
+  have pos := Int.natCast_pos.mpr ((weight_posLD _ _ _ _).mpr feas)
+  refine ⟨⟨by omega,?_⟩,e,by omega⟩
+  intro j hj
+  rw [high_coeffTP k s p j a T hs cT top (by omega)]
+  have z : ¬0 < weightSumLD n s (j+1) ((List.range (k+1)).map a) := by
+    intro h
+    have := top _ ((weight_posLD _ _ _ _).mp h)
+    omega
+  omega
+theorem degree_exactTP (k s : Nat) (a : Times) (T : ChartPC k) (hs : s<n)
+    (cT : validPC k s T) (mass : ((List.range (k+1)).map a).sum=2*n+s)
+    (pos : ∀ i < k+1, 0 < a i) :
+    ∃ p, 0<p ∧ p-1≤s+1 ∧ feasibleLD n s p ((List.range (k+1)).map a) ∧
+      (∀ c, feasibleLD n s c ((List.range (k+1)).map a) → c≤p) ∧
+      degreeTP (termsPC n k s a T) (p-1) ∧
+      coeffTP (termsPC n k s a T) (p-1) =
+        (weightSumLD n s p ((List.range (k+1)).map a) : Int) ∧
+      0 < coeffTP (termsPC n k s a T) (p-1) := by
+  have pl (x) (hx : x ∈ (List.range (k+1)).map a) : 0<x := by
+    obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hx
+    exact pos i (List.mem_range.mp hi)
+  obtain ⟨p,hp,le,feas,top⟩ := existsMaxLD _ hs mass pl
+  exact ⟨p,hp,by omega,feas,top,exact_layerTP k s p a T hs cT hp feas top⟩
+theorem weight_invariantTP (k s c : Nat) (a b : Times) (T : ChartPC k) (cT : validPC k s T)
+    (hn : s<n) (hm : s<m) (hc : 0<c) (eq : shortResT (k+1) s n m a b) :
+    weightSumLD n s c ((List.range (k+1)).map a) =
+      weightSumLD m s c ((List.range (k+1)).map b) := by
+  rw [← candidate_layerCL n k s c a T hn hc cT,← candidate_layerCL m k s c b T hm hc cT]
+  apply congrArg List.length
+  apply List.filter_congr
+  intro y h
+  obtain ⟨ep,q⟩ := avd_candidate k s y h
+  have iff : testPC n k a (avdRead y.1) (avdRead y.2) [] ↔
+      testPC m k b (avdRead y.1) (avdRead y.2) [] :=
+    sievePT _ _ _ ep q _ _ _ a b hn hm eq
+  exact decide_eq_decide.mpr (and_congr_left (fun _ => iff))
+theorem feasible_invariantTP (k s c : Nat) (a b : Times)
+    (hn : s<n) (hm : s<m) (hc : 0<c) (eq : shortResT (k+1) s n m a b) :
+    feasibleLD n s c ((List.range (k+1)).map a) ↔
+      feasibleLD m s c ((List.range (k+1)).map b) := by
+  obtain ⟨T,cT⟩ := chartsPC k s
+  rw [← weight_posLD,← weight_posLD,weight_invariantTP k s c a b T cT hn hm hc eq]
+theorem exact_polynomialTP (n : Nat) [NeZero n] (k s : Nat) (a : Times) (hs : s<n)
+    (mass : ((List.range (k+1)).map a).sum=2*n+s) (pos : ∀ i < k+1, 0 < a i) :
+    ∃ (P : PolyPC) (p : Nat),
+      P.length ≤ factorial (k+1) * ordChoose (s+k) k * 2^((k+1)*k/2 + k*s) ∧
+      0<p ∧ p-1≤s+1 ∧ degreeTP P (p-1) ∧ 0 < coeffTP P (p-1) ∧
+      (∀ z, valuePC z P = tot (List.range p) (fun j => coeffTP P j * z^j)) ∧
+      ∀ (m : Nat) [NeZero m] (b : Times) (x : Nat) (xs : Block),
+        s<m → shortResT (k+1) s n m a b → (List.range (k+1)).map b = x::xs →
+        (x::xs).sum=2*m+s →
+        valuePC m P = placements xs (arc (0 : Fin m) x) ∧
+        feasibleLD m s p (x::xs) ∧ (∀ c, feasibleLD m s c (x::xs) → c≤p) ∧
+        coeffTP P (p-1) = (weightSumLD m s p (x::xs) : Int) := by
+  obtain ⟨T,cT⟩ := chartsPC k s
+  obtain ⟨p,hp,le,feas,top,deg,lead,nonzero⟩ := degree_exactTP k s a T hs cT mass pos
+  refine ⟨termsPC n k s a T,p,terms_boundPC _ _ _ _ _,hp,le,deg,nonzero,?_,?_⟩
+  · intro z
+    have grouped := collectTP _ _ (supportTP k s p a T hs cT top) z
+    rwa [Nat.sub_add_cancel hp] at grouped
+  · intro m inst b x xs hm eq data mass'
+    refine ⟨?_,?_,?_,?_⟩
+    · rw [invariantPC k s a b T hs hm eq]
+      exact evalPC k s b x xs T cT hm data mass'
+    · rw [← data,← feasible_invariantTP k s p a b hs hm hp eq]
+      exact feas
+    · intro c hc
+      by_cases h : 0<c
+      · rw [← data,← feasible_invariantTP k s c a b hs hm h eq] at hc
+        exact top _ hc
+      · omega
+    · rw [lead,← data,weight_invariantTP k s p a b T cT hs hm hp eq]
 end Circle
