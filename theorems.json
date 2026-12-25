@@ -1321,5 +1321,509 @@
     "sha256": "6aaf46a5cd86c169b6677b73298758d6f1a18afa64b63a6336ba78343e22ce2e",
     "Solution": 2440,
     "Challenge": 763
+  },
+  "Circle.test_iff": {
+    "source": "lean/Regular.lean",
+    "line": 15,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2460,
+    "Challenge": 778
+  },
+  "Circle.hit_sum": {
+    "source": "lean/Regular.lean",
+    "line": 22,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2465,
+    "Challenge": 782
+  },
+  "Circle.labels_congr": {
+    "source": "lean/Regular.lean",
+    "line": 29,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2471,
+    "Challenge": 783
+  },
+  "Circle.S_swap_any": {
+    "source": "lean/Regular.lean",
+    "line": 52,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2493,
+    "Challenge": 786
+  },
+  "Circle.labels_swap": {
+    "source": "lean/Regular.lean",
+    "line": 61,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2501,
+    "Challenge": 788
+  },
+  "Circle.alloc_next": {
+    "source": "lean/Regular.lean",
+    "line": 69,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2508,
+    "Challenge": 790
+  },
+  "Circle.alloc_neg": {
+    "source": "lean/Regular.lean",
+    "line": 84,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2522,
+    "Challenge": 792
+  },
+  "Circle.double_change": {
+    "source": "lean/Regular.lean",
+    "line": 99,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2536,
+    "Challenge": 794
+  },
+  "Circle.double_nonneg": {
+    "source": "lean/Regular.lean",
+    "line": 113,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2549,
+    "Challenge": 796
+  },
+  "Circle.allocations_scaled": {
+    "source": "lean/Regular.lean",
+    "line": 119,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2554,
+    "Challenge": 797
+  },
+  "Circle.sig_zero": {
+    "source": "lean/Regular.lean",
+    "line": 156,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2589,
+    "Challenge": 801
+  },
+  "Circle.sig_succ": {
+    "source": "lean/Regular.lean",
+    "line": 158,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2590,
+    "Challenge": 802
+  },
+  "Circle.sig_congr": {
+    "source": "lean/Regular.lean",
+    "line": 162,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2593,
+    "Challenge": 804
+  },
+  "Circle.sig_const": {
+    "source": "lean/Regular.lean",
+    "line": 167,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2597,
+    "Challenge": 805
+  },
+  "Circle.sig_plus": {
+    "source": "lean/Regular.lean",
+    "line": 172,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2601,
+    "Challenge": 806
+  },
+  "Circle.sig_times": {
+    "source": "lean/Regular.lean",
+    "line": 178,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2606,
+    "Challenge": 808
+  },
+  "Circle.sig_fin": {
+    "source": "lean/Regular.lean",
+    "line": 184,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2611,
+    "Challenge": 810
+  },
+  "Circle.sig_pick": {
+    "source": "lean/Regular.lean",
+    "line": 193,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2619,
+    "Challenge": 812
+  },
+  "Circle.sig_unit": {
+    "source": "lean/Regular.lean",
+    "line": 203,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2628,
+    "Challenge": 814
+  },
+  "Circle.sig_rect": {
+    "source": "lean/Regular.lean",
+    "line": 207,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2631,
+    "Challenge": 816
+  },
+  "Circle.labels_sig": {
+    "source": "lean/Regular.lean",
+    "line": 215,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2638,
+    "Challenge": 818
+  },
+  "Circle.short_hist": {
+    "source": "lean/Regular.lean",
+    "line": 232,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2650,
+    "Challenge": 826
+  },
+  "Circle.regular_bal": {
+    "source": "lean/Regular.lean",
+    "line": 250,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2667,
+    "Challenge": 829
+  },
+  "Circle.mod_class": {
+    "source": "lean/Regular.lean",
+    "line": 287,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2703,
+    "Challenge": 832
+  },
+  "Circle.position_multiple": {
+    "source": "lean/Regular.lean",
+    "line": 293,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2708,
+    "Challenge": 834
+  },
+  "Circle.grid_val": {
+    "source": "lean/Regular.lean",
+    "line": 332,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2745,
+    "Challenge": 837
+  },
+  "Circle.grid_repr": {
+    "source": "lean/Regular.lean",
+    "line": 339,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2751,
+    "Challenge": 839
+  },
+  "Circle.grid_eq": {
+    "source": "lean/Regular.lean",
+    "line": 345,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2756,
+    "Challenge": 841
+  },
+  "Circle.grid_next": {
+    "source": "lean/Regular.lean",
+    "line": 366,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2776,
+    "Challenge": 844
+  },
+  "Circle.grid_wrap": {
+    "source": "lean/Regular.lean",
+    "line": 371,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2780,
+    "Challenge": 846
+  },
+  "Circle.need_grid": {
+    "source": "lean/Regular.lean",
+    "line": 382,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2788,
+    "Challenge": 851
+  },
+  "Circle.solution_grid": {
+    "source": "lean/Regular.lean",
+    "line": 401,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2806,
+    "Challenge": 855
+  },
+  "Circle.grid_sum": {
+    "source": "lean/Regular.lean",
+    "line": 436,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2840,
+    "Challenge": 859
+  },
+  "Circle.grid_mass": {
+    "source": "lean/Regular.lean",
+    "line": 445,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2848,
+    "Challenge": 861
+  },
+  "Circle.model_grid": {
+    "source": "lean/Regular.lean",
+    "line": 469,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2870,
+    "Challenge": 866
+  },
+  "Circle.model_sol": {
+    "source": "lean/Regular.lean",
+    "line": 475,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2875,
+    "Challenge": 868
+  },
+  "Circle.model_mass": {
+    "source": "lean/Regular.lean",
+    "line": 482,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2881,
+    "Challenge": 871
+  },
+  "Circle.model_unique": {
+    "source": "lean/Regular.lean",
+    "line": 490,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2888,
+    "Challenge": 873
+  },
+  "Circle.one_position": {
+    "source": "lean/Regular.lean",
+    "line": 497,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2894,
+    "Challenge": 876
+  },
+  "Circle.model_all": {
+    "source": "lean/Regular.lean",
+    "line": 518,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2914,
+    "Challenge": 878
+  },
+  "Circle.model_partition": {
+    "source": "lean/Regular.lean",
+    "line": 543,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2938,
+    "Challenge": 882
+  },
+  "Circle.sig_cycle": {
+    "source": "lean/Regular.lean",
+    "line": 573,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2967,
+    "Challenge": 887
+  },
+  "Circle.regular_sum": {
+    "source": "lean/Regular.lean",
+    "line": 586,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 2979,
+    "Challenge": 889
+  },
+  "Circle.row_count": {
+    "source": "lean/Regular.lean",
+    "line": 626,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3017,
+    "Challenge": 894
+  },
+  "Circle.model_doubles": {
+    "source": "lean/Regular.lean",
+    "line": 635,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3025,
+    "Challenge": 897
+  },
+  "Circle.model_scaled": {
+    "source": "lean/Regular.lean",
+    "line": 652,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3041,
+    "Challenge": 899
+  },
+  "Circle.scaled_column": {
+    "source": "lean/Regular.lean",
+    "line": 666,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3054,
+    "Challenge": 904
+  },
+  "Circle.geo_forward": {
+    "source": "lean/Regular.lean",
+    "line": 681,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3068,
+    "Challenge": 908
+  },
+  "Circle.geo_backward": {
+    "source": "lean/Regular.lean",
+    "line": 688,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3074,
+    "Challenge": 911
+  },
+  "Circle.scaled_cols": {
+    "source": "lean/Regular.lean",
+    "line": 700,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3085,
+    "Challenge": 914
+  },
+  "Circle.regular_formula": {
+    "source": "lean/Regular.lean",
+    "line": 707,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3091,
+    "Challenge": 917
+  },
+  "Circle.long_bounds": {
+    "source": "lean/Regular.lean",
+    "line": 727,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3107,
+    "Challenge": 923
+  },
+  "Circle.nonempty_lower": {
+    "source": "lean/Regular.lean",
+    "line": 733,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3112,
+    "Challenge": 925
+  },
+  "Circle.perm_sumD": {
+    "source": "lean/Regular.lean",
+    "line": 742,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3120,
+    "Challenge": 927
+  },
+  "Circle.no_partD": {
+    "source": "lean/Regular.lean",
+    "line": 745,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3122,
+    "Challenge": 928
+  },
+  "Circle.no_threeD": {
+    "source": "lean/Regular.lean",
+    "line": 762,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3138,
+    "Challenge": 930
+  },
+  "Circle.singleton_budget": {
+    "source": "lean/Regular.lean",
+    "line": 769,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3144,
+    "Challenge": 933
+  },
+  "Circle.last_shape": {
+    "source": "lean/Regular.lean",
+    "line": 784,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3158,
+    "Challenge": 936
+  },
+  "Circle.mate_perm": {
+    "source": "lean/Regular.lean",
+    "line": 842,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3211,
+    "Challenge": 948
+  },
+  "Circle.mate_size": {
+    "source": "lean/Regular.lean",
+    "line": 859,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3227,
+    "Challenge": 950
+  },
+  "Circle.mate_nodup": {
+    "source": "lean/Regular.lean",
+    "line": 885,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3252,
+    "Challenge": 952
+  },
+  "Circle.extract_mate": {
+    "source": "lean/Regular.lean",
+    "line": 945,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3309,
+    "Challenge": 957
+  },
+  "Circle.mate_complete": {
+    "source": "lean/Regular.lean",
+    "line": 967,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3330,
+    "Challenge": 959
+  },
+  "Circle.together_mem": {
+    "source": "lean/Regular.lean",
+    "line": 990,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3352,
+    "Challenge": 961
+  },
+  "Circle.mate_unique": {
+    "source": "lean/Regular.lean",
+    "line": 1003,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3364,
+    "Challenge": 963
+  },
+  "Circle.last_code": {
+    "source": "lean/Regular.lean",
+    "line": 1043,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3403,
+    "Challenge": 965
+  },
+  "Circle.last_real": {
+    "source": "lean/Regular.lean",
+    "line": 1064,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3423,
+    "Challenge": 971
+  },
+  "Circle.Wlast_two": {
+    "source": "lean/Regular.lean",
+    "line": 1088,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3445,
+    "Challenge": 978
+  },
+  "Circle.top_weight": {
+    "source": "lean/Regular.lean",
+    "line": 1100,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3455,
+    "Challenge": 981
+  },
+  "Circle.mate_factor": {
+    "source": "lean/Regular.lean",
+    "line": 1122,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3476,
+    "Challenge": 982
+  },
+  "Circle.last_term": {
+    "source": "lean/Regular.lean",
+    "line": 1132,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3484,
+    "Challenge": 984
+  },
+  "Circle.last_nonzero": {
+    "source": "lean/Regular.lean",
+    "line": 1147,
+    "sha256": "ac7d770023945a50b836df85116f366ae49d6d0dd8e7071d63c7372f5d60e267",
+    "Solution": 3498,
+    "Challenge": 986
   }
 }

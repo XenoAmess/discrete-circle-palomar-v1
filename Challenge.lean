@@ -766,3 +766,222 @@ theorem balance_moves (t : Nat) (h : 3 ≤ t) [NeZero (2*t)] :
     placements [t,t+1,t+1] (arc (0:Fin (2*t)) (t-1)) <
       placements [t,t,t+1] (arc (0:Fin (2*t)) t) := by sorry
 end Circle
+namespace Circle
+variable {n : Nat}
+def bumpD (x : Fin n) (y : Profile n) : Profile n := fun v => y v + hit x v
+def dropD (x : Fin n) (y : Profile n) : Profile n := fun v => y v - hit x v
+def labels : Nat → (Profile n → Int) → Int
+  | 0, H => H (fun _ => 0)
+  | m+1, H => S fun x => labels m (fun y => H (bumpD x y))
+def testHist (u v : Profile n) : Int :=
+  if (List.finRange n).all (fun i => u i == v i) then 1 else 0
+theorem test_iff (u v : Profile n) :
+    testHist u v = (if (∀ i, u i=v i) then 1 else 0) := by sorry
+def allocations (m : Nat) (u : Profile n) := labels m (testHist u)
+def doubles (u : Profile n) := S (fun x => if u x=2 then 1 else 0)
+theorem hit_sum (x : Fin n) : S (hit x) = 1 := by sorry
+theorem labels_congr (m : Nat) (F G : Profile n → Int)
+    (eq : ∀ y, (∀ x, 0 ≤ y x) → S y = m → F y = G y) :
+    labels m F = labels m G := by sorry
+theorem S_swap_any {k : Nat} (f : Fin n → Fin k → Int) :
+    S (fun x => S (f x)) = S (fun y => S (fun x => f x y)) := by sorry
+theorem labels_swap (m k : Nat) (F : Profile n → Fin k → Int) :
+    labels m (fun y => S (F y)) = S (fun x => labels m (fun y => F y x)) := by sorry
+theorem alloc_next (m : Nat) (u : Profile n) :
+    allocations (m+1) u = S (fun x => allocations m (dropD x u)) := by sorry
+theorem alloc_neg (m : Nat) (u : Profile n) (x : Fin n) (h : u x < 0) :
+    allocations m u = 0 := by sorry
+theorem double_change (u : Profile n) (x : Fin n) :
+    doubles (dropD x u) = doubles u + (if u x=3 then 1 else 0) - (if u x=2 then 1 else 0) := by sorry
+theorem double_nonneg (u : Profile n) : 0 ≤ doubles u := by sorry
+theorem allocations_scaled (m : Nat) (u : Profile n) (hu : ∀ v, 0 ≤ u v ∧ u v ≤ 2)
+    (mass_eq : S u = m) :
+    (2:Int)^(doubles u).toNat * allocations m u = factorial m := by sorry
+def sig (k : Nat) (f : Nat → Int) := tot (List.range k) f
+theorem sig_zero (f : Nat → Int) : sig 0 f = 0 := by sorry
+theorem sig_succ (k : Nat) (f : Nat → Int) :
+    sig (k+1) f = sig k f + f k := by sorry
+theorem sig_congr (k : Nat) (f g : Nat → Int) (h : ∀ i, i<k → f i=g i) : sig k f = sig k g := by sorry
+theorem sig_const (k : Nat) (a : Int) : sig k (fun _ => a) = k*a := by sorry
+theorem sig_plus (k : Nat) (f g : Nat → Int) :
+    sig k (fun i => f i+g i) = sig k f + sig k g := by sorry
+theorem sig_times (k : Nat) (a : Int) (f : Nat → Int) :
+    sig k (fun i => a*f i) = a * sig k f := by sorry
+theorem sig_fin (f : Profile n) (g : Nat → Int) (h : ∀ i, f i = g i.val) :
+    S f = sig n g := by sorry
+theorem sig_pick (k u : Nat) (hu : u < k) (f : Nat → Int) :
+    sig k (fun v => (if v=u then 1 else 0)*f v) = f u := by sorry
+theorem sig_unit (k u : Nat) (hu : u < k) :
+    sig k (fun v => if v=u then 1 else 0) = 1 := by sorry
+theorem sig_rect (k d : Nat) (f : Nat → Int) :
+    sig (k*d) f = sig k (fun j => sig d (fun u => f (j*d+u))) := by sorry
+theorem labels_sig (m k : Nat) (F : Profile n → Nat → Int) :
+    labels m (fun y => sig k (F y)) = sig k (fun x => labels m (fun y => F y x)) := by sorry
+variable [NeZero n]
+def drift (b : Fin n) (y : Profile n) : Profile n :=
+  fun i => y i-y (i+inv b)
+def needD (b v : Fin n) : Profile n :=
+  fun i => hit v i - hit (v+1) i - hit 0 i + hit (b+1) i
+abbrev validD (b v : Fin n) (y : Profile n) := ∀ i, drift b y i = needD b v i
+theorem short_hist (m : Nat) (b : Fin n) (f : Profile n) (as : List (Fin n)) :
+    Bal (List.replicate m b ++ as) f =
+      labels m (fun y => Bal as (fun v => f v + drift b y v)) := by sorry
+theorem regular_bal (d m : Nat) (s : d+1+m*d=2*n+1) :
+    placements (List.replicate m d) (arc (0:Fin n) (d+1)) =
+      S (fun v => labels m (fun y => if validD (Fin.ofNat n d) v y then 1 else 0)) := by sorry
+theorem mod_class (k d : Nat) (en : n=k*d) (i : Fin n) :
+    (i+Fin.ofNat n d).val%d=i.val%d := by sorry
+theorem position_multiple (k d : Nat) (en : n=k*d) (hd : 2≤d)
+    (v : Fin n) (y : Profile n) (hv : validD (Fin.ofNat n d) v y) : v.val%d=0 := by sorry
+def gridD (n d j u : Nat) [NeZero n] := Fin.ofNat n (j*d+u)
+theorem grid_val (k d j u : Nat) (en : n=k*d) (hj : j<k) (hu : u<d) :
+    (gridD n d j u).val=j*d+u := by sorry
+theorem grid_repr (k d : Nat) (en : n=k*d) (hd : 0<d) (v : Fin n) :
+    v.val/d<k ∧ v.val%d<d ∧ gridD n d (v.val/d) (v.val%d) = v := by sorry
+theorem grid_eq (k d j u l w : Nat) (en : n=k*d) (hj : j<k) (hu : u<d)
+    (hl : l<k) (hw : w<d) :
+    gridD n d j u = gridD n d l w ↔ j=l ∧ u=w := by sorry
+theorem grid_next (d j u : Nat) :
+    gridD n d (j+1) u + inv (Fin.ofNat n d) = gridD n d j u := by sorry
+theorem grid_wrap (k d u : Nat) (en : n=k*d) :
+    gridD n d k u = gridD n d 0 u := by sorry
+def rowD (t j u : Nat) : Int :=
+  if j=0 then 0 else if u=(if j<t then 1 else 0) then 1 else 0
+def extraD (k t : Nat) := if t=k then 0 else t
+theorem need_grid (k d t j u : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (ht : 1≤t ∧ t≤k) (hj : j<k) (hu : u<d) :
+    needD (Fin.ofNat n d) (gridD n d (extraD k t) 0) (gridD n d j u) =
+    rowD t j u - rowD t (if j=0 then k-1 else j-1) u := by sorry
+theorem solution_grid (k d t : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (ht : 1≤t ∧ t≤k) (y : Profile n) :
+    validD (Fin.ofNat n d) (gridD n d (extraD k t) 0) y ↔
+    ∀ j u, j<k → u<d → y (gridD n d j u)=y (gridD n d 0 u)+rowD t j u := by sorry
+theorem grid_sum (k d : Nat) (en : n=k*d) (f : Profile n) :
+    S f = sig k (fun j => sig d (fun u => f (gridD n d j u))) := by sorry
+theorem grid_mass (k d t : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (y : Profile n) (p : ∀ j u, j<k → u<d → y (gridD n d j u)=y (gridD n d 0 u)+rowD t j u) :
+    S y = k * sig d (fun u => y (gridD n d 0 u)) + ((k:Int)-1) := by sorry
+def modelD (n d t z : Nat) : Profile n :=
+  fun v => (if v.val%d=z then 1 else 0) + rowD t (v.val/d) (v.val%d)
+theorem model_grid (k d t z j u : Nat) (en : n=k*d) (hj : j<k) (hu : u<d) :
+    modelD n d t z (gridD n d j u) = (if u=z then 1 else 0)+rowD t j u := by sorry
+theorem model_sol (k d t z : Nat) (en : n=k*d) (hk : 2≤k) :
+    ∀ j u, j<k → u<d → modelD n d t z (gridD n d j u) =
+      modelD n d t z (gridD n d 0 u)+rowD t j u := by sorry
+theorem model_mass (k d t z : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) (hz : z<d) :
+    S (modelD n d t z) = ((2*k-1:Nat):Int) := by sorry
+theorem model_unique (k d t z w : Nat) (en : n=k*d) (hk : 2≤k) (hz : z<d)
+    (e : modelD n d t z = modelD n d t w) : z=w := by sorry
+omit [NeZero n] in
+theorem one_position (u : Profile n) (p : ∀ i, 0≤u i) (e : S u=1) :
+    ∃ z, ∀ i, u i=hit z i := by sorry
+theorem model_all (k d t : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) (ht : 1≤t ∧ t≤k)
+    (y : Profile n) (hy : ∀ i, 0≤y i) (m : S y=((2*k-1:Nat):Int))
+    (p : validD (Fin.ofNat n d) (gridD n d (extraD k t) 0) y) :
+    ∃ z, z<d ∧ modelD n d t z=y := by sorry
+theorem model_partition (k d t : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) (ht : 1≤t ∧ t≤k) :
+    labels (2*k-1) (fun y : Profile n =>
+      if validD (Fin.ofNat n d) (gridD n d (extraD k t) 0) y then 1 else 0) =
+    sig d (fun z => allocations (2*k-1) (modelD n d t z)) := by sorry
+omit [NeZero n] in
+theorem sig_cycle (k : Nat) (f : Nat → Int) :
+    sig k (fun j => f (extraD k (j+1))) = sig k f := by sorry
+theorem regular_sum (k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) :
+    placements (List.replicate (2*k-1) d) (arc (0:Fin n) (d+1)) =
+      sig k (fun j => sig d (fun z => allocations (2*k-1) (modelD n d (j+1) z))) := by sorry
+def dupD (k t z : Nat) : Nat := if z=0 then k-t else if z=1 then t-1 else 0
+omit [NeZero n] in
+theorem row_count (k t z : Nat) (ht : 0<t) :
+    sig k (fun j => rowD t j z) =
+    (if z=0 then ((k-t:Nat):Int) else if z=1 then ((min k t-1:Nat):Int) else 0) := by sorry
+theorem model_doubles (k d t z : Nat) (en : n=k*d) (_hd : 2≤d) (ht : 1≤t ∧ t≤k) (hz : z<d) :
+    doubles (modelD n d t z) = dupD k t z := by sorry
+theorem model_scaled (k d t z : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (ht : 1≤t ∧ t≤k) (hz : z<d) :
+    (2:Int)^k * allocations (2*k-1) (modelD n d t z) =
+      (2:Int)^(k-dupD k t z) * (factorial (2*k-1):Int) := by sorry
+omit [NeZero n] in
+theorem scaled_column (k d t : Nat) (hd : 2≤d) (ht : 1≤t ∧ t≤k) :
+    sig d (fun z => (2:Int)^(k-dupD k t z)) =
+    (2:Int)^t + 2^(k-(t-1)) + ((d:Int)-2)*2^k := by sorry
+omit [NeZero n] in
+theorem geo_forward (k : Nat) :
+    sig k (fun j => (2:Int)^(j+1)) = 2*(2^k-1) := by sorry
+omit [NeZero n] in
+theorem geo_backward (k : Nat) :
+    sig k (fun j => (2:Int)^(k-j)) = 2*(2^k-1) := by sorry
+omit [NeZero n] in
+theorem scaled_cols (k d j : Nat) (hd : 2≤d) (hj : j<k) (c : Int) :
+    sig d (fun z => (2:Int)^(k-dupD k (j+1) z)*c) =
+    c * (2^(j+1) + 2^(k-j) + ((d:Int)-2)*2^k) := by sorry
+theorem regular_formula (k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) :
+    (2:Int)^k * placements (List.replicate (2*k-1) d) (arc (0:Fin n) (d+1)) =
+      (factorial (2*k-1):Int) * (k*((d:Int)-2)*2^k+4*(2^k-1)) := by sorry
+def shortIds (k : Nat) := List.range' 2 (2*k-1)
+def idLength (n d x : Nat) := if x=0 then n-1 else if x=1 then d+1 else d
+def idWeight (n d : Nat) (U : List Nat) := (U.map (idLength n d)).sum
+theorem long_bounds (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d) (x : Nat) :
+    d ≤ idLength n d x ∧ idLength n d x < n := by sorry
+theorem nonempty_lower (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (U : List Nat) (ne : U ≠ []) : d ≤ idWeight n d U := by sorry
+theorem perm_sumD (a b : List Nat) (p : a.Perm b) : a.sum = b.sum := by sorry
+theorem no_partD (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (U : List Nat) (w : idWeight n d U=n) : 0 ∉ U := by sorry
+theorem no_threeD (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (A B C : List Nat) (p : (A++B++C).Perm (0::1::shortIds k))
+    (a : idWeight n d A=n) (b : idWeight n d B=n) : idWeight n d C ≠ n := by sorry
+theorem singleton_budget (ps : List (List Nat)) (ne : ∀ u ∈ ps, u ≠ []) :
+    ps.length ≤ ps.flatten.length ∧
+    (ps.length = ps.flatten.length → ∀ u ∈ ps, u.length = 1) := by sorry
+theorem last_shape (n k d j : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (H L : List Nat) (ps : List (List Nat)) (p : (H++L++ps.flatten).Perm (0::1::shortIds k))
+    (ne : L ≠ []) (nep : ∀ u ∈ ps, u ≠ []) (e : ps.length=2*j)
+    (h : idWeight n d H = idWeight n d L+n) :
+    j+1 ≤ k ∧ (j+1=k → H.Perm [0,1] ∧ L.length=1 ∧ ∀ u ∈ ps, u.length=1) := by sorry
+def mateList : Nat → List Nat → List (List Nat)
+  | 0, _ => [[]]
+  | _+1, [] => []
+  | j+1, x::xs => xs.flatMap fun y => (mateList j (xs.erase y)).map (fun l => x::y::l)
+def mateNum : Nat → Nat
+  | 0 => 1
+  | j+1 => (2*j+1)*mateNum j
+theorem mate_perm (j : Nat) (xs l : List Nat) (m : xs.length=2*j) (h : l ∈ mateList j xs) :
+    l.Perm xs := by sorry
+theorem mate_size (j : Nat) (xs : List Nat) (m : xs.length=2*j) :
+    (mateList j xs).length = mateNum j := by sorry
+theorem mate_nodup (j : Nat) (xs : List Nat) (nd : xs.Nodup) : (mateList j xs).Nodup := by sorry
+def togetherD (a b : Nat) : List Nat → Prop
+  | x::y::xs => (a=x ∧ b=y ∨ a=y ∧ b=x) ∨ togetherD a b xs
+  | _ => False
+def sameMate (u v : List Nat) := ∀ a b, togetherD a b u ↔ togetherD a b v
+theorem extract_mate (j x : Nat) (l : List Nat) (e : l.length=2*j) (hx : x ∈ l) :
+    ∃ y u, l.Perm (x::y::u) ∧ sameMate l (x::y::u) := by sorry
+theorem mate_complete (j : Nat) (xs l : List Nat) (m : xs.length=2*j) (p : l.Perm xs) :
+    ∃ v ∈ mateList j xs, sameMate l v := by sorry
+theorem together_mem (x y : Nat) (xs : List Nat) (e : togetherD x y xs) :
+    x ∈ xs ∧ y ∈ xs := by sorry
+theorem mate_unique (j : Nat) (xs u v : List Nat) (m : xs.length=2*j) (q : xs.Nodup)
+    (hu : u ∈ mateList j xs) (hv : v ∈ mateList j xs) (p : sameMate u v) : u=v := by sorry
+theorem last_code (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (H L : List Nat) (ps : List (List Nat)) (p : (H++L++ps.flatten).Perm (0::1::shortIds k))
+    (ne : L ≠ []) (nep : ∀ u ∈ ps, u ≠ []) (e : ps.length=2*(k-1))
+    (h : idWeight n d H = idWeight n d L+n) :
+    H.Perm [0,1] ∧ (∀ u ∈ ps, u.length=1) ∧ ∃ x ∈ shortIds k, L=[x] ∧
+      ∃ v ∈ mateList (k-1) ((shortIds k).erase x), sameMate ps.flatten v := by sorry
+theorem last_real (n k d : Nat) (en : n=k*d) (hk : 2≤k) (hd : 2≤d)
+    (x : Nat) (hx : x ∈ shortIds k) (l : List Nat)
+    (hl : l ∈ mateList (k-1) ((shortIds k).erase x)) :
+    (0::1::x::l).Perm (0::1::shortIds k) ∧ l.length=2*(k-1) ∧
+    idWeight n d [0,1] = idWeight n d [x]+n ∧ ∀ i ∈ l, idWeight n d [i]=d := by sorry
+def Wlast (x : Nat) (l : List Nat) :=
+  factorial [0,1].length * factorial [x].length * (l.map (fun i => factorial [i].length)).prod
+theorem Wlast_two (x : Nat) (l : List Nat) : Wlast x l=2 := by sorry
+def topSumD (k : Nat) := ((shortIds k).map fun x =>
+  ((mateList (k-1) ((shortIds k).erase x)).map (Wlast x)).sum).sum
+theorem top_weight (k : Nat) (hk : 2≤k) : topSumD k = (2*k-1)*(mateNum (k-1)*2) := by sorry
+theorem mate_factor (j : Nat) : 2^j * factorial j * mateNum j = factorial (2*j) := by sorry
+def lastTermD (k : Nat) : Int := (-1:Int)^k * factorial (k-1) * topSumD k
+theorem last_term (k : Nat) (hk : 2≤k) :
+    (2:Int)^(k-2) * lastTermD k = (-1:Int)^k * factorial (2*k-1) := by sorry
+theorem last_nonzero (k : Nat) (hk : 2≤k) : lastTermD k ≠ 0 := by sorry
+end Circle

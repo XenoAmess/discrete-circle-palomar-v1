@@ -10,7 +10,9 @@ helper lemmas, the source file and line, and the statement and proof locations.
 The first 86 theorems come from the preprint ZIP. The partition recurrence and
 the graph and four-arc proofs were developed afterwards. The four-arc
 count uses conservation of endpoint multiplicity, independently of the
-general paired-path identity. In the list representation of partitions, every label
+general paired-path identity. The regular family uses a separate
+count via the multiplicities of starts. Its top order is proved from
+the definition of the pairing term, independently of the expansion. In the list representation of partitions, every label
 occurrence is processed separately. The recurrence holds for arbitrary block
 weights, hence for the factorial and binomial factors of the paper as well.
 
