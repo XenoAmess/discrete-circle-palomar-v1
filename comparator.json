@@ -2,18 +2,8 @@
   "challenge_module": "Challenge",
   "solution_module": "Solution",
   "theorem_names": [
-    "Circle.tab_mass",
-    "Circle.tab_domain",
-    "Circle.tab_nodup",
-    "Circle.tab_check_3",
-    "Circle.tab_check_4",
-    "Circle.tab_check_5",
-    "Circle.tab_check_6",
-    "Circle.tab_check_7",
-    "Circle.tab_check_8",
-    "Circle.tab_totals",
-    "Circle.tab_separated",
-    "Circle.tab_example"
+    "Circle.baseline_all",
+    "Circle.typical_mean"
   ],
   "definition_names": [],
   "permitted_axioms": [
