@@ -6261,1366 +6261,1701 @@ theorem dLinear_family (b : Times) (u : Block) (m : (u.map b).sum=3*n) :
     · simp only [f,h,ite_false,Int.zero_add]
 end Circle
 namespace Circle
-variable {V : Type} {n : Nat}
-def rMark {ds : DShape} (x : DVert ds) := decide (2≤x.val.1.length)
-def rDraw (ds : DShape) (ps : PairsPth) :=
-  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
-    ∃ x, chainPth t h rMark x x ps
-def rSimple (ds : DShape) (u : Block) :=
-  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧ simplePth t h u
-def rSmall (a c : Block) := ∃ i∈a, ∀ j∈c, i<j
-def rSorted (b : Times) (n : Nat) (ps : PairsPth) :=
-  ∃ a c rest, ps=(a,c)::rest ∧ wtPth b c=wtPth b a+n ∧ bluePth b rest ∧
-    ∀ d∈rest, rSmall d.1 d.2
-def rCode (b : Times) (n : Nat) (u : Block) (ps : PairsPth) :=
-  u.Perm (bothPth ps) ∧ (∀ d∈ps, d.1≠[] ∧ d.2≠[]) ∧ rSorted b n ps
-theorem rIncMem (ds : DShape) (u : Block) (sel : DVtx → Block)
-    (p : u.Perm (ds.flatMap sel)) (t : Nat → DVert ds) (ht : dInc ds sel t)
-    (i : Nat) (hi : i∈u) : i∈sel (t i).val := by
-  obtain ⟨v,hv,g⟩ := List.mem_flatMap.mp (p.mem_iff.mp hi)
-  rw [ht ⟨v,hv⟩ i g]
-  exact g
-theorem rIncAgree (ds : DShape) (u : Block) (sel : DVtx → Block)
-    (p : u.Perm (ds.flatMap sel)) (t h : Nat → DVert ds)
-    (ht : dInc ds sel t) (hh : dInc ds sel h)
-    (i : Nat) (hi : i∈u) : h i=t i :=
-  hh (t i) i (rIncMem _ _ _ p t ht i hi)
-theorem rOutCount (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (v : DVert ds) : (u.map t).count v=v.val.1.length := by
-  obtain ⟨p,_,_⟩ := dShape_data _ _ _ _ hd
-  have d : v.val.1.Nodup := (List.pairwise_flatMap.mp (du.perm p)).1 v.val v.property
-  rw [List.count_eq_length_filter,List.filter_map,List.length_map]
-  apply List.Perm.length_eq
-  apply extPth _ _ (du.sublist List.filter_sublist) d
-  intro i
-  simp only [List.mem_filter,Function.comp_apply,beq_iff_eq]
-  constructor
-  · rintro ⟨hi,e⟩
-    rw [← e]
-    exact rIncMem _ _ _ p t ht i hi
-  · intro h
-    exact ⟨(dShape_support _ _ hd _ v.property).1 h,ht _ _ h⟩
-theorem rGraph (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (conn : dConn u ds) : balanced t h u ∧ joined t h u := by
-  constructor
-  · intro f
-    have e := dGraph_bal ds u hd t h ht hh f
-    have m := List.attach_map_val (l:=u) (f:=fun i => f (t i)-f (h i))
-    exact (congrArg List.sum m).symm.trans e
-  · intro P g
-    exact dGraph_conn ds u hd t h ht hh conn P (fun i _ => g _ i.property)
-def rLength (b : Times) (n : Nat) (u : Block) : Times :=
-  fun i => if i∈u then b i else n
-theorem rLenEq (b : Times) (n : Nat) (u w : Block) (s : w⊆u) :
-    wtPth (rLength b n u) w=wtPth b w := by
-  have e : w.map (rLength b n u)=w.map b := List.map_inj_left.mpr
-    (fun i h => by simp [rLength,s h])
-  simp only [wtPth,e]
-theorem rLenNo (b : Times) (n : Nat) (u : Block) (no : noTriplePth b n u) :
-    noTriplePth (rLength b n u) n u := by
-  intro a c d p e g k
-  have aux (a' : Block) (s : a'⊆a++c++d) := rLenEq b n u a' (s.trans p.symm.subset)
-  rw [aux a (fun i h => by simp [h])] at e
-  rw [aux c (fun i h => by simp [h])] at g
-  rw [aux d (fun i h => by simp [h])] at k
-  exact no _ _ _ p e g k
-theorem rIncidence [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (ne : u≠[])
-    (conn : dConn u ds) (ok : dOK n b ds) :
-    ∃ t h : Nat → DVert ds, ∃ f : DVert ds → Fin n,
-      dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
-      balanced t h u ∧ joined t h u ∧
-      respects t h (fun i => Fin.ofNat n (rLength b n u i)) f := by
-  obtain ⟨p,q,_⟩ := dShape_data _ _ _ _ hd
-  obtain ⟨t,ht,mt⟩ := dInc_exists _ _ _ p du ne
-  obtain ⟨h,hh,mh⟩ := dInc_exists _ _ _ q du ne
-  let h' (i) := if i∈u then h i else t i
-  have hh' : dInc ds Prod.snd h' := by
-    intro v i hi
-    simp [h',(dShape_support _ _ hd _ v.property).2 hi,hh v i hi]
-  obtain ⟨bal,jo⟩ := rGraph _ _ hd t h' ht hh' conn
-  obtain ⟨x,hx⟩ := ok
-  let f (v : DVert ds) := Classical.choose (hx v.val v.property)
-  have g (v : DVert ds) :
-      dSame x v.val.1 (f v) ∧ dSame (dEnd b x) v.val.2 (f v) :=
-    Classical.choose_spec (hx v.val v.property)
-  refine ⟨t,h',f,ht,hh',bal,jo,?_⟩
-  intro i
-  by_cases hi : i∈u
-  · simp only [h',rLength,hi,ite_true]
-    exact ((g (h i)).2 i (mh i hi)).symm.trans
-      (congrArg (· + Fin.ofNat n (b i)) ((g (t i)).1 i (mt i hi)))
-  · have z : Fin.ofNat n n=0 := Fin.ext (Nat.mod_self n)
-    simp only [h',rLength,hi,ite_false,z,Fin.add_zero]
-theorem rLenPos [NeZero n] (b : Times) (pos : ∀ i, 0<b i) (u : Block) :
-    ∀ i, 0<rLength b n u i := by
-  intro i
-  unfold rLength
-  split
-  · exact pos i
-  exact Nat.pos_of_ne_zero (NeZero.ne n)
-theorem rMarkEq (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (a c : Block) (p : u.Perm (a++c)) (da : (a.map t).Nodup) (dc : (c.map t).Nodup) :
-    commonPth t a c=rMark ∧ ∀ v : DVert ds, v.val.1.length≤2 := by
-  have e (v : DVert ds) := rOutCount _ _ hd du t ht v
-  constructor
-  · funext v
-    unfold rMark commonPth
-    rw [← e v,(p.map t).count_eq,List.map_append,List.count_append,da.count,dc.count]
-    by_cases g : v∈a.map t <;> by_cases k : v∈c.map t <;> simp [g,k]
-  · intro v
-    rw [← e v,(p.map t).count_eq,List.map_append,List.count_append,da.count,dc.count]
-    split <;> split <;> omega
-theorem rSimpleDegree (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (a : Block) (p : u.Perm a) (g : rSimple ds a)
-    (v : DVert ds) : v.val.1.length≤1 := by
-  obtain ⟨t,h,ht,_,_,d,_⟩ := g
-  rw [← rOutCount _ _ hd du t ht v,(p.map t).count_eq,d.count]
-  split <;> omega
-theorem rSplit (t h : Nat → V) (p : V → Bool) (x y : V) (ps qs : PairsPth) :
-    chainPth t h p y x (ps++qs) ↔
-      ∃ z, chainPth t h p z x ps ∧ chainPth t h p y z qs := by
-  induction ps generalizing x with
-  | nil => simp [chainPth]
-  | cons a ps ih =>
-    rw [List.cons_append,chainPth]
-    constructor
-    · rintro ⟨z,r,s,w⟩
-      obtain ⟨v,e,g⟩ := (ih z).mp w
-      exact ⟨v,⟨z,r,s,e⟩,g⟩
-    · rintro ⟨v,⟨z,r,s,e⟩,g⟩
-      exact ⟨z,r,s,(ih z).mpr ⟨v,e,g⟩⟩
-theorem rBothAppend (ps qs : PairsPth) :
-    bothPth (ps++qs)=bothPth ps++bothPth qs := by
-  induction ps with
-  | nil => rfl
-  | cons d ps ih =>
-    rcases d with ⟨a,c⟩
-    simp [bothPth,ih]
-theorem rSmaller (a c : Block) (nd : (a++c).Nodup) (na : a≠[]) (nc : c≠[]) :
-    rSmall a c ∨ rSmall c a := by
-  have h := (List.nodup_append.mp nd).2.2
-  obtain ⟨i,hi,g⟩ := first_ready a (List.length_pos_iff.mpr na)
-  obtain ⟨j,hj,k⟩ := first_ready c (List.length_pos_iff.mpr nc)
-  have e := h i hi j hj
-  by_cases u : i<j
-  · exact Or.inl ⟨i,hi,fun y m => Nat.lt_of_lt_of_le u (k y m)⟩
-  exact Or.inr ⟨j,hj,fun y m => Nat.lt_of_lt_of_le (by omega) (g y m)⟩
-theorem rSortBlue (b : Times) (t h : Nat → V) (p : V → Bool)
-    (x y : V) (ps : PairsPth) (w : chainPth t h p y x ps)
-    (d : (bothPth ps).Nodup) (g : bluePth b ps) :
-    ∃ qs, (bothPth ps).Perm (bothPth qs) ∧ chainPth t h p y x qs ∧
-      bluePth b qs ∧ ∀ a∈qs, rSmall a.1 a.2 := by
-  induction ps generalizing x with
-  | nil => exact ⟨[],.refl _,w,g,by simp⟩
-  | cons a ps ih =>
-    rcases a with ⟨a,c⟩
-    obtain ⟨z,r,s,k⟩ := w
-    rw [bothPth,← List.append_assoc] at d
-    obtain ⟨da,dp,_⟩ := List.nodup_append.mp d
-    obtain ⟨qs,u,v,e,j⟩ := ih _ k dp (fun i h => g _ (by simp [h]))
-    have eq : wtPth b a=wtPth b c := g (a,c) (by simp)
-    rcases rSmaller a c da r.1 s.1 with m|m
-    · refine ⟨(a,c)::qs,u.append_left c |>.append_left a,⟨z,r,s,v⟩,?_,?_⟩
-      · intro i hi
-        rcases List.mem_cons.mp hi with rfl|l
-        · exact eq
-        exact e i l
-      · intro i hi
-        rcases List.mem_cons.mp hi with rfl|l
-        · exact m
-        exact j i l
-    · refine ⟨(c,a)::qs,?_,⟨z,s,r,v⟩,?_,?_⟩
-      · exact (List.perm_append_comm_assoc a c _).trans ((u.append_left a).append_left c)
-      · intro i hi
-        rcases List.mem_cons.mp hi with rfl|l
-        · exact eq.symm
-        exact e i l
-      · intro i hi
-        rcases List.mem_cons.mp hi with rfl|l
-        · exact m
-        exact j i l
-theorem rSortCode (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (ds : DShape) (ps : PairsPth) (p : u.Perm (bothPth ps))
-    (red : redPth (rLength b n u) n ps) (draw : rDraw ds ps) :
-    ∃ qs, rCode b n u qs ∧ rDraw ds qs := by
-  obtain ⟨t,h,ht,hh,x,w⟩ := draw
-  obtain ⟨as',d,cs,e,blue,ex⟩ := red
-  subst ps
-  rcases d with ⟨a,c⟩
-  obtain ⟨z,j,k⟩ := (rSplit t h rMark x x _ _).mp w
-  obtain ⟨y,r,s,g⟩ := k
-  let es := cs++as'
-  have m : chainPth t h rMark z y es :=
-    (rSplit t h rMark y z _ _).mpr ⟨x,g,j⟩
-  have q : u.Perm (a++(c++bothPth es)) := by
-    apply p.trans
-    simp only [rBothAppend,bothPth,es]
-    simpa only [List.append_assoc] using
-      (List.perm_append_comm (l₁:=bothPth as') (l₂:=a++(c++bothPth cs)))
-  have l : wtPth b c=wtPth b a+n := by
-    have fa : a⊆u := fun i hi => q.mem_iff.mpr (by simp [hi])
-    have fc : c⊆u := fun i hi => q.mem_iff.mpr (by simp [hi])
-    rw [← rLenEq b n _ _ fc,← rLenEq b n _ _ fa]
-    exact ex
-  have d' := (List.nodup_append.mp (List.nodup_append.mp (du.perm q)).2.1).2.1
-  have eb : bluePth b es := by
-    intro i hi
-    have fi : i∈as'++cs := List.perm_append_comm.mem_iff.mp hi
-    have sub : bothPth es⊆u := fun j hj => q.mem_iff.mpr (by simp [hj])
-    have f₁ : i.1⊆u := fun j hj => sub ((bothPermPth es).mem_iff.mpr
-      (List.mem_append.mpr (Or.inl (List.mem_flatMap.mpr ⟨i,hi,hj⟩))))
-    have f₂ : i.2⊆u := fun j hj => sub ((bothPermPth es).mem_iff.mpr
-      (List.mem_append.mpr (Or.inr (List.mem_flatMap.mpr ⟨i,hi,hj⟩))))
-    rw [← rLenEq b n _ _ f₁,← rLenEq b n _ _ f₂]
-    exact blue _ fi
-  obtain ⟨qs,uq,v,bq,sm⟩ := rSortBlue b _ _ _ _ _ _ m d' eb
-  have fin : chainPth t h rMark z z ((a,c)::qs) := ⟨y,r,s,v⟩
-  exact ⟨(a,c)::qs,⟨q.trans ((uq.append_left c).append_left a),
-    nonemptyPth _ _ _ _ _ _ fin,⟨a,c,qs,rfl,l,bq,sm⟩⟩,⟨t,h,ht,hh,z,fin⟩⟩
-theorem rAnchor (ds : DShape) (a : Nat) (u l : Block)
-    (p : (a::u).Perm l) (g : rSimple ds l) :
-    ∃ w, w.Perm u ∧ rSimple ds (a::w) := by
-  obtain ⟨t,h,ht,hh,_,nd,x,w⟩ := g
-  obtain ⟨m,k,e⟩ := List.append_of_mem (p.mem_iff.mp (show a∈a::u by simp))
-  subst l
-  obtain ⟨z,r,s⟩ := (trace_join _ _ _ _ _ _).mp w
-  have q : (m++a::k).Perm (a::(k++m)) := List.perm_append_comm (l₁:=m) (l₂:=a::k)
-  exact ⟨k++m,(p.trans q).cons_inv.symm,t,h,ht,hh,by simp,nd.perm (q.map t),z,
-    (trace_join t h z z (a::k) m).mpr ⟨x,s,r⟩⟩
-theorem rClassify [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (pos : ∀ i, 0<b i)
-    (mass : wtPth b u=3*n) (no : noTriplePth b n u) (conn : dConn u ds) (ok : dOK n b ds) :
-    (∀ v : DVert ds, v.val.1.length≤2) ∧
-    ((∃ l, u.Perm l ∧ rSimple ds l) ∨ ∃ ps, rCode b n u ps ∧ rDraw ds ps) := by
-  have ne : u≠[] := by
-    intro e
-    have hn := Nat.pos_of_ne_zero (NeZero.ne n)
-    rw [e,show wtPth b []=0 from rfl] at mass
-    omega
-  obtain ⟨t,h,f,ht,hh,bal,jo,q⟩ := rIncidence b _ _ hd du ne conn ok
-  have m := (rLenEq b n u u (fun _ g => g)).trans mass
-  rcases connectedPth _ _ _ _ q (rLenPos b pos u) _ m (rLenNo _ _ _ no) bal jo with
-    ⟨l,p,g⟩|⟨x,ps,p,da,dc,w,_,_,r⟩
-  · have simple : rSimple ds l := ⟨t,h,ht,hh,g⟩
-    exact ⟨fun v => Nat.le_trans (rSimpleDegree _ _ hd du _ p simple v) (by decide),
-      Or.inl ⟨l,p,simple⟩⟩
-  obtain ⟨e,d⟩ := rMarkEq _ _ hd du t ht _ _ p da dc
-  rw [e] at w
-  exact ⟨d,Or.inr (rSortCode b n u du ds ps (p.trans (bothPermPth _).symm) r ⟨t,h,ht,hh,x,w⟩)⟩
-theorem rDegree [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (pos : ∀ i, 0<b i)
-    (mass : wtPth b u=3*n) (no : noTriplePth b n u) (conn : dConn u ds) (ok : dOK n b ds)
-    (v : DVert ds) : v.val.1.length≤2 :=
-  (rClassify b u ds hd du pos mass no conn ok).1 v
-theorem rExtract [NeZero n] (b : Times) (a : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u)) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b (a::u)=3*n) (no : noTriplePth b n (a::u))
-    (conn : dConn (a::u) ds) (ok : dOK n b ds) :
-    (∃ w, w.Perm u ∧ rSimple ds (a::w)) ∨ ∃ ps, rCode b n (a::u) ps ∧ rDraw ds ps := by
-  rcases (rClassify _ _ _ hd du pos mass no conn ok).2 with ⟨l,p,g⟩|d
-  · exact Or.inl (rAnchor _ _ _ _ p g)
-  exact Or.inr d
-theorem rExtractComplement [NeZero n] (b : Times) (a : Nat) (u l c : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u)) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
-    (split : l.Perm (c++(a::u))) (wa : wtPth b c=n)
-    (conn : dConn (a::u) ds) (ok : dOK n b ds) :
-    ∃ w, w.Perm u ∧ rSimple ds (a::w) := by
-  obtain ⟨t,h,f,ht,hh,bal,jo,q⟩ := rIncidence b _ _ hd du (by simp) conn ok
-  obtain ⟨w,p,r⟩ := euler_tour _ _ _ bal jo (t a)
-  obtain ⟨ws,g,cy⟩ := cycle_decomposition _ _ _ _ r
-  have e := p.trans g
-  have s := split.trans (e.append_left c)
-  have m : wtPth b (c++ws.flatten)=3*n := (time_weight _ _ _ s.symm).trans mass
-  rw [appendPth] at m
-  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
-  have lower (v : Block) (hv : v∈ws) : n≤wtPth b v := by
-    have sub : v⊆a::u := fun i hi => e.mem_iff.mpr (List.mem_flatten.mpr ⟨v,hv,hi⟩)
-    rw [← rLenEq b n _ _ sub]
-    exact (simpleMassPth _ _ _ _ q (rLenPos b pos _) v (cy v hv)).1
-  cases ws with
-  | nil => simp only [List.flatten_nil,show wtPth b []=0 from rfl] at m; omega
-  | cons v ws =>
-    cases ws with
-    | nil =>
-      simp only [List.flatten_cons,List.flatten_nil,List.append_nil] at e
-      exact rAnchor _ _ _ _ e ⟨t,h,ht,hh,cy v (by simp)⟩
-    | cons z ws =>
-      obtain ⟨k,j⟩ := And.intro (lower v (by simp)) (lower z (by simp))
-      simp only [List.flatten_cons,appendPth] at m s
-      exact False.elim (no c v (z++ws.flatten) (by rw [List.append_assoc]; exact s)
-        wa (by omega) (by rw [appendPth]; omega))
-theorem rSimpleUnique (a : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u))
-    (w z : Block) (pw : w.Perm u) (pz : z.Perm u)
-    (g : rSimple ds (a::w)) (k : rSimple ds (a::z)) : w=z := by
-  obtain ⟨t,h,ht,hh,_,nd,x,r⟩ := g
-  obtain ⟨t',h',ht',hh',_,_,y,s⟩ := k
-  obtain ⟨p,q,_⟩ := dShape_data _ _ _ _ hd
-  have e : sameOnPth (a::z) t' h' t h := by
-    intro i hi
-    have sub := (pz.cons a).mem_iff.mp hi
-    exact ⟨rIncAgree _ _ _ p _ _ ht' ht i sub,rIncAgree _ _ _ q _ _ hh' hh i sub⟩
-  have s' := keepTracePth _ _ _ _ _ _ _ s e
-  have aux (v l : Block) (p : v.Perm l) (sub : v⊆a::w) (o : DVert ds)
-      (m : traceWalk t h o v x) (n : traceWalk t h o l y) : v=l := by
-    induction v generalizing l o with
-    | nil => exact p.symm.eq_nil.symm
-    | cons i v ih =>
-      cases l with
-      | nil => simp at p
-      | cons j l =>
-        rw [traceWalk] at m n
-        have hv := sub (show i∈i::v by simp)
-        have hl := sub (p.mem_iff.mpr (show j∈j::l by simp))
-        have eq := injectTailPth _ _ nd i j hv hl (m.1.symm.trans n.1)
-        subst j
-        rw [ih l p.cons_inv (fun k g => sub (by simp [g])) _ m.2 n.2]
-  rw [traceWalk] at r s'
-  exact aux _ _ (pw.trans pz.symm) (fun i hi => by simp [hi]) _ r.2 s'.2
-theorem rExclusion (b : Times) (n : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (w : Block) (p : u.Perm w)
-    (g : rSimple ds w) (ps : PairsPth) (c : rCode b n u ps) (k : rDraw ds ps) : False := by
-  obtain ⟨_,_,a,d,z,e,_⟩ := c
-  subst ps
-  obtain ⟨t,h,_,_,x,_,r,_,_⟩ := k
-  have m := of_decide_eq_true r.2.2.1
-  have y := rSimpleDegree _ _ hd du _ p g x
-  omega
-theorem rMoveLeg {p : V → Bool} (t h t' h' : Nat → V) (a : Block)
-    (x y : V) (r : legPth t h p x y a) (m : sameOnPth a t h t' h') :
-    legPth t' h' p x y a := by
-  have e : a.tail.map t'=a.tail.map t :=
-    List.map_inj_left.mpr (fun i hi => (m i (List.mem_of_mem_tail hi)).1)
-  refine ⟨r.1,keepTracePth _ _ _ _ _ _ _ r.2.1 m,r.2.2.1,?_⟩
-  unfold marksPth
-  rw [e]
-  exact r.2.2.2
-theorem rMoveChain {p : V → Bool} (t h t' h' : Nat → V) (ps : PairsPth)
-    (x y : V) (r : chainPth t h p y x ps) (m : sameOnPth (bothPth ps) t h t' h') :
-    chainPth t' h' p y x ps := by
-  induction ps generalizing x with
-  | nil => exact r
-  | cons d ps ih =>
-    rcases d with ⟨a,c⟩
-    obtain ⟨z,e,g,w⟩ := r
-    exact ⟨z,rMoveLeg _ _ _ _ _ _ _ e (fun i h => m _ (by simp [bothPth,h])),
-      rMoveLeg _ _ _ _ _ _ _ g (fun i h => m _ (by simp [bothPth,h])),
-      ih _ w (fun i h => m _ (by simp [bothPth,h]))⟩
-theorem rUnmarked (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (i j : Nat) (hi : i∈u) (hj : j∈u) (eq : t i=t j) (m : rMark (t i)≠true) : i=j := by
-  have p := (dShape_data _ _ _ _ hd).1
-  have a := rIncMem _ _ _ p t ht i hi
-  have c := rIncMem _ _ _ p t ht j hj
-  rw [← eq] at c
-  have e : (t i).val.1.length=1 := by
-    have := List.length_pos_of_mem a
-    simp [rMark] at m
-    omega
-  obtain ⟨z,r⟩ := List.length_eq_one_iff.mp e
-  rw [r,List.mem_singleton] at a c
-  exact a.trans c.symm
-theorem rLegFirst (t h : Nat → V) (p : V → Bool) (x y : V) (a : Block)
-    (r : legPth t h p x y a) :
-    a.headD 0 ∈ a ∧ t (a.headD 0)=x := by
-  cases a with
-  | nil => exact False.elim (r.1 rfl)
-  | cons i a => exact ⟨by simp,(show x=t i ∧ _ from r.2.1).1.symm⟩
-theorem rLegMarked (t h : Nat → V) (p : V → Bool) (x y : V) (a : Block)
-    (r : legPth t h p x y a) (i : Nat) (hi : i∈a) (m : p (t i)=true) :
-    t i=x := by
-  cases a with
-  | nil => contradiction
-  | cons j a =>
-    rcases List.mem_cons.mp hi with rfl|g
-    · exact (show x=t i ∧ _ from r.2.1).1.symm
-    have z : t i∈marksPth t p (j::a).tail :=
-      List.mem_filter.mpr ⟨List.mem_map.mpr ⟨i,g,rfl⟩,m⟩
-    rw [r.2.2.2] at z
-    contradiction
-theorem rLegSame (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y z : DVert ds) (a c : Block) (ha : a⊆u) (hc : c⊆u)
-    (r : legPth t h rMark x y a) (s : legPth t h rMark x z c)
-    (my : rMark y=true) (mz : rMark z=true) (e : a.headD 0=c.headD 0) :
-    a=c ∧ y=z := by
-  cases a with
-  | nil => exact False.elim (r.1 rfl)
-  | cons i a =>
-    cases c with
-    | nil => exact False.elim (s.1 rfl)
-    | cons j c =>
-      change i=j at e
-      subst j
-      obtain ⟨g,k⟩ := traceUniquePth _ _ _ _ (rUnmarked _ _ hd t ht) a c (h i) y z
-        (show x=t i ∧ _ from r.2.1).2 (show x=t i ∧ _ from s.2.1).2
-        r.2.2.2 s.2.2.2 (fun m hm => ha (by simp [hm])) (fun m hm => hc (by simp [hm])) my mz
-      exact ⟨by rw [g],k⟩
-theorem rTwoHeads (l : Block) (lim : l.length≤2) (i j : Nat)
-    (hi : i∈l) (hj : j∈l) (ne : i≠j) (k : Nat) (hk : k∈l) :
-    k=i ∨ k=j := by
-  by_cases a : k=i
-  · exact Or.inl a
-  by_cases c : k=j
-  · exact Or.inr c
-  have d : [k,i,j].Nodup := by simp [a,c,ne]
-  have e := d.length_le_of_subset (l₂:=l) (by
-    intro y h
-    simp at h
-    rcases h with rfl|rfl|rfl <;> assumption)
-  simp only [List.length_cons,List.length_nil] at e
-  omega
-theorem rFork (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y z : DVert ds) (a c g k : Block)
-    (sa : (a++c)⊆u) (sg : (g++k)⊆u)
-    (da : (a++c).Nodup) (dg : (g++k).Nodup)
-    (r : legPth t h rMark x y a) (s : legPth t h rMark x y c)
-    (w : legPth t h rMark x z g) (v : legPth t h rMark x z k)
-    (my : rMark y=true) (mz : rMark z=true) :
-    y=z ∧ ((a=g ∧ c=k) ∨ (a=k ∧ c=g)) := by
-  obtain ⟨ia,ea⟩ := rLegFirst _ _ _ _ _ _ r
-  obtain ⟨ic,ec⟩ := rLegFirst _ _ _ _ _ _ s
-  obtain ⟨ig,eg⟩ := rLegFirst _ _ _ _ _ _ w
-  obtain ⟨ik,ek⟩ := rLegFirst _ _ _ _ _ _ v
-  have ac := (List.nodup_append.mp da).2.2 _ ia _ ic
-  have gk := (List.nodup_append.mp dg).2.2 _ ig _ ik
-  have ha : a⊆u := fun i m => sa (by simp [m])
-  have hc : c⊆u := fun i m => sa (by simp [m])
-  have hg : g⊆u := fun i m => sg (by simp [m])
-  have hk : k⊆u := fun i m => sg (by simp [m])
-  have inc (i : Nat) (hi : i∈u) (e : t i=x) : i∈x.val.1 :=
-    e ▸ rIncMem _ _ _ (dShape_data _ _ _ _ hd).1 t ht i hi
-  have two := rTwoHeads _ (lim x) _ _ (inc _ (ha ia) ea) (inc _ (hc ic) ec) ac
-  rcases two _ (inc _ (hg ig) eg) with m|m <;>
-    rcases two _ (inc _ (hk ik) ek) with o|o
-  · exact False.elim (gk (m.trans o.symm))
-  · obtain ⟨p,q⟩ := rLegSame _ _ hd _ _ ht _ _ _ _ _ ha hg r w my mz m.symm
-    exact ⟨q,Or.inl ⟨p,(rLegSame _ _ hd _ _ ht _ _ _ _ _ hc hk s v my mz o.symm).1⟩⟩
-  · obtain ⟨p,q⟩ := rLegSame _ _ hd _ _ ht _ _ _ _ _ ha hk r v my mz o.symm
-    exact ⟨q,Or.inr ⟨p,(rLegSame _ _ hd _ _ ht _ _ _ _ _ hc hg s w my mz m.symm).1⟩⟩
-  exact False.elim (gk (m.trans o.symm))
-theorem rStartMark (t h : Nat → V) (p : V → Bool) (x y : V) (ps : PairsPth)
-    (w : chainPth t h p y x ps) (m : p y=true) : p x=true := by
-  cases ps with
-  | nil => rw [show x=y from w,m]
-  | cons d ps =>
-    obtain ⟨_,r,_,_⟩ := w
-    exact r.2.2.1
-theorem rLocate (t h : Nat → V) (p : V → Bool) (x y : V) (ps : PairsPth)
-    (w : chainPth t h p y x ps) (my : p y=true) (i : Nat)
-    (hi : i∈bothPth ps) (m : p (t i)=true) :
-    ∃ d∈ps, ∃ z, legPth t h p (t i) z d.1 ∧ legPth t h p (t i) z d.2 ∧ p z=true := by
-  induction ps generalizing x with
-  | nil => contradiction
-  | cons d ps ih =>
-    rcases d with ⟨a,c⟩
-    obtain ⟨z,r,s,k⟩ := w
-    have mz := rStartMark _ _ _ _ _ _ k my
-    rw [bothPth] at hi
-    rcases List.mem_append.mp hi with ha|hc
-    · rw [rLegMarked _ _ _ _ _ _ r i ha m]
-      exact ⟨(a,c),by simp,z,r,s,mz⟩
-    rcases List.mem_append.mp hc with hc|g
-    · rw [rLegMarked _ _ _ _ _ _ s i hc m]
-      exact ⟨(a,c),by simp,z,r,s,mz⟩
-    obtain ⟨d,hd,k⟩ := ih _ k g
-    exact ⟨d,by simp [hd],k⟩
-theorem rForkInside (ps : PairsPth) (u : Block) (du : u.Nodup) (p : u.Perm (bothPth ps))
-    (d : PairPth) (hd : d∈ps) :
-    (d.1++d.2)⊆u ∧ (d.1++d.2).Nodup := by
-  obtain ⟨a,c,r⟩ := List.append_of_mem hd
-  subst ps
-  rcases d with ⟨v,w⟩
-  rw [rBothAppend,bothPth,← List.append_assoc v] at p
-  exact ⟨fun i hi => p.mem_iff.mpr (by simp only [List.mem_append] at hi ⊢; grind),
-    (List.nodup_append.mp (List.nodup_append.mp (du.perm p)).2.1).1⟩
-theorem rSmallAsymm (a c : Block) (m : rSmall a c) (k : rSmall c a) : False := by
-  obtain ⟨i,hi,e⟩ := m
-  obtain ⟨j,hj,g⟩ := k
-  exact Nat.lt_asymm (e _ hj) (g _ hi)
-theorem rBlueUnique (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2) (t h : Nat → DVert ds)
-    (ht : dInc ds Prod.fst t) (x y : DVert ds) (my : rMark y=true)
-    (ps qs : PairsPth)
-    (w : chainPth t h rMark y x ps) (v : chainPth t h rMark y x qs)
-    (sp : bothPth ps⊆u) (sq : bothPth qs⊆u)
-    (dp : (bothPth ps).Nodup) (dq : (bothPth qs).Nodup)
-    (ap : ∀ d∈ps, rSmall d.1 d.2) (aq : ∀ d∈qs, rSmall d.1 d.2)
-    (len : (bothPth ps).length=(bothPth qs).length) : ps=qs := by
-  induction ps generalizing x qs with
-  | nil =>
-    cases qs with
-    | nil => rfl
-    | cons d qs =>
-      obtain ⟨i,hi,_⟩ := aq d (by simp)
-      have := List.length_pos_of_mem hi
-      change 0=(d.1++(d.2++bothPth qs)).length at len
-      simp only [List.length_append] at len
-      omega
-  | cons d ps ih =>
-    rcases d with ⟨a,c⟩
-    have ma : rSmall a c := ap (a,c) (by simp)
-    cases qs with
-    | nil =>
-      obtain ⟨i,hi,_⟩ := ma
-      have := List.length_pos_of_mem hi
-      change (a++(c++bothPth ps)).length=0 at len
-      simp only [List.length_append] at len
-      omega
-    | cons e qs =>
-      rcases e with ⟨g,k⟩
-      have mg : rSmall g k := aq (g,k) (by simp)
-      obtain ⟨z,r,s,o⟩ := w
-      obtain ⟨z',r',s',o'⟩ := v
-      rw [bothPth,← List.append_assoc] at sp dp
-      rw [bothPth,← List.append_assoc] at sq dq
-      obtain ⟨da,dps,_⟩ := List.nodup_append.mp dp
-      obtain ⟨dg,dqs,_⟩ := List.nodup_append.mp dq
-      have sa : a++c⊆u := fun i hi => sp (List.mem_append.mpr (Or.inl hi))
-      have sg : g++k⊆u := fun i hi => sq (List.mem_append.mpr (Or.inl hi))
-      obtain ⟨ez,eq⟩ := rFork _ _ hd lim t h ht _ _ _ _ _ _ _ sa sg da dg r s r' s'
-        (rStartMark _ _ _ _ _ _ o my) (rStartMark _ _ _ _ _ _ o' my)
-      subst z'
-      rcases eq with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
-      · have sub (ws) (p : a++c++bothPth ws⊆u) : bothPth ws⊆u :=
-          fun i hi => p (List.mem_append.mpr (Or.inr hi))
-        have e := ih z qs o o' (sub _ sp) (sub _ sq) dps dqs
-          (fun i hi => ap _ (by simp [hi])) (fun i hi => aq _ (by simp [hi]))
-          (by simpa [bothPth] using len)
-        rw [e]
-      exact False.elim (rSmallAsymm _ _ ma mg)
-theorem rRedRoot [NeZero n] (b : Times) (ds : DShape) (u : Block)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y : DVert ds) (a c g k : Block) (ps qs : PairsPth)
-    (p : u.Perm (bothPth ((a,c)::ps))) (q : u.Perm (bothPth ((g,k)::qs)))
-    (ra : wtPth b c=wtPth b a+n) (rg : wtPth b k=wtPth b g+n) (blue : bluePth b qs)
-    (w : chainPth t h rMark x x ((a,c)::ps))
-    (v : chainPth t h rMark y y ((g,k)::qs)) :
-    a=g ∧ c=k ∧ x=y := by
-  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
-  obtain ⟨sa,da⟩ := rForkInside _ _ du p (a,c) (by simp)
-  obtain ⟨z,r,s,o⟩ := w
-  obtain ⟨i,e⟩ := rLegFirst _ _ _ _ _ _ r
-  have hx := r.2.2.1
-  have hy : rMark y=true := by
-    obtain ⟨_,r',_,_⟩ := v
-    exact r'.2.2.1
-  have hi : a.headD 0∈bothPth ((g,k)::qs) :=
-    q.mem_iff.mp (sa (List.mem_append.mpr (Or.inl i)))
-  obtain ⟨d,hd',z',u',v',mz⟩ :=
-    rLocate _ _ _ _ _ _ v hy _ hi (by rw [e,hx])
-  rw [e] at u' v'
-  obtain ⟨sg,dg⟩ := rForkInside _ _ du q d hd'
-  obtain ⟨_,eq⟩ := rFork _ _ hd lim t h ht x z z' a c d.1 d.2 sa sg da dg r s u' v'
-    (rStartMark _ _ _ _ _ _ o hx) mz
-  rcases List.mem_cons.mp hd' with rfl|m
-  · change (a=g ∧ c=k) ∨ (a=k ∧ c=g) at eq
-    rcases eq with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
-    · obtain ⟨_,r',_,_⟩ := v
-      exact ⟨rfl,rfl,e.symm.trans (rLegFirst _ _ _ _ _ _ r').2⟩
-    omega
-  have eb := blue _ m
-  rcases eq with ⟨l,j⟩|⟨l,j⟩ <;> rw [l,j] at ra <;> omega
-theorem rCodeUnique [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (ps qs : PairsPth) (cp : rCode b n u ps) (cq : rCode b n u qs)
-    (p : rDraw ds ps) (q : rDraw ds qs) : ps=qs := by
-  obtain ⟨t,h,ht,hh,x,w⟩ := p
-  obtain ⟨t',h',ht',hh',y,w'⟩ := q
-  obtain ⟨tp,hp,_⟩ := dShape_data _ _ _ _ hd
-  have same : sameOnPth (bothPth qs) t' h' t h := by
-    intro i hi
-    have sub := cq.1.mem_iff.mpr hi
-    exact ⟨rIncAgree _ _ _ tp _ _ ht' ht i sub,rIncAgree _ _ _ hp _ _ hh' hh i sub⟩
-  have v := rMoveChain _ _ _ _ _ _ _ w' same
-  obtain ⟨pa,_,a,c,ls,rfl,ra,_,sp⟩ := cp
-  obtain ⟨pg,_,g,k,rs,rfl,rg,br,sq⟩ := cq
-  obtain ⟨rfl,rfl,rfl⟩ := rRedRoot _ _ _ hd du lim t h ht _ _ _ _ _ _ _ _
-    pa pg ra rg br w v
-  obtain ⟨z,r,s,o⟩ := w
-  obtain ⟨z',r',_,o'⟩ := v
-  have hx := r.2.2.1
-  have ha : a⊆u := fun i hi => pa.mem_iff.mpr (by simp [bothPth,hi])
-  have ez := (rLegSame _ _ hd t h ht _ _ _ _ _ ha ha r r'
-    (rStartMark _ _ _ _ _ _ o hx) (rStartMark _ _ _ _ _ _ o' hx) rfl).2
-  subst z'
-  rw [bothPth,← List.append_assoc] at pa pg
-  have dl := (List.nodup_append.mp (du.perm pa)).2.1
-  have dr := (List.nodup_append.mp (du.perm pg)).2.1
-  have len := pa.symm.length_eq.trans pg.length_eq
-  have eq := rBlueUnique _ _ hd lim t h ht _ _ hx ls rs o o'
-    (fun i hi => pa.mem_iff.mpr (List.mem_append.mpr (Or.inr hi)))
-    (fun i hi => pg.mem_iff.mpr (List.mem_append.mpr (Or.inr hi))) dl dr sp sq
-    (by simpa only [List.length_append,Nat.add_right_inj] using len)
-  rw [eq]
-end Circle
-namespace Circle
-variable {V W : Type} {n : Nat} [NeZero n]
-def drawFibres (t h : Nat → V) (u v : Block) (ds : DShape) :=
-  ∀ w∈ds, ∃ z : V, (∀ i, i∈w.1 ↔ i∈u ∧ t i=z) ∧ (∀ i, i∈w.2 ↔ i∈v ∧ h i=z)
-theorem drawPerm_filter (t h : Nat → V) (u v : Block) (p : (u.map t).Perm (v.map h))
-    (q : V → Bool) :
-    ((u.filter fun i => q (t i)).map t).Perm ((v.filter fun i => q (h i)).map h) := by
-  simpa only [List.filter_map,Function.comp_def] using p.filter q
-theorem drawShape_exists (t h : Nat → V) (k : Nat) (u v : Block) (lk : u.length ≤ k)
-    (p : (u.map t).Perm (v.map h)) :
-    ∃ ds∈dShapes k u v, drawFibres t h u v ds := by
-  classical
-  have emp (s : Block) (q : (([]:Block).map t).Perm (s.map h)) : s=[] := by
-    have e := q.length_eq
-    simpa using e.symm
-  induction k generalizing u v with
-  | zero =>
-    have : u=[] := List.length_eq_zero_iff.mp (by omega)
-    subst u
-    exact ⟨[],by simp [dShapes,emp _ p],by simp [drawFibres]⟩
-  | succ k ih =>
-    cases u with
-    | nil => exact ⟨[],by simp [dShapes,emp _ p],by simp [drawFibres]⟩
-    | cons a u =>
-      let q := fun z => decide (z=t a)
-      let A := u.filter fun i => q (t i)
-      let B := v.filter fun i => q (h i)
-      let C := u.filter fun i => !q (t i)
-      let D := v.filter fun i => !q (h i)
-      have qa : q (t a)=true := by simp [q]
-      have len : A.length+1 = B.length := by
-        have l := (drawPerm_filter _ _ _ _ p q).length_eq
-        simpa only [List.filter_cons,qa,ite_true,List.length_map,List.length_cons] using l
-      have cp : (C.map t).Perm (D.map h) := by
-        simpa only [List.filter_cons,qa,Bool.not_true,Bool.false_eq_true,ite_false] using
-          drawPerm_filter _ _ _ _ p (fun z => !q z)
-      have lc : C.length ≤ u.length := List.length_filter_le _ _
-      obtain ⟨ds,hd,hf⟩ := ih C D (by simp at lk; omega) cp
-      refine ⟨(a::A,B)::ds,?_,?_⟩
-      · rw [dShapes]
-        refine List.mem_flatMap.mpr ⟨(A,C),dCut_filter _ _,List.mem_flatMap.mpr
-          ⟨(B,D),dCut_filter _ _,?_⟩⟩
-        simp only [len,ite_true]
-        exact List.mem_map.mpr ⟨_,hd,rfl⟩
-      · intro w hw
-        rcases List.mem_cons.mp hw with rfl|hw
-        · refine ⟨t a,?_,?_⟩
-          · intro i
-            by_cases e : i=a <;> simp [A,q,e]
-          · intro i; simp [B,q]
-        obtain ⟨z,f,g⟩ := hf _ hw
-        obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ((dShape_data _ _ _ _ hd).2.2 _ hw).1
-        have ne : z≠t a := by
-          obtain ⟨e,eq⟩ := (f i).mp hi
-          simpa [C,q,eq] using (List.mem_filter.mp e).2
-        refine ⟨z,?_,?_⟩
-        · intro i
-          rw [f]
-          by_cases e : t i=z
-          · have ni : i≠a := by rintro rfl; exact ne e.symm
-            simp [C,q,ni,e,ne]
-          · simp [e]
-        · intro i
-          rw [g]
-          by_cases e : h i=z <;> simp [D,q,e,ne]
-theorem drawFibres_drop (t h : Nat → V) (u v : Block) (w : DVtx) (ds : DShape)
-    (f : drawFibres t h u v (w::ds)) (r s : Block)
-    (a : r.Perm (ds.flatMap Prod.fst)) (b : s.Perm (ds.flatMap Prod.snd))
-    (ur : r⊆u) (vs : s⊆v) : drawFibres t h r s ds := by
-  intro z hz
-  obtain ⟨x,l,g⟩ := f z (by simp [hz])
-  exact ⟨x,fun i => ⟨fun hi => ⟨a.mem_iff.mpr (List.mem_flatMap.mpr ⟨z,hz,hi⟩),
-    ((l i).mp hi).2⟩,fun e => (l i).mpr ⟨ur e.1,e.2⟩⟩,
-    fun i => ⟨fun hi => ⟨b.mem_iff.mpr (List.mem_flatMap.mpr ⟨z,hz,hi⟩),
-    ((g i).mp hi).2⟩,fun e => (g i).mpr ⟨vs e.1,e.2⟩⟩⟩
-theorem drawShape_unique (t h : Nat → V) (k : Nat) (u v : Block)
-    (du : u.Nodup) (dv : v.Nodup) (ds es : DShape)
-    (hd : ds∈dShapes k u v) (he : es∈dShapes k u v)
-    (fd : drawFibres t h u v ds) (fe : drawFibres t h u v es) : ds=es := by
-  have emp (j : Nat) (s : Block) (z : DShape) (m : z∈dShapes j [] s) : z=[] := by
-    by_cases e : s=[] <;> simp [dShapes,e] at m
-    exact m
-  induction k generalizing u v ds es with
-  | zero =>
-    cases u with
-    | nil => exact (emp _ _ _ hd).trans (emp _ _ _ he).symm
-    | cons => simp [dShapes] at hd
-  | succ k ih =>
-    cases u with
-    | nil => exact (emp _ _ _ hd).trans (emp _ _ _ he).symm
-    | cons a u =>
-      simp only [dShapes,List.mem_flatMap] at hd he
-      obtain ⟨p,hp,q,hq,hd⟩ := hd
-      obtain ⟨r,hr,s,hs,he⟩ := he
-      split at hd <;> try (simp at hd; done)
-      split at he <;> try (simp at he; done)
-      obtain ⟨ls,hl,rfl⟩ := List.mem_map.mp hd
-      obtain ⟨ms,hm,rfl⟩ := List.mem_map.mp he
-      obtain ⟨x,px,qx⟩ := fd (a::p.1,q.1) (by simp)
-      obtain ⟨y,ry,sy⟩ := fe (a::r.1,s.1) (by simp)
-      have eq : x=y := ((px a).mp (by simp)).2.symm.trans ((ry a).mp (by simp)).2
-      subst y
-      obtain ⟨ha,nu⟩ := List.nodup_cons.mp du
-      have aux (z : Block) (m g : Block × Block) (n : z.Nodup)
-          (l : m∈cuts z) (j : g∈cuts z) (e : ∀ i∈z, i∈m.1 ↔ i∈g.1) : m=g := by
-        let c := dFlag m.1
-        have d : m=(z.filter c,z.filter fun i => !c i) :=
-          dCut_eq z m c l (fun _ hi => by simp [c,dFlag,hi])
-            (fun i hi => by simp [c,dFlag,dCut_disjoint _ _ l n i hi])
-        refine d.trans (dCut_eq z g c j ?_ ?_).symm
-        · intro i hi
-          have hz := (dCut_perm _ _ j).symm.subset (List.mem_append.mpr (.inl hi))
-          simp [c,dFlag,(e i hz).mpr hi]
-        · intro i hi
-          have hz := (dCut_perm _ _ j).symm.subset (List.mem_append.mpr (.inr hi))
-          simp [c,dFlag,e i hz,dCut_disjoint _ _ j n i hi]
-      have pr : p=r := by
-        apply aux _ _ _ nu hp hr
-        intro i hi
-        have ni : i≠a := by rintro rfl; contradiction
-        simpa [ni] using (px i).trans (ry i).symm
-      have qs := aux _ _ _ dv hq hs (fun i _ => (qx i).trans (sy i).symm)
-      subst r s
-      have cp := dCut_perm u p hp
-      have cq := dCut_perm v q hq
-      have au : p.2⊆a::u := fun _ hi => List.mem_cons_of_mem _
-        (cp.symm.subset (List.mem_append.mpr (.inr hi)))
-      have av : q.2⊆v := fun _ hi => cq.symm.subset (List.mem_append.mpr (.inr hi))
-      obtain ⟨ul,vl,_⟩ := dShape_data _ _ _ _ hl
-      obtain ⟨um,vm,_⟩ := dShape_data _ _ _ _ hm
-      exact congrArg (_::·) (ih _ _ (List.nodup_append.mp (cp.nodup nu)).2.1
-        (List.nodup_append.mp (cq.nodup dv)).2.1 _ _ hl hm
-        (drawFibres_drop _ _ _ _ _ _ fd _ _ ul vl au av)
-        (drawFibres_drop _ _ _ _ _ _ fe _ _ um vm au av))
-theorem drawInc_iff (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (v : DVert ds) :
-    (∀ i, i∈v.val.1 ↔ i∈u ∧ t i=v) ∧ (∀ i, i∈v.val.2 ↔ i∈u ∧ h i=v) := by
-  obtain ⟨a,b,_⟩ := dShape_data _ _ _ _ hd
-  obtain ⟨r,s⟩ := dShape_support _ _ hd _ v.property
-  constructor
-  · intro i
-    refine ⟨fun hi => ⟨r hi,ht v i hi⟩,?_⟩
-    rintro ⟨hi,e⟩
-    obtain ⟨w,hw,m⟩ := List.mem_flatMap.mp (a.mem_iff.mp hi)
-    have eq := (ht ⟨w,hw⟩ i m).symm.trans e
-    exact eq ▸ (show i∈(⟨w,hw⟩:DVert ds).val.1 from m)
-  · intro i
-    refine ⟨fun hi => ⟨s hi,hh v i hi⟩,?_⟩
-    rintro ⟨hi,e⟩
-    obtain ⟨w,hw,m⟩ := List.mem_flatMap.mp (b.mem_iff.mp hi)
-    have eq := (hh ⟨w,hw⟩ i m).symm.trans e
-    exact eq ▸ (show i∈(⟨w,hw⟩:DVert ds).val.2 from m)
-theorem drawInc_fibres (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h) :
-    drawFibres t h u u ds := by
-  intro v hv
-  exact ⟨⟨v,hv⟩,drawInc_iff _ _ hd _ _ ht hh ⟨v,hv⟩⟩
-theorem drawLift (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (ne : u≠[]) (t h : Nat → V) (cov : drawFibres t h u u ds) :
-    ∃ f : V → DVert ds, dInc ds Prod.fst (f ∘ t) ∧ dInc ds Prod.snd (f ∘ h) ∧
-      ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j := by
-  classical
-  obtain ⟨p,_,g⟩ := dShape_data _ _ _ _ hd
-  obtain ⟨a,ha⟩ := List.exists_mem_of_ne_nil _ ne
-  obtain ⟨v,hv,_⟩ := List.mem_flatMap.mp (p.mem_iff.mp ha)
-  let γ := fun w : DVert ds => Classical.choose (cov w.val w.property)
-  have ok (w : DVert ds) : (∀ i, i∈w.val.1 ↔ i∈u ∧ t i=γ w) ∧
-      (∀ i, i∈w.val.2 ↔ i∈u ∧ h i=γ w) := Classical.choose_spec (cov w.val w.property)
-  have inj (w z : DVert ds) (e : γ w=γ z) : w=z := by
-    obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ (g _ w.property).1
-    have m := ((ok w).1 i).mp hi
-    have k := ((ok z).1 i).mpr ⟨m.1,m.2.trans e⟩
-    exact Subtype.ext (dInc_unique ds Prod.fst (p.nodup du) _ _ w.property z.property _ hi k)
-  let f := fun y => if e : ∃ w, γ w=y then Classical.choose e else (⟨v,hv⟩ : DVert ds)
-  have ret (w : DVert ds) : f (γ w)=w := by
-    have e : ∃ z, γ z=γ w := ⟨_,rfl⟩
-    simp only [f,e,dite_eq_left]
-    exact inj _ _ (Classical.choose_spec e)
-  have e (i) (m : i∈u) : γ (f (t i)) = t i := by
-    obtain ⟨w,hw,hi⟩ := List.mem_flatMap.mp (p.mem_iff.mp m)
-    rw [(((ok ⟨w,hw⟩).1 i).mp hi).2,ret]
-  refine ⟨f,?_,?_,?_⟩
-  · intro w i hi
-    simp only [Function.comp_def,(((ok w).1 i).mp hi).2,ret]
-  · intro w i hi
-    simp only [Function.comp_def,(((ok w).2 i).mp hi).2,ret]
-  · intro i hi j hj eq
-    rw [← e i hi,← e j hj,eq]
-theorem drawTrace_map (t h : Nat → V) (f : V → W) (x y : V) (v : Block)
-    (tr : traceWalk t h x v y) : traceWalk (f ∘ t) (f ∘ h) (f x) v (f y) := by
-  induction v generalizing x with
-  | nil => exact congrArg f (show x=y from tr)
-  | cons i v ih =>
-    rw [traceWalk] at tr
-    exact ⟨congrArg f tr.1,ih _ tr.2⟩
-theorem drawTrace_const (t h : Nat → V) (x y : V) (v : Block)
-    (tr : traceWalk t h x v y) (f : V → Bool) (a : ∀ i∈v, f (t i)=f (h i)) :
-    ∀ i∈v, f (t i)=f x := by
-  induction v generalizing x with
-  | nil => simp
-  | cons b v ih =>
-    rw [traceWalk] at tr
-    intro i hi
-    rcases List.mem_cons.mp hi with rfl|m
-    · rw [tr.1]
-    · rw [ih _ tr.2 (fun i hi => a i (by simp [hi])) i m,tr.1,a b (by simp)]
-theorem drawGraph_conn (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (v : Block) (perm : u.Perm v) (x : DVert ds) (tr : traceWalk t h x v x) :
-    dConn u ds := by
-  intro c mono i hi j hj
-  let f := fun w : DVert ds => Classical.choose (mono w.val w.property)
-  have ok (w : DVert ds) : dSame c w.val.1 (f w) ∧ dSame c w.val.2 (f w) :=
-    Classical.choose_spec (mono w.val w.property)
-  have a (k) (m : k∈u) : c k=f (t k) ∧ c k=f (h k) := by
-    have p := drawInc_iff _ _ hd _ _ ht hh
-    exact ⟨(ok _).1 k (((p (t k)).1 k).mpr ⟨m,rfl⟩),
-      (ok _).2 k (((p (h k)).2 k).mpr ⟨m,rfl⟩)⟩
-  have z := drawTrace_const _ _ _ _ _ tr f (fun k hk =>
-    (a k (perm.symm.subset hk)).1.symm.trans (a k (perm.symm.subset hk)).2)
-  rw [(a i hi).1,(a j hj).1,z i (perm.subset hi),z j (perm.subset hj)]
-theorem drawConstruct (b : Times) (u : Block) (du : u.Nodup) (v : Block)
-    (perm : u.Perm v) (ne : v≠[]) (t h : Nat → SitePth n) (x : SitePth n)
-    (tr : traceWalk t h x v x) (q : respects t h (fun i => Fin.ofNat n (b i)) Prod.fst) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      ∃ f : SitePth n → DVert ds, dInc ds Prod.fst (f ∘ t) ∧ dInc ds Prod.snd (f ∘ h) ∧
-        ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j := by
-  have bal : balanced t h u := by
-    intro g
-    rw [flux_perm _ _ _ _ perm,flux_trace _ _ _ _ _ _ tr,Int.sub_self]
-  have p : (u.map t).Perm (u.map h) := by
-    apply List.perm_iff_count.mpr
-    intro z
-    have e := (balance_counts t h u).mp bal z
-    rw [out_count_eq,out_count_eq] at e
-    omega
-  obtain ⟨ds,hd,cov⟩ := drawShape_exists t h _ u u (Nat.le_refl _) p
-  have nu : u≠[] := by
-    intro e
-    apply ne
-    exact List.length_eq_zero_iff.mp (by rw [← perm.length_eq,e]; rfl)
-  obtain ⟨f,ht,hh,inj⟩ := drawLift u ds hd du nu t h cov
-  refine ⟨ds,hd,drawGraph_conn _ _ hd _ _ ht hh _ perm _ (drawTrace_map _ _ f _ _ _ tr),
-    ⟨fun i => (t i).1,?_⟩,f,ht,hh,inj⟩
-  intro w hw
-  obtain ⟨z,r,s⟩ := cov w hw
-  refine ⟨z.1,fun i hi => congrArg Prod.fst ((r i).mp hi).2,?_⟩
-  intro i hi
-  exact (q i).symm.trans (congrArg Prod.fst ((s i).mp hi).2)
-theorem drawTrace_sync (t h : Nat → V) (r s : Nat → W) (f : V → W)
-    (l : Block) (x y : V) (z w : W)
-    (p : traceWalk t h x l y) (q : traceWalk r s z l w)
-    (a : ∀ i∈l, f (t i)=r i) (e : f y=w) :
-    f x=z ∧ ∀ i∈l, f (h i)=s i := by
-  induction l generalizing x z with
-  | nil =>
-    have i : x=y := p
-    have j : z=w := q
-    simp [i,j,e]
+variable {n : Nat} {V : Type}
+def familyFew (b : Times) (n : Nat) (l : Block) : Blocks :=
+  ((cuts l).map Prod.fst).filter fun a => decide (wtPth b a=n)
+theorem subsetFew (l a : Block) :
+    a ∈ (cuts l).map Prod.fst ↔ a.Sublist l := by
+  induction l generalizing a with
+  | nil => simp [cuts]
   | cons i l ih =>
-    rw [traceWalk] at p q
-    obtain ⟨k,g⟩ := ih _ _ p.2 q.2 (fun j hj => a j (by simp [hj]))
-    refine ⟨by rw [p.1,q.1,a i (by simp)],?_⟩
+    have e : (cuts (i::l)).map Prod.fst =
+        ((cuts l).map Prod.fst).map (i::·) ++ (cuts l).map Prod.fst := by
+      simp [cuts, Function.comp_def]
+    rw [e,List.mem_append,List.mem_map]
+    constructor
+    · rintro (⟨z,hz,rfl⟩ | h)
+      · exact (ih z |>.mp hz).cons_cons i
+      exact (ih a |>.mp h).cons i
+    · intro h
+      cases h with
+      | cons _ hs => exact Or.inr ((ih _).mpr hs)
+      | cons_cons _ hs => exact Or.inl ⟨_,(ih _).mpr hs,rfl⟩
+theorem familyMemFew (b : Times) (n : Nat) (l a : Block) :
+    a∈familyFew b n l ↔ a.Sublist l ∧ wtPth b a=n := by
+  rw [familyFew,List.mem_filter,subsetFew,decide_eq_true_eq]
+theorem familyNodupFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup) :
+    (familyFew b n l).Nodup := by
+  apply List.Nodup.sublist List.filter_sublist
+  induction l with
+  | nil => simp [cuts]
+  | cons i l ih =>
+    obtain ⟨hi,dl⟩ := List.nodup_cons.mp dl
+    have e : (cuts (i::l)).map Prod.fst =
+        ((cuts l).map Prod.fst).map (i::·) ++ (cuts l).map Prod.fst := by
+      simp [cuts,Function.comp_def]
+    rw [e,List.nodup_append]
+    refine ⟨injMapPth _ _ (by simp) (ih dl), ih dl,?_⟩
+    intro a ha c hc he
+    obtain ⟨u,_,rfl⟩ := List.mem_map.mp ha
+    subst c
+    exact hi (((subsetFew _ _).mp hc).subset (by simp))
+theorem familyAllFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (a : Block) (da : a.Nodup) (ha : a ⊆ l) (wa : wtPth b a=n) :
+    ∃ c∈familyFew b n l, a.Perm c := by
+  have p : a.Perm (insidePth l a) := by
+    apply extPth _ _ da (dl.sublist List.filter_sublist)
+    intro i
+    simp only [List.mem_filter,decide_eq_true_eq]
+    exact ⟨fun g => ⟨ha g,g⟩,And.right⟩
+  exact ⟨_, (familyMemFew _ _ _ _).mpr ⟨List.filter_sublist,
+    (time_weight b _ _ p.symm).trans wa⟩,p⟩
+theorem distinctFew (a c : Block) (ha : a≠[]) (d : (a++c).Nodup) :
+    ¬a.Perm c := by
+  intro e
+  obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ha
+  exact (List.nodup_append.mp d).2.2 i hi i (e.mem_iff.mp hi) rfl
+theorem threeMembersFew (F : Blocks) (a c d : Block)
+    (ma : a∈F) (mc : c∈F) (md : d∈F) (ac : a≠c) (ad : a≠d) (cd : c≠d)
+    (q : F.length ≤ 3) : F.Perm [a,c,d] := by
+  have e := List.perm_cons_erase ma
+  have ec := List.perm_cons_erase (List.mem_erase_of_ne ac.symm |>.mpr mc)
+  have ed := List.perm_cons_erase (List.mem_erase_of_ne cd.symm |>.mpr
+    (List.mem_erase_of_ne ad.symm |>.mpr md))
+  have p := e.trans ((ec.trans (ed.cons c)).cons a)
+  have s := p.length_eq
+  simp only [List.length_cons] at s
+  rwa [List.length_eq_zero_iff.mp (show ((F.erase a).erase c |>.erase d).length=0 by omega)] at p
+theorem tripleFamilyFew [NeZero n] (b : Times) (l a c d : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n) :
+    ∃ x y z, (familyFew b n l).Perm [x,y,z] ∧ a.Perm x ∧ c.Perm y ∧ d.Perm z := by
+  have h := dl.perm p
+  obtain ⟨h₁,hd,h₂⟩ := List.nodup_append.mp h
+  obtain ⟨ha,hc,_⟩ := List.nodup_append.mp h₁
+  have ha' : (a++d).Nodup := h.sublist ((List.sublist_append_left a c).append_right d)
+  have hc' : (c++d).Nodup := h.sublist ((List.sublist_append_right a c).append_right d)
+  have hn : n≠0 := NeZero.ne _
+  have na : a≠[] := by intro e; subst a; exact hn wa.symm
+  have nc : c≠[] := by intro e; subst c; exact hn wc.symm
+  obtain ⟨x,mx,px⟩ := familyAllFew b n l dl a ha
+    (fun _ hi => p.mem_iff.mpr (by simp [hi])) wa
+  obtain ⟨y,my,py⟩ := familyAllFew b n l dl c hc
+    (fun _ hi => p.mem_iff.mpr (by simp [hi])) wc
+  obtain ⟨z,mz,pz⟩ := familyAllFew b n l dl d hd
+    (fun _ hi => p.mem_iff.mpr (by simp [hi])) wd
+  refine ⟨x,y,z,threeMembersFew _ _ _ _ mx my mz ?_ ?_ ?_ q,px,py,pz⟩
+  · rintro rfl; exact distinctFew _ _ na h₁ (px.trans py.symm)
+  · rintro rfl; exact distinctFew _ _ na ha' (px.trans pz.symm)
+  · rintro rfl; exact distinctFew _ _ nc hc' (py.trans pz.symm)
+theorem noTripleFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length < 3) : noTriplePth b n l := by
+  intro a c d p wa wc wd
+  obtain ⟨x,y,z,e,_⟩ := tripleFamilyFew b l a c d dl (by omega) p wa wc wd
+  have s := e.length_eq
+  simp at s
+  omega
+def atomicFew (b : Times) (n : Nat) (l : Block) :=
+  ∀ a c : Block, a.Nodup → c.Nodup → a ⊆ l → c ⊆ l →
+    wtPth b a=n → wtPth b c=n → ∀ i, i∈a → i∈c → a.Perm c
+theorem tripleAtomicFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length ≤ 3) (yes : ¬noTriplePth b n l) :
+    atomicFew b n l := by
+  have ex : ∃ u v w : Block, l.Perm (u++v++w) ∧
+      wtPth b u=n ∧ wtPth b v=n ∧ wtPth b w=n := by
+    apply Classical.byContradiction; intro h
+    exact yes (fun a c d p x y z => h ⟨a,c,d,p,x,y,z⟩)
+  obtain ⟨u,v,w,p,e,g,j⟩ := ex
+  obtain ⟨x,y,z,r,px,py,pz⟩ := tripleFamilyFew b l u v w dl q p e g j
+  have d := dl.perm (p.trans ((px.append py).append pz))
+  obtain ⟨d₁,_,dz⟩ := List.nodup_append.mp d
+  have d₂ := (List.nodup_append.mp d₁).2.2
+  intro a c da dc ha hc wa wc i ia ic
+  obtain ⟨s,ms,ps⟩ := familyAllFew b n l dl a da ha wa
+  obtain ⟨t,mt,pt⟩ := familyAllFew b n l dl c dc hc wc
+  have is' := ps.mem_iff.mp ia
+  have it := pt.mem_iff.mp ic
+  have xy (u : i∈x) (v : i∈y) := d₂ i u i v rfl
+  have xz (u : i∈x) (v : i∈z) := dz i (by simp [u]) i v rfl
+  have yz (u : i∈y) (v : i∈z) := dz i (by simp [u]) i v rfl
+  have hs := r.mem_iff.mp ms
+  have ht := r.mem_iff.mp mt
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hs ht
+  have eq : s=t := by grind
+  subst t
+  exact ps.trans pt.symm
+theorem indivisibleFew [NeZero n] (b : Times) (pos : ∀ i, 0 < b i)
+    (l a u v : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (atom : atomicFew b n l) (da : a.Nodup) (ha : a ⊆ l) (wa : wtPth b a=n)
+    (p : l.Perm (u++v)) (div : n ∣ wtPth b u)
+    (i j : Nat) (ia : i∈a) (ja : j∈a) (iu : i∈u) (jv : j∈v) : False := by
+  obtain ⟨du,dv,dis⟩ := List.nodup_append.mp (dl.perm p)
+  have hu : u ⊆ l := fun _ h => p.mem_iff.mpr (by simp [h])
+  have hv : v ⊆ l := fun _ h => p.mem_iff.mpr (by simp [h])
+  have su := positivePth b pos u (by rintro rfl; simp at iu)
+  have sv := positivePth b pos v (by rintro rfl; simp at jv)
+  have m : wtPth b l=wtPth b (u++v) := time_weight _ _ _ p
+  rw [appendPth] at m
+  have alt : wtPth b u=n ∨ wtPth b v=n := by
+    obtain ⟨k,hk⟩ := div
+    have lt : k<3 := by
+      apply Classical.byContradiction; intro e
+      have r := Nat.mul_le_mul_left n (show 3≤k by omega)
+      rw [Nat.mul_comm n 3] at r
+      omega
+    rcases (show k=0 ∨ k=1 ∨ k=2 from by omega) with rfl|rfl|rfl <;>
+      simp only [Nat.mul_zero,Nat.mul_one,Nat.mul_two] at hk <;> omega
+  rcases alt with wu|wv
+  · exact dis j ((atom _ _ da du ha hu wa wu _ ia iu).mem_iff.mp ja) j jv rfl
+  · exact dis i iu i ((atom _ _ da dv ha hv wa wv _ ja jv).mem_iff.mp ia) rfl
+def loopFew (t h : Nat → V) (a : Block) := ∃ x, traceWalk t h x a x
+def meetsFew (t : Nat → V) (a c : Block) (x : V) := x∈a.map t ∧ x∈c.map t
+theorem arcFew (t h : Nat → V) (a : Block) (w : loopFew t h a)
+    (x y : V) (nx : x∈a.map t) (ny : y∈a.map t) (ne : x≠y) :
+    ∃ u v : Block, a.Perm (u++v) ∧ u≠[] ∧ v≠[] ∧
+      traceWalk t h x u y ∧ traceWalk t h y v x := by
+  obtain ⟨z,wz⟩ := w
+  obtain ⟨r,s,e,wr,ws⟩ := split_seen t h z x a wz (Or.inr (List.mem_map.mp nx))
+  have p : a.Perm (s++r) := by rw [e]; exact List.perm_append_comm
+  have q := (trace_join t h x x s r).mpr ⟨z,ws,wr⟩
+  have m := (p.map t).mem_iff.mp ny
+  obtain ⟨u,v,g,wu,wv⟩ := split_seen t h x y (s++r) q (Or.inr (List.mem_map.mp m))
+  rw [g] at p
+  refine ⟨u,v,p,?_,?_,wu,wv⟩
+  · rintro rfl; exact ne wu
+  · rintro rfl; exact ne (Eq.symm wv)
+theorem loopDivFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f)
+    (u : Block) (w : loopFew t h u) : n ∣ wtPth b u := by
+  obtain ⟨x,wx⟩ := w
+  have e := propagate _ _ _ _ q _ _ _ wx
+  rw [comm] at e
+  exact (cycle_mod b u).mp (((move _ _ _).mp e.symm).trans (ai _))
+theorem singleMeetingFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c r : Block) (dl : l.Nodup) (mass : wtPth b l=3*n) (atom : atomicFew b n l)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (ca : loopFew t h a) (cc : loopFew t h c)
+    (x y : V) (mx : meetsFew t a c x) (my : meetsFew t a c y) : x=y := by
+  apply Classical.byContradiction; intro ne
+  obtain ⟨u,v,pa,nu,nv,wu,_⟩ := arcFew t h a ca x y mx.1 my.1 ne
+  obtain ⟨s,z,pc,_,_,ws,_⟩ := arcFew t h c cc y x my.2 mx.2 (Ne.symm ne)
+  obtain ⟨i,iu⟩ := List.exists_mem_of_ne_nil _ nu
+  obtain ⟨j,jv⟩ := List.exists_mem_of_ne_nil _ nv
+  have div := loopDivFew t h b f q (u++s)
+    ⟨x,(trace_join _ _ _ _ _ _).mpr ⟨y,wu,ws⟩⟩
+  have g : l.Perm ((u++s)++(v++z++r)) := by
+    apply (p.trans ((pa.append pc).append_right r)).trans
+    apply List.perm_iff_count.mpr
+    intro i
+    simp only [List.count_append]
+    omega
+  apply indivisibleFew b pos l a _ _ dl mass atom
+    (List.nodup_append.mp (List.nodup_append.mp (dl.perm p)).1).1
+    (fun _ h => p.mem_iff.mpr (by simp [h])) wa g div i j
+    (pa.mem_iff.mpr (by simp [iu])) (pa.mem_iff.mpr (by simp [jv])) (by simp [iu]) (by simp [jv])
+theorem noTriangleFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c d : Block) (dl : l.Nodup) (mass : wtPth b l=3*n) (atom : atomicFew b n l)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n)
+    (ca : loopFew t h a) (cc : loopFew t h c) (cd : loopFew t h d)
+    (x y z : V) (mx : meetsFew t a c x) (my : meetsFew t c d y) (mz : meetsFew t d a z)
+    (xy : x≠y) (yz : y≠z) (zx : z≠x) : False := by
+  obtain ⟨u,v,pa,nu,nv,wu,_⟩ := arcFew t h a ca z x mz.2 mx.1 zx
+  obtain ⟨s,r,pc,_,_,ws,_⟩ := arcFew t h c cc x y mx.2 my.1 xy
+  obtain ⟨o,k,pd,_,_,wo,_⟩ := arcFew t h d cd y z my.2 mz.1 yz
+  obtain ⟨i,iu⟩ := List.exists_mem_of_ne_nil _ nu
+  obtain ⟨j,jv⟩ := List.exists_mem_of_ne_nil _ nv
+  have div := loopDivFew t h b f q (u++s++o)
+    ⟨z,(trace_join _ _ _ _ _ _).mpr ⟨y,(trace_join _ _ _ _ _ _).mpr ⟨x,wu,ws⟩,wo⟩⟩
+  have g : l.Perm ((u++s++o)++(v++r++k)) := by
+    apply (p.trans ((pa.append pc).append pd)).trans
+    apply List.perm_iff_count.mpr
+    intro e
+    simp only [List.count_append]
+    omega
+  apply indivisibleFew b pos l a _ _ dl mass atom
+    (List.nodup_append.mp (List.nodup_append.mp (dl.perm p)).1).1
+    (fun _ h => p.mem_iff.mpr (by simp [h])) wa g div i j
+    (pa.mem_iff.mpr (by simp [iu])) (pa.mem_iff.mpr (by simp [jv])) (by simp [iu]) (by simp [jv])
+def touchFew (t : Nat → V) (a c : Block) := ∃ x, meetsFew t a c x
+theorem touchCommFew (t : Nat → V) (a c : Block) :
+    touchFew t a c ↔ touchFew t c a := by simp [touchFew,meetsFew,and_comm]
+theorem touchingFew (t h : Nat → V) (l a c : Block)
+    (bal : balanced t h l) (con : joined t h l)
+    (p : l.Perm (a++c)) (na : a≠[]) (nc : c≠[]) (ca : loopFew t h a) :
+    touchFew t a c := by
+  apply Classical.byContradiction; intro e
+  obtain ⟨z,wz⟩ := ca
+  have cl : ∀ i∈l, t i∈a.map t → h i∈a.map t := by
+    intro i hi mi
+    rcases List.mem_append.mp (p.mem_iff.mp hi) with u|u
+    · rcases head_seen t h z a wz i u with g|g
+      · rw [g]
+        cases a with
+        | nil => contradiction
+        | cons j a => rw [traceWalk] at wz; simp [wz.1]
+      · exact List.mem_map.mpr g
+    · exact False.elim (e ⟨_,mi,List.mem_map.mpr ⟨_,u,rfl⟩⟩)
+  obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ na
+  obtain ⟨j,hj⟩ := List.exists_mem_of_ne_nil _ nc
+  have m := con (fun x => x∈a.map t) (flux_closed t h l _ cl bal)
+    (t i) (t j) (List.mem_map.mpr ⟨i,hi,rfl⟩)
+  exact e ⟨_,m,List.mem_map.mpr ⟨_,hj,rfl⟩⟩
+def centralFew (t : Nat → V) (a c d : Block) :=
+  (∃ x y, meetsFew t a c x ∧ meetsFew t a d y ∧ x≠y) ∧ ¬touchFew t c d
+def shapesFew (t : Nat → V) (a c d : Block) :=
+  (∃ x, x∈a.map t ∧ x∈c.map t ∧ x∈d.map t) ∨
+  centralFew t a c d ∨ centralFew t c d a ∨ centralFew t d a c
+theorem centralOfFew (t : Nat → V) (a c d : Block)
+    (u : touchFew t a c) (v : touchFew t d a) (w : ¬touchFew t c d) :
+    centralFew t a c d := by
+  obtain ⟨x,hx⟩ := u
+  obtain ⟨y,hy⟩ := v
+  exact ⟨⟨x,y,hx,hy.symm,fun e => w ⟨x,hx.2,e.symm ▸ hy.1⟩⟩,w⟩
+theorem touchEitherFew [NeZero n] (t h : Nat → V) (b : Times) (l a c d : Block)
+    (bal : balanced t h l) (con : joined t h l) (p : l.Perm (a++c++d))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (ca : loopFew t h a) :
+    touchFew t a c ∨ touchFew t d a := by
+  have na : a≠[] := by rintro rfl; exact NeZero.ne n wa.symm
+  have nc : c≠[] := by rintro rfl; exact NeZero.ne n wc.symm
+  rw [List.append_assoc] at p
+  obtain ⟨x,m,g⟩ := touchingFew _ _ _ _ _ bal con p na (by simp [nc]) ca
+  rw [List.map_append,List.mem_append] at g
+  exact g.elim (fun u => Or.inl ⟨x,m,u⟩) (fun u => Or.inr ⟨x,u,m⟩)
+theorem rotateTripleFew (l a c d : Block) (p : l.Perm (a++c++d)) :
+    l.Perm (c++d++a) := by
+  rw [List.append_assoc] at p
+  exact p.trans List.perm_append_comm
+theorem threeShapesFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c d : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (few : (familyFew b n l).length ≤ 3)
+    (bal : balanced t h l) (con : joined t h l)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n)
+    (ca : loopFew t h a) (cc : loopFew t h c) (cd : loopFew t h d) :
+    shapesFew t a c d := by
+  have atom := tripleAtomicFew b l dl few (fun no => no _ _ _ p wa wc wd)
+  have pc := rotateTripleFew _ _ _ _ p
+  have pd := rotateTripleFew _ _ _ _ pc
+  have u := touchEitherFew t h b _ _ _ _ bal con p wa wc ca
+  have v := touchEitherFew t h b _ _ _ _ bal con pc wc wd cc
+  have w := touchEitherFew t h b _ _ _ _ bal con pd wd wa cd
+  by_cases ac : touchFew t a c
+  · by_cases cf : touchFew t c d
+    · by_cases da : touchFew t d a
+      · obtain ⟨x,hx⟩ := ac
+        obtain ⟨y,hy⟩ := cf
+        obtain ⟨z,hz⟩ := da
+        left
+        by_cases xy : x=y
+        · subst y; exact ⟨x,hx.1,hx.2,hy.2⟩
+        by_cases yz : y=z
+        · subst z; exact ⟨y,hz.2,hy.1,hy.2⟩
+        by_cases zx : z=x
+        · subst z; exact ⟨x,hx.1,hx.2,hz.1⟩
+        exact False.elim (noTriangleFew t h b f q pos _ _ _ _ dl mass atom p wa
+          ca cc cd _ _ _ hx hy hz xy yz zx)
+      exact Or.inr (Or.inr (Or.inl (centralOfFew _ _ _ _ cf ac da)))
+    exact Or.inr (Or.inl (centralOfFew _ _ _ _ ac (w.resolve_right cf) cf))
+  exact Or.inr (Or.inr (Or.inr (centralOfFew _ _ _ _ (u.resolve_left ac) (v.resolve_right ac) ac)))
+def doubleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c, l.Perm (a++c) ∧ simplePth t h a ∧ simplePth t h c ∧
+    wtPth b a=n ∧ ∃ x, meetsFew t a c x ∧ ∀ y, meetsFew t a c y → x=y
+def tripleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c d, l.Perm (a++c++d) ∧ simplePth t h a ∧ simplePth t h c ∧ simplePth t h d ∧
+    wtPth b a=n ∧ wtPth b c=n ∧ wtPth b d=n ∧ shapesFew t a c d
+theorem classifyFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l u r : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (few : (familyFew b n l).length ≤ 3) (yes : ¬noTriplePth b n l)
+    (part : l.Perm (u++r)) (wr : wtPth b r=0 ∨ wtPth b r=n)
+    (bal : balanced t h u) (con : joined t h u) :
+    (∃ a, u.Perm a ∧ simplePth t h a) ∨ doubleLoopFew t h b n u ∨
+      (r=[] ∧ tripleLoopFew t h b n u) := by
+  obtain ⟨w,pw,tw⟩ := euler_tour _ _ _ bal con (t 0)
+  obtain ⟨ws,pp,cy⟩ := cycle_decomposition _ _ _ _ tw
+  have p := pw.trans pp
+  have atom := tripleAtomicFew b l dl few yes
+  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have mu : wtPth b u + wtPth b r = 3*n := by
+    rw [← appendPth]; exact (time_weight _ _ _ part.symm).trans mass
+  have m : wtPth b ws.flatten=wtPth b u := time_weight _ _ _ p.symm
+  have two (a c : Block) (pa : u.Perm (a++c)) (ca : simplePth t h a)
+      (cc : simplePth t h c) (wa : wtPth b a=n) : doubleLoopFew t h b n u := by
+    obtain ⟨x,hx⟩ := meetingPth _ _ _ con _ _ pa ca cc
+    exact ⟨a,c,pa,ca,cc,wa,x,hx,fun y hy => singleMeetingFew _ _ _ _ q pos _ _ _ _ dl
+      mass atom (part.trans (pa.append_right r)) wa ca.2.2 cc.2.2 x y hx hy⟩
+  cases ws with
+  | nil => change 0=wtPth b u at m; omega
+  | cons a ws =>
+    have ca : simplePth t h a := cy a (by simp)
+    obtain ⟨la,ka⟩ := simpleMassPth _ _ _ _ q pos _ ca
+    cases ws with
+    | nil => exact Or.inl ⟨a,by simpa using p,ca⟩
+    | cons c ws =>
+      have cc : simplePth t h c := cy c (by simp)
+      obtain ⟨lc,kc⟩ := simpleMassPth _ _ _ _ q pos _ cc
+      cases ws with
+      | nil =>
+        simp only [List.flatten_cons,List.flatten_nil,List.append_nil,appendPth] at m p
+        by_cases wa : wtPth b a=n
+        · exact Or.inr (Or.inl (two a c p ca cc wa))
+        exact Or.inr (Or.inl (two c a (p.trans List.perm_append_comm) cc ca (by omega)))
+      | cons d ws =>
+        have cd : simplePth t h d := cy d (by simp)
+        have ld := (simpleMassPth _ _ _ _ q pos _ cd).1
+        simp only [List.flatten_cons,appendPth] at m
+        have er : r=[] := by
+          apply Classical.byContradiction; intro e
+          have := positivePth b pos r e
+          omega
+        have ew : ws=[] := by
+          cases ws with
+          | nil => rfl
+          | cons j js =>
+            have cj : simplePth t h j := cy j (by simp)
+            have := (simpleMassPth _ _ _ _ q pos _ cj).1
+            rw [List.flatten_cons,appendPth] at m
+            omega
+        subst ws r
+        rw [List.append_nil] at part
+        have pa : u.Perm (a++c++d) := by simpa [List.append_assoc] using p
+        refine Or.inr (Or.inr ⟨rfl,a,c,d,pa,ca,cc,cd,by omega,by omega,by omega,?_⟩)
+        apply threeShapesFew t h b f q pos l a c d dl mass few
+          (fun g => by rw [flux_perm _ _ _ _ part]; exact bal g)
+          (fun P hP => con P (fun i hi => hP _ (part.mem_iff.mpr hi)))
+          (part.trans pa) (by omega) (by omega) (by omega) ca.2.2 cc.2.2 cd.2.2
+theorem truncateFew (b : Times) (l : Block) (ps : PairsPth)
+    (dl : l.Nodup) (mass : wtPth b l=3*n) (few : (familyFew b n l).length≤3)
+    (q : l.Perm (leftPth ps++rightPth ps)) (red : redPth b n ps)
+    (ne : ∀ a∈ps, a.1≠[]) : ps.length≤2 := by
+  have w := powerPth b l ps dl mass q red ne _ (familyAllFew b n l dl)
+  apply Classical.byContradiction; intro e
+  have t := Nat.pow_le_pow_right (show 0<2 by decide)
+    (show 2≤ps.length-1 by omega)
+  omega
+def splitsFew (l : Block) (F : Blocks) : PairsPth :=
+  F.map fun a => (a,outsidePth l a)
+def pairsFew : Blocks → PairsPth
+  | [] => []
+  | a::F => (F.map fun c => (a,c)) ++ pairsFew F
+def legsFew (l : Block) (p : PairPth) : PairPth × PairsPth :=
+  ((insidePth p.1 p.2,outsidePth l (p.1++p.2)),
+   [(outsidePth p.1 p.2,outsidePth p.2 p.1)])
+def crossingSumFew (l : Block) (F : Blocks) :=
+  tot (pairsFew F) fun p =>
+    (factorial (insidePth p.1 p.2).length : Int) * factorial (outsidePth p.1 p.2).length *
+      factorial (outsidePth p.2 p.1).length * factorial (outsidePth l (p.1++p.2)).length
+def pairedSumFew (n : Nat) (l : Block) (F : Blocks) :=
+  (cycPth l.length:Int) + tot (splitsFew l F) (splitTermPth n) +
+    tot (splitsFew l F) (fun p => signedWordsPth p []) +
+    tot ((pairsFew F).map (legsFew l)) (fun p => signedWordsPth p.1 p.2)
+theorem crossingSumEqFew (n : Nat) (l : Block) (F : Blocks) :
+    pairedSumFew n l F = basicPth n l (splitsFew l F) + crossingSumFew l F := by
+  have g (ps : PairsPth) :
+      tot (ps.map (legsFew l)) (fun p => signedWordsPth p.1 p.2) =
+      tot ps (fun p => (factorial (insidePth p.1 p.2).length : Int) *
+        factorial (outsidePth p.1 p.2).length * factorial (outsidePth p.2 p.1).length *
+        factorial (outsidePth l (p.1++p.2)).length) := by
+    induction ps with
+    | nil => rfl
+    | cons p ps ih =>
+      rw [List.map_cons,tc,tc,ih]
+      exact congrArg (· + _) (crossTermPth l p.1 p.2)
+  unfold pairedSumFew crossingSumFew
+  rw [g]
+  have e := sumCodesPth n l (splitsFew l F) []
+  simp only [tn,Int.add_zero] at e
+  rw [e]
+theorem zeroFew (b : Times) (n : Nat) (l : Block) (q : (familyFew b n l).length=0) :
+    pairedSumFew n l (familyFew b n l) = factorial (l.length-1) := by
+  rw [List.length_eq_zero_iff.mp q]
+  simp [pairedSumFew,splitsFew,pairsFew,cycPth]
+theorem oneFew [NeZero n] (b : Times) (l a : Block)
+    (dl : l.Nodup) (mass : wtPth b l=3*n) (q : familyFew b n l = [a]) :
+    pairedSumFew n l (familyFew b n l) =
+      (factorial (l.length-1):Int) + ((n:Int)-(a.length:Int)*(↑(l.length-a.length) : Int)) *
+      factorial (a.length-1) * factorial (l.length-a.length-1) := by
+  have ma : a∈familyFew b n l := by simp [q]
+  obtain ⟨sa,wa⟩ := (familyMemFew _ _ _ _).mp ma
+  have p := splitPth l a dl (dl.sublist sa) sa.subset
+  have r : wtPth b l=wtPth b (a++outsidePth l a) := time_weight _ _ _ p
+  rw [appendPth] at r
+  have s := p.length_eq
+  rw [List.length_append] at s
+  have m : (outsidePth l a).length=l.length-a.length := by omega
+  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have ha : 0<a.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wa.symm)
+  have hc : 0<l.length-a.length := by
+    rw [← m]
+    apply List.length_pos_iff.mpr
+    intro e
+    rw [e,show wtPth b []=0 from rfl] at r
+    omega
+  rw [crossingSumEqFew,q]
+  simp only [basicPth,splitsFew,List.map_cons,List.map_nil,tc,tn,splitTermPth,crossingSumFew,
+    pairsFew,List.nil_append,Int.add_zero,m,← slackCyclePth _ ha,← slackCyclePth _ hc,
+    Int.natCast_mul,cycPth]
+  grind
+def centralCodesFew (a c d : Block) :=
+  (wordsPth [a,c,d]).flatMap fun w => (List.range (a.length-1)).map (w,·)
+def commonSumFew (a c d : Block) := tot (wordsPth [a,c,d]) (fun _ => (4:Int))
+def centralSumFew (a c d : Block) := tot (centralCodesFew a c d) (fun _ => (1:Int))
+def allThreeFew (a c d : Block) := commonSumFew a c d +
+  centralSumFew a c d + centralSumFew c d a + centralSumFew d a c
+theorem constFew {α : Type} (l : List α) (k : Int) :
+    tot l (fun _ => k) = k*l.length := by
+  induction l with
+  | nil => simp
+  | cons i l ih =>
+    rw [tc,ih,List.length_cons,Int.natCast_add,Int.natCast_one,Int.mul_add,Int.mul_one,Int.add_comm]
+theorem centralCountFew (a c d : Block) :
+    (centralCodesFew a c d).length =
+      factorial a.length * factorial c.length * factorial d.length * (a.length-1) := by
+  rw [centralCodesFew,flatSizePth _ _ (a.length-1),wordsCountPth]
+  · simp [weightPth,Nat.mul_assoc]
+  intro w _
+  simp
+theorem centralUniqueFew (a c d : Block) (da : a.Nodup) (dc : c.Nodup) (dd : d.Nodup) :
+    (centralCodesFew a c d).Nodup := by
+  apply flatUniquePth _ _ (wordsUniquePth _ (by simp [da,dc,dd]))
+  · intro i _
+    exact injMapPth _ _ (by simp) List.nodup_range
+  · intro i j z u v
+    obtain ⟨x,_,rfl⟩ := List.mem_map.mp u
+    obtain ⟨y,_,e⟩ := List.mem_map.mp v
+    exact (congrArg Prod.fst e).symm
+theorem centralValueFew (a c d : Block) (ha : 0<a.length) :
+    centralSumFew a c d = (factorial (a.length-1):Int) * a.length *
+      ((a.length:Int)-1) * factorial c.length * factorial d.length := by
+  rw [centralSumFew,constFew,centralCountFew,← slackCyclePth a.length ha,cycPth]
+  simp only [Int.one_mul, Int.natCast_mul, Int.natCast_sub ha, Int.natCast_one]
+  ac_rfl
+theorem commonValueFew (a c d : Block) :
+    commonSumFew a c d = 4 * (factorial a.length:Int) * factorial c.length * factorial d.length := by
+  rw [commonSumFew,constFew,wordsCountPth]
+  simp [weightPth,Int.mul_assoc]
+theorem tripleValueFew (a c d : Block) (ha : 0<a.length) (hc : 0<c.length) (hd : 0<d.length) :
+    allThreeFew a c d =
+      ((a.length:Int)+c.length+d.length+1)*factorial a.length * factorial c.length *
+        factorial d.length := by
+  simp only [allThreeFew,commonValueFew,centralSumFew,constFew,centralCountFew,
+    Int.natCast_mul, Int.natCast_sub ha,Int.natCast_sub hc,Int.natCast_sub hd,
+    Int.natCast_one,Int.one_mul]
+  grind
+def cycleSumFew (l : Block) : Int := factorial (l.length-1)
+def unionSumFew (a c : Block) := cycleSumFew (a++c) + signedWordsPth (a,c) []
+theorem unionValueFew (a c : Block) :
+    unionSumFew a c = (factorial (a.length+c.length-1):Int) -
+      (factorial a.length:Int) * factorial c.length := by
+  unfold unionSumFew cycleSumFew signedWordsPth
+  rw [List.length_nil,Nat.zero_add,orderOnePth,List.length_append,Int.sub_eq_add_neg]
+def polynomialFew (n : Nat) (l a c d : Block) :=
+  cycleSumFew l + signedWordsPth (a,c++d) [] + signedWordsPth (c,d++a) [] +
+    signedWordsPth (d,a++c) [] + allThreeFew a c d +
+    (n:Int) * (cycleSumFew a * unionSumFew c d + cycleSumFew c * unionSumFew d a +
+      cycleSumFew d * unionSumFew a c) +
+    (n:Int)^2 * cycleSumFew a * cycleSumFew c * cycleSumFew d
+def extraFew (n m x y z : Nat) :=
+  (factorial (x-1):Int) * factorial (y-1) * factorial (z-1) *
+    ((n:Int)^2 - (n:Int)*((x:Int)*y + (y:Int)*z + (z:Int)*x) +
+      ((m:Int)+1)*x*y*z)
+theorem polynomialValueFew (n : Nat) (l a c d : Block) (p : l.Perm (a++c++d))
+    (ha : 0<a.length) (hc : 0<c.length) (hd : 0<d.length) :
+    polynomialFew n l a c d =
+    basicPth n l [(a,c++d),(c,d++a),(d,a++c)] +
+      extraFew n l.length a.length c.length d.length := by
+  have e (u v : Block) : signedWordsPth (u,v) [] =
+      -((factorial u.length:Int)*factorial v.length) := orderOnePth _ _
+  have sz := p.length_eq
+  simp only [List.length_append] at sz
+  simp only [polynomialFew,unionSumFew,e,tripleValueFew a c d ha hc hd,
+    basicPth,tc,tn,splitTermPth,cycleSumFew,cycPth,extraFew,sz,Int.natCast_add,
+    ← slackCyclePth a.length ha,← slackCyclePth c.length hc,← slackCyclePth d.length hd,
+    Int.natCast_mul]
+  grind
+theorem complementSizeFew (l a c d : Block) (dl : l.Nodup) (p : l.Perm (a++c++d)) :
+    (outsidePth l a).length = (c++d).length := by
+  rw [List.append_assoc] at p
+  obtain ⟨da,_,_⟩ := List.nodup_append.mp (dl.perm p)
+  have q := splitPth l a dl da (fun _ h => p.mem_iff.mpr (by simp [h]))
+  have e := q.length_eq
+  have r := p.length_eq
+  rw [List.length_append] at e r
+  omega
+theorem tripleFormulaFew [NeZero n] (b : Times) (l a c d : Block) (dl : l.Nodup)
+    (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n) :
+    polynomialFew n l a c d = basicPth n l (splitsFew l (familyFew b n l)) +
+      extraFew n l.length a.length c.length d.length := by
+  obtain ⟨x,y,z,r,px,py,pz⟩ := tripleFamilyFew b l a c d dl few p wa wc wd
+  have ha : 0<a.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wa.symm)
+  have hc : 0<c.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wc.symm)
+  have hd : 0<d.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wd.symm)
+  rw [polynomialValueFew _ _ _ _ _ p ha hc hd]
+  have u := p.trans ((px.append py).append pz)
+  have v := rotateTripleFew _ _ _ _ u
+  have w := rotateTripleFew _ _ _ _ v
+  have rp : (splitsFew l (familyFew b n l)).Perm (splitsFew l [x,y,z]) := r.map _
+  have e : basicPth n l (splitsFew l (familyFew b n l)) =
+      basicPth n l (splitsFew l [x,y,z]) := by
+    have h (g : PairPth → Int) (u v : PairsPth) (j : u.Perm v) : tot u g = tot v g := by
+      induction j <;> simp_all only [tc] <;> omega
+    unfold basicPth
+    rw [h _ _ _ rp]
+  rw [e]
+  simp only [basicPth,splitsFew,List.map_cons,List.map_nil,tc,tn,splitTermPth,
+    complementSizeFew _ _ _ _ dl u,complementSizeFew _ _ _ _ dl v,
+    complementSizeFew _ _ _ _ dl w,List.length_append,px.length_eq,py.length_eq,pz.length_eq]
+def lengthsFew : Times
+  | 0 => 1
+  | 1 => 2
+  | 2 => 4
+  | 3 => 4
+  | 4 => 6
+  | _ => 7
+theorem exampleFew :
+    familyFew lengthsFew 8 [0,1,2,3,4,5] = [[0,5],[1,4],[2,3]] ∧
+    basicPth 8 [0,1,2,3,4,5] (splitsFew [0,1,2,3,4,5] [[0,5],[1,4],[2,3]])=120 ∧
+    extraFew 8 6 2 2 2 = 24 ∧
+    polynomialFew 8 [0,1,2,3,4,5] [0,5] [1,4] [2,3] = 144 := by
+  decide
+def endsFew [NeZero n] (e : Fin n × Nat) := e.1 + Fin.ofNat n e.2
+def pairFew (g f : Profile n) := S fun z => g z * f z
+theorem pickFew (x : Fin n) (f : Profile n) :
+    S (fun y => hit x y * f y) = f x := by
+  have e (y) : hit x y=hit y x := by simp [hit,eq_comm]
+  simp only [e,pick]
+theorem pairStepFew (g f : Profile n) (x a : Fin n) :
+    pairFew (stepD g a x) f = pairFew g f + (f x - f (x+a)) := by
+  simp only [pairFew,stepD,Int.add_mul,Int.sub_mul,sadd,ssub,pickFew]
+theorem balWitnessFew [NeZero n] (u : Block) (g : Profile n)
+    (ok : Bal (u.map (Fin.ofNat n)) g ≠ 0) :
+    ∃ w : Walks n, w.map Prod.snd = u ∧
+      ∀ f : Profile n, flux Prod.fst endsFew w f = -pairFew g f := by
+  induction u generalizing g with
+  | nil =>
+    rw [List.map_nil,bal_nil] at ok
+    split at ok
+    · rename_i h
+      exact ⟨[],rfl,fun f => by simp [flux,pairFew,h,scon]⟩
+    contradiction
+  | cons a u ih =>
+    rw [List.map_cons,Bal] at ok
+    have ex : ∃ x, Bal (u.map (Fin.ofNat n)) (stepD g (Fin.ofNat n a) x) ≠ 0 := by
+      apply Classical.byContradiction; intro h
+      have e (x) : Bal (u.map (Fin.ofNat n)) (stepD g (Fin.ofNat n a) x)=0 :=
+        Classical.byContradiction fun p => h ⟨x,p⟩
+      simp only [e,scon,Int.mul_zero] at ok
+      contradiction
+    obtain ⟨x,hx⟩ := ex
+    obtain ⟨w,ew,hw⟩ := ih _ hx
+    refine ⟨(x,a)::w,by simp [ew],?_⟩
+    intro f
+    have h := hw f
+    rw [pairStepFew] at h
+    change (f x - f (x+Fin.ofNat n a)) + flux Prod.fst endsFew w f = _
+    omega
+theorem firstHitFew {E : Type} (t h : E → V) (x y : V) (w : List E)
+    (q : traceWalk t h x w y) :
+    ∃ u v : List E, w=u++v ∧ traceWalk t h x u y ∧ ∀ i∈u, t i≠y := by
+  induction w generalizing x with
+  | nil => exact ⟨[],[],rfl,q,by simp⟩
+  | cons i w ih =>
+    by_cases e : x=y
+    · exact ⟨[],i::w,rfl,e,by simp⟩
+    rw [traceWalk] at q
+    obtain ⟨u,v,r,hu,ne⟩ := ih _ q.2
+    refine ⟨i::u,v,by simp [r],⟨q.1,hu⟩,?_⟩
     intro j hj
     rcases List.mem_cons.mp hj with rfl|m
-    · exact k
-    · exact g _ m
-theorem drawAlign (u : Block) (ds es : DShape)
-    (hd : ds∈dShapes u.length u u) (t : Nat → DVert ds) (r : Nat → DVert es)
-    (ht : dInc ds Prod.fst t)
-    (eq : ∀ i∈u, ∀ j∈u, t i=t j ↔ r i=r j) :
-    ∃ f : DVert ds → DVert es, (∀ v w, f v=f w → v=w) ∧ ∀ i∈u, f (t i)=r i := by
-  have all (v : DVert ds) : ∃ i∈u, t i=v := by
-    obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ((dShape_data _ _ _ _ hd).2.2 _ v.property).1
-    exact ⟨i,(dShape_support _ _ hd _ v.property).1 hi,ht _ _ hi⟩
-  let g := fun v => Classical.choose (all v)
-  have m (v) : g v∈u ∧ t (g v)=v := Classical.choose_spec (all v)
-  refine ⟨fun v => r (g v),?_,?_⟩
-  · intro v w e
-    exact (m v).2.symm.trans (((eq _ (m v).1 _ (m w).1).mpr e).trans (m w).2)
-  · intro i hi
-    exact (eq _ (m _).1 _ hi).mp (m (t i)).2
-theorem drawSame (u v : Block) (du : u.Nodup) (perm : u.Perm v) (ne : v≠[])
-    (ds es : DShape) (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (r s : Nat → DVert es)
-    (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (hr : dInc es Prod.fst r) (hs : dInc es Prod.snd s)
-    (eq : ∀ i∈u, ∀ j∈u, t i=t j ↔ r i=r j)
-    (x : DVert ds) (y : DVert es) (p : traceWalk t h x v x) (q : traceWalk r s y v y) :
-    ds=es := by
-  obtain ⟨f,inj,a⟩ := drawAlign u ds es hd t r ht eq
-  have e : f x=y := by
-    cases v with
-    | nil => contradiction
-    | cons i v =>
-      rw [traceWalk] at p q
-      rw [p.1,q.1,a i (perm.symm.subset (by simp))]
-  have g := (drawTrace_sync t h r s f v _ _ _ _ p q
-    (fun i hi => a i (perm.symm.subset hi)) e).2
-  apply drawShape_unique r s _ _ _ du du _ _ hd he _ (drawInc_fibres _ _ he _ _ hr hs)
-  intro w hw
-  let z : DVert ds := ⟨w,hw⟩
-  obtain ⟨l,k⟩ := drawInc_iff _ _ hd _ _ ht hh z
-  refine ⟨f z,?_,?_⟩
-  · intro i
-    change i∈z.val.1 ↔ _
-    rw [l]
-    exact ⟨fun m => ⟨m.1,(a _ m.1).symm.trans (congrArg f m.2)⟩,
-      fun m => ⟨m.1,inj _ _ ((a _ m.1).trans m.2)⟩⟩
-  · intro i
-    change i∈z.val.2 ↔ _
-    rw [k]
-    exact ⟨fun m => ⟨m.1,(g _ (perm.subset m.1)).symm.trans (congrArg f m.2)⟩,
-      fun m => ⟨m.1,inj _ _ ((g _ (perm.subset m.1)).trans m.2)⟩⟩
-theorem drawSimple_unique (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ds es : DShape) (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (d : rSimple ds v) (e : rSimple es v) : ds=es := by
-  obtain ⟨t,h,ht,hh,ne,dt,x,p⟩ := d
-  obtain ⟨r,s,hr,hs,_,dr,y,q⟩ := e
-  refine drawSame u v du perm ne _ _ hd he _ _ _ _ ht hh hr hs ?_ _ _ p q
-  intro i hi j hj
-  exact ⟨fun e => congrArg r (injectTailPth _ _ dt _ _ (perm.subset hi) (perm.subset hj) e),
-    fun e => congrArg t (injectTailPth _ _ dr _ _ (perm.subset hi) (perm.subset hj) e)⟩
-theorem drawTails_nd (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (v : DVert ds) : v.val.1.Nodup := by
-  have h := (dShape_data _ _ _ _ hd).1.nodup du
-  obtain ⟨l,r,e⟩ := List.append_of_mem v.property
-  rw [e,List.flatMap_append,List.flatMap_cons] at h
-  exact (List.nodup_append.mp (List.nodup_append.mp h).2.1).1
-theorem drawSimple_weight (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ds : DShape) (hd : ds∈dShapes u.length u u) (d : rSimple ds v) : dProd ds=1 := by
-  obtain ⟨t,h,ht,_,_,dt,_⟩ := d
-  have one (w : DVtx) (hw : w∈ds) : w.1.length=1 := by
-    let z : DVert ds := ⟨w,hw⟩
-    have nd := drawTails_nd u ds hd du z
-    have sub := (dShape_support _ _ hd w hw).1
-    obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ((dShape_data _ _ _ _ hd).2.2 w hw).1
-    have eq (j) (hj : j∈w.1) : j=i := injectTailPth _ _ dt _ _
-      (perm.subset (sub hj)) (perm.subset (sub hi)) ((ht z j hj).trans (ht z i hi).symm)
-    exact (extPth w.1 [i] nd (by simp) (fun j => by
-      simp only [List.mem_singleton]
-      exact ⟨eq j,fun e => e.symm ▸ hi⟩)).length_eq
-  have all (l : DShape) (a : ∀ w∈l, w.1.length=1) : dProd l=1 := by
-    induction l with
-    | nil => rfl
-    | cons w l ih =>
-      change dWeight w.1.length * dProd l=1
-      rw [a w (by simp),ih (fun x hx => a x (by simp [hx]))]
-      rfl
-  exact all ds one
-theorem drawSimple (b : Times) (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ne : v≠[]) (zero : n ∣ (u.map b).sum) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧ rSimple ds v ∧ dProd ds=1 := by
-  have d := perm.nodup du
-  have mv : n ∣ wtPth b v := by
-    unfold wtPth
-    rw [← time_weight b u v perm]
-    exact zero
-  let x : SitePth n := (0,v.headD 0)
-  have ex : x.1=x.1+Fin.ofNat n (wtPth b v) := by
-    rw [show Fin.ofNat n (wtPth b v)=0 from Fin.ext (Nat.dvd_iff_mod_eq_zero.mp mv),Fin.add_zero]
-  obtain ⟨t,h,r,_,tr,tail⟩ := drawLegPth b v d ne x x ex
-    (fun _ => ((0:Fin n),0)) (fun i => (0+Fin.ofNat n (b i),0)) (fun _ => rfl)
-  have idt (i) (hi : i∈v) : (t i).2=i := by
-    cases v with
-    | nil => contradiction
-    | cons a v =>
-      rcases List.mem_cons.mp hi with rfl|m
-      · rw [← (show x=t i ∧ _ from tr).1]; rfl
-      · exact tail i m
-  obtain ⟨ds,hd,con,ok,f,ht,hh,inj⟩ := drawConstruct b u du v perm ne t h x tr r
-  have df : (v.map (f ∘ t)).Nodup := by
-    apply List.pairwise_iff_getElem.mpr
-    intro i j hi hj ij
-    rw [List.getElem_map,List.getElem_map]
-    simp only [List.length_map] at hi hj
-    intro e
-    have a := List.getElem_mem (l:=v) hi
-    have c := List.getElem_mem (l:=v) hj
-    have k := inj _ (perm.symm.subset a) _ (perm.symm.subset c) e
-    have eq := (idt _ a).symm.trans ((congrArg Prod.snd k).trans (idt _ c))
-    exact (List.pairwise_iff_getElem.mp d _ _ hi hj ij) eq
-  have simple : rSimple ds v :=
-    ⟨_,_,ht,hh,ne,df,_,drawTrace_map t h f x x v tr⟩
-  exact ⟨ds,hd,con,ok,simple,drawSimple_weight _ _ du perm _ hd simple⟩
-def drawSingles (r : Block) : Blocks := r.map fun i => [i]
-def drawParts : PairsPth → Blocks
-  | [] => []
-  | (a,c)::ps =>
-      [a.headD 0,c.headD 0]::(drawSingles (a.tail++c.tail) ++ drawParts ps)
-theorem drawSingles_flat (r : Block) : (drawSingles r).flatten=r := by
-  induction r <;> simp_all [drawSingles]
-theorem drawParts_perm (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[]) :
-    (bothPth ps).Perm (drawParts ps).flatten := by
-  induction ps with
-  | nil => exact .refl _
-  | cons d ps ih =>
-    rcases d with ⟨a,c⟩
-    obtain ⟨na,nc⟩ := ne (a,c) (by simp)
-    have tail := ih (fun i hi => ne _ (by simp [hi]))
-    cases a with
-    | nil => contradiction
-    | cons i a =>
-      cases c with
-      | nil => contradiction
-      | cons j c =>
-        simp only [drawParts,List.headD_cons,List.tail_cons,List.flatten_cons,List.flatten_append,
-          drawSingles_flat,bothPth,List.cons_append,List.nil_append,List.append_assoc]
-        exact (List.perm_middle.trans ((tail.append_left c).append_left a |>.cons j)).cons i
-theorem drawParts_ne (ps : PairsPth) : ∀ r∈drawParts ps, r≠[] := by
-  induction ps with
-  | nil => simp [drawParts]
-  | cons d ps ih =>
-    intro r hr
-    rcases List.mem_cons.mp hr with rfl|hr
-    · simp
-    rcases List.mem_append.mp hr with hs|h
-    · obtain ⟨i,_,rfl⟩ := List.mem_map.mp hs
-      simp
-    exact ih _ h
-theorem drawParts_weight (ps : PairsPth) :
-    ((drawParts ps).map (fun r => dWeight r.length)).prod = (-1:Int)^ps.length := by
-  have single (l : Block) :
-      ((drawSingles l).map (fun r => dWeight r.length)).prod = 1 := by
-    induction l with
-    | nil => rfl
-    | cons i l ih =>
-      change (1:Int) * ((drawSingles l).map (fun r => dWeight r.length)).prod = 1
-      rw [Int.one_mul,ih]
-  induction ps with
-  | nil => rfl
-  | cons d ps ih =>
-    simp only [drawParts,List.map_cons,List.prod_cons,List.map_append,List.prod_append,
-      single,ih,Int.one_mul,List.length_cons,Int.pow_succ]
-    exact Int.mul_comm _ _
-theorem drawPart_sub (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (w : Block) (hw : w∈l) : w⊆u :=
-  fun _ hi => p.symm.subset (List.mem_flatten.mpr ⟨_,hw,hi⟩)
-theorem drawPart_nd (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (du : u.Nodup) (w : Block) (hw : w∈l) : w.Nodup := by
-  have h := p.nodup du
-  obtain ⟨r,s,e⟩ := List.append_of_mem hw
-  rw [e,List.flatten_append,List.flatten_cons] at h
-  exact (List.nodup_append.mp (List.nodup_append.mp h).2.1).1
-theorem drawPart_dis (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (du : u.Nodup) (w z : Block) (hw : w∈l) (hz : z∈l)
-    (i : Nat) (a : i∈w) (b : i∈z) : w=z := by
-  have h := p.nodup du
-  clear p du
-  induction l with
-  | nil => simp at hw
-  | cons v l ih =>
-    rw [List.flatten_cons] at h
-    obtain ⟨_,nd,d⟩ := List.nodup_append.mp h
-    rcases List.mem_cons.mp hw with rfl|k <;> rcases List.mem_cons.mp hz with rfl|m
-    · rfl
-    · exact (d i a i (List.mem_flatten.mpr ⟨_,m,b⟩) rfl).elim
-    · exact (d i b i (List.mem_flatten.mpr ⟨_,k,a⟩) rfl).elim
-    · exact ih k m nd
-def drawPartition (u : Block) (l : Blocks) (t : Nat → V) :=
-  ∀ w∈l, ∀ i∈w, ∀ j∈u, t j=t i ↔ j∈w
-omit [NeZero n] in
-theorem drawNamed (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps) :
-    ∀ w∈drawParts ps, ∃ z, dSame t w z ∧ z.2∈w := by
-  induction ps generalizing x with
-  | nil => simp [drawParts]
-  | cons a ps ih =>
-    rcases a with ⟨a,c⟩
-    obtain ⟨na,nc⟩ := ne (a,c) (by simp)
-    obtain ⟨z,p,q,ht,hh,r⟩ := d
-    have htail := ih (fun i hi => ne _ (by simp [hi])) z r
-    cases a with
-    | nil => contradiction
-    | cons i a =>
-      cases c with
-      | nil => contradiction
-      | cons j c =>
-        rw [traceWalk] at p q
-        intro w hw
-        simp only [drawParts,List.headD_cons,List.tail_cons,List.mem_cons,List.mem_append] at hw
-        rcases hw with rfl|hw|hw
-        · refine ⟨t i,?_,by simp [ht i (by simp)]⟩
-          simp [dSame,← p.1,← q.1]
-        · obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hw
-          refine ⟨t k,by simp [dSame],?_⟩
-          rcases List.mem_append.mp hk with hk|hk
-          · simp [ht k (by simp [hk])]
-          · simp [hh k hk]
-        · exact htail _ hw
-omit [NeZero n] in
-theorem drawNamed_partition (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps) :
-    drawPartition u (drawParts ps) t := by
-  have p := perm.trans (drawParts_perm ps ne)
-  intro w hw i hi j hj
-  obtain ⟨z,eq,nm⟩ := drawNamed _ ne _ _ _ _ d w hw
-  constructor
-  · intro e
-    obtain ⟨a,ha,hja⟩ := List.mem_flatten.mp (p.subset hj)
-    obtain ⟨v,c,hv⟩ := drawNamed _ ne _ _ _ _ d a ha
-    have ev := (c _ hja).symm.trans (e.trans (eq _ hi))
-    subst v
-    rw [drawPart_dis _ _ p du _ _ hw ha z.2 nm hv]
-    exact hja
-  · intro m
-    exact (eq _ m).trans (eq _ hi).symm
-theorem drawPartition_map (u : Block) (l : Blocks) (t : Nat → V) (f : V → W)
-    (p : u.Perm l.flatten) (a : drawPartition u l t)
-    (inj : ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j) :
-    drawPartition u l (f ∘ t) := by
-  intro w hw i hi j hj
-  rw [← a w hw i hi j hj]
-  exact ⟨inj j hj i (drawPart_sub _ _ p _ hw hi),congrArg f⟩
-def drawSizes {ds : DShape} (l : Blocks) (t : Nat → DVert ds) :=
-  ∀ w∈l, ∀ i∈w, (t i).val.1.length=w.length
-theorem drawPartition_size (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (l : Blocks) (p : u.Perm l.flatten)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (a : drawPartition u l t) : drawSizes l t := by
-  intro w hw i hi
-  have e := (drawInc_iff _ _ hd _ _ ht hh (t i)).1
-  refine (extPth _ _ (drawTails_nd _ _ hd du (t i)) (drawPart_nd _ _ p du _ hw) ?_).length_eq
-  intro j
-  rw [e]
-  exact ⟨fun m => (a _ hw _ hi _ m.1).mp m.2,
-    fun m => ⟨drawPart_sub _ _ p _ hw m,(a _ hw _ hi _ (drawPart_sub _ _ p _ hw m)).mpr m⟩⟩
-theorem drawSize_partition (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (l : Blocks) (p : u.Perm l.flatten)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (same : ∀ w∈l, ∀ i∈w, ∀ j∈w, t i=t j) (sizes : drawSizes l t) :
-    drawPartition u l t := by
-  intro w hw i hi j hj
-  constructor
-  · intro e
-    have sub : w⊆(t i).val.1 := by
-      intro k hk
-      obtain ⟨v,hv,kv⟩ := List.mem_flatMap.mp ((dShape_data _ _ _ _ hd).1.subset
-        (drawPart_sub _ _ p _ hw hk))
-      have ev : (⟨v,hv⟩:DVert ds) = t i :=
-        (ht ⟨v,hv⟩ k kv).symm.trans (same _ hw _ hk _ hi)
-      exact ev ▸ (show k ∈ (⟨v,hv⟩:DVert ds).val.1 from kv)
-    have jv : j∈(t i).val.1 := by
-      obtain ⟨v,hv,jv⟩ := List.mem_flatMap.mp ((dShape_data _ _ _ _ hd).1.subset hj)
-      have ev : (⟨v,hv⟩:DVert ds) = t i := (ht ⟨v,hv⟩ j jv).symm.trans e
-      exact ev ▸ (show j ∈ (⟨v,hv⟩:DVert ds).val.1 from jv)
-    obtain ⟨r,q⟩ := dSubset_perm _ _ (drawPart_nd _ _ p du _ hw) sub
-    have eq := q.length_eq
-    rw [sizes _ hw _ hi,List.length_append] at eq
-    have r0 : r=[] := List.length_eq_zero_iff.mp (by omega)
-    simpa [r0] using q.subset jv
-  · exact fun h => same _ hw _ h _ hi
-theorem drawInterior {ds : DShape} (t : Nat → DVert ds) (a : Block) :
-    marksPth t rMark a=[] ↔ ∀ i∈a, (t i).val.1.length<2 := by
-  simp only [marksPth,List.filter_eq_nil_iff,List.mem_map]
-  constructor
-  · intro h i hi
-    have := h _ ⟨i,hi,rfl⟩
-    simpa [rMark] using this
-  · rintro h v ⟨i,hi,rfl⟩
-    simpa [rMark] using h i hi
-theorem drawChain_sizes (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (x y : DVert ds) (ps : PairsPth)
-    (q : chainPth t h rMark y x ps) (lim : ∀ v : DVert ds, v.val.1.length ≤ 2) :
-    drawSizes (drawParts ps) t ∧
-      ∀ w∈drawParts ps, ∀ i∈w, ∀ j∈w, t i=t j := by
-  have nz (v : DVert ds) : 0<v.val.1.length :=
-    List.length_pos_iff.mpr ((dShape_data _ _ _ _ hd).2.2 _ v.property).1
-  suffices ∀ w∈drawParts ps, ∀ i∈w,
-      (t i).val.1.length=w.length ∧ ∀ j∈w, t i=t j from
-    ⟨fun w hw i hi => (this w hw i hi).1,fun w hw i hi => (this w hw i hi).2⟩
-  induction ps generalizing x with
-  | nil => simp [drawParts]
-  | cons a ps ih =>
-    rcases a with ⟨a,c⟩
-    obtain ⟨z,⟨na,ta,mark,ia⟩,⟨nc,tc,_,ic⟩,rest⟩ := q
-    have two : x.val.1.length=2 := Nat.le_antisymm (lim x) (of_decide_eq_true mark)
-    cases a with
-    | nil => contradiction
-    | cons i a =>
-      cases c with
-      | nil => contradiction
-      | cons j c =>
-        rw [traceWalk] at ta tc
-        intro w hw
-        simp only [drawParts,List.headD_cons,List.tail_cons,List.mem_cons,List.mem_append] at hw
-        rcases hw with rfl|hw|hw
-        · simp [← ta.1,← tc.1,two]
-        · obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hw
-          have lt : (t k).val.1.length < 2 := (List.mem_append.mp hk).elim
-            ((drawInterior _ _).mp ia k) ((drawInterior _ _).mp ic k)
-          have one : (t k).val.1.length=1 := by have := nz (t k); omega
-          simp [one]
-        · exact ih z rest _ hw
-theorem drawChain_partition (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (x : DVert ds)
-    (q : chainPth t h rMark x x ps) (lim : ∀ v : DVert ds, v.val.1.length≤2) :
-    drawPartition u (drawParts ps) t := by
-  obtain ⟨sz,same⟩ := drawChain_sizes u ds hd t h x x ps q lim
-  have ne := nonemptyPth _ _ _ _ _ _ q
-  exact drawSize_partition u ds hd du _ (perm.trans (drawParts_perm _ ne)) t ht same sz
-omit [NeZero n] in
-theorem drawChain_lift (ds : DShape) (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps)
-    (f : SitePth n → DVert ds) (sizes : drawSizes (drawParts ps) (f ∘ t)) :
-    chainPth (f ∘ t) (f ∘ h) rMark (f y) (f x) ps := by
-  induction ps generalizing x with
-  | nil => exact congrArg f (show x=y from d)
-  | cons a ps ih =>
-    rcases a with ⟨a,c⟩
-    obtain ⟨na,nc⟩ := ne (a,c) (by simp)
-    obtain ⟨z,p,q,_,_,r⟩ := d
-    have sz (w) (hw : w∈drawParts ps) := sizes w (by simp [drawParts,hw])
-    have one (i) (hi : i∈a.tail++c.tail) : ((f ∘ t) i).val.1.length<2 := by
-      have e : [i]∈drawParts ((a,c)::ps) := by
-        rw [drawParts]
-        exact List.mem_cons_of_mem _ (List.mem_append.mpr (.inl (List.mem_map.mpr ⟨_,hi,rfl⟩)))
-      have k := sizes _ e i (by simp)
-      rw [k]; exact Nat.lt_succ_self 1
-    have mark : rMark (f x)=true := by
-      cases a with
-      | nil => contradiction
-      | cons i a =>
-        have two : ((f ∘ t) i).val.1.length=2 :=
-          sizes [i,c.headD 0] (by simp [drawParts]) i (by simp)
-        rw [traceWalk] at p
-        change (f (t i)).val.1.length=2 at two
-        simp [rMark,p.1,two]
-    refine ⟨f z,⟨na,drawTrace_map _ _ f _ _ _ p,mark,?_⟩,
-      ⟨nc,drawTrace_map _ _ f _ _ _ q,mark,?_⟩,
-      ih (fun i hi => ne _ (by simp [hi])) z r sz⟩
-    · exact (drawInterior _ _).mpr (fun _ hi => one _ (List.mem_append.mpr (.inl hi)))
-    · exact (drawInterior _ _).mpr (fun _ hi => one _ (List.mem_append.mpr (.inr hi)))
-theorem drawChain_tour (t h : Nat → V) (p : V → Bool) (x y : V)
-    (ps : PairsPth) (q : chainPth t h p y x ps) :
-    traceWalk t h x (leftPth ps) y ∧ traceWalk t h x (rightPth ps) y := by
-  induction ps generalizing x with
-  | nil => exact ⟨q,q⟩
-  | cons a ps ih =>
-    obtain ⟨z,u,v,e⟩ := q
-    obtain ⟨r,s⟩ := ih _ e
-    exact ⟨(trace_join _ _ _ _ a.1 (leftPth ps)).mpr ⟨z,u.2.1,r⟩,
-      (trace_join _ _ _ _ a.2 (rightPth ps)).mpr ⟨z,v.2.1,s⟩⟩
-theorem drawPaired_unique (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ds es : DShape)
-    (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (d : rDraw ds ps) (e : rDraw es ps)
-    (ld : ∀ v : DVert ds, v.val.1.length≤2) (le : ∀ v : DVert es, v.val.1.length≤2) : ds=es := by
-  obtain ⟨t,h,ht,hh,x,p⟩ := d
-  obtain ⟨r,s,hr,hs,y,q⟩ := e
-  have a := drawChain_partition _ _ du perm ds hd _ _ ht _ p ld
-  have b := drawChain_partition _ _ du perm es he _ _ hr _ q le
-  have ne := nonemptyPth _ _ _ _ _ _ p
-  have m := perm.trans (drawParts_perm _ ne)
-  have eq (i) (hi : i∈u) (j) (hj : j∈u) : t i=t j ↔ r i=r j := by
-    obtain ⟨w,hw,hjw⟩ := List.mem_flatten.mp (m.subset hj)
-    exact (a _ hw _ hjw _ hi).trans (b _ hw _ hjw _ hi).symm
-  obtain ⟨p1,p2⟩ := drawChain_tour _ _ _ _ _ _ p
-  obtain ⟨q1,q2⟩ := drawChain_tour _ _ _ _ _ _ q
-  have pv := perm.trans (bothPermPth _)
-  have nv : leftPth ps ++ rightPth ps ≠ [] := by
-    intro g
-    have emp := pv.length_eq
-    rw [g,List.length_nil] at emp
-    have zp := List.length_eq_zero_iff.mp emp
-    obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ ((dShape_data _ _ _ _ hd).2.2 _ x.property).1
-    have := (dShape_support _ _ hd _ x.property).1 hi
-    simp [zp] at this
-  exact drawSame _ _ du pv nv _ _ hd he _ _ _ _ ht hh hr hs eq _ _
-    ((trace_join _ _ _ _ _ _).mpr ⟨x,p1,p2⟩) ((trace_join _ _ _ _ _ _).mpr ⟨y,q1,q2⟩)
-theorem drawSize_count (d : Nat → Nat) (l : Blocks)
-    (ok : ∀ w∈l, ∀ i∈w, d i=w.length) (k : Nat) :
-    (l.flatten.map d).count k = k * (l.map List.length).count k := by
-  induction l with
-  | nil => simp
-  | cons w l ih =>
-    have e := dSame_count d w w.length (ok w (by simp)) k
-    unfold dCount at e
-    rw [List.flatten_cons,List.map_append,List.count_append,e,
-      ih (fun v hv => ok v (by simp [hv])),List.map_cons,List.count_cons]
-    by_cases q : w.length=k
-    · simp [q,Nat.mul_add,Nat.add_comm]
-    · simp [q]
-theorem drawSize_perm (d : Nat → Nat) (l r : Blocks) (p : l.flatten.Perm r.flatten)
-    (kl : ∀ w∈l, w≠[]) (kr : ∀ w∈r, w≠[])
-    (hl : ∀ w∈l, ∀ i∈w, d i=w.length) (hr : ∀ w∈r, ∀ i∈w, d i=w.length) :
-    (l.map List.length).Perm (r.map List.length) := by
-  apply List.perm_iff_count.mpr
+    · rwa [← q.1]
+    exact ne j m
+def primitiveFew (n : Nat) (l : Block) :=
+  ∀ a c : Block, l.Perm (a++c) → a≠[] → c≠[] → ¬n ∣ a.sum
+theorem noForkFew [NeZero n] (a c : Nat) (u : Block) (prim : primitiveFew n (a::c::u)) :
+    Bal (u.map (Fin.ofNat n)) (stepD (dif 0 (Fin.ofNat n a)) (Fin.ofNat n c) 0) = 0 := by
+  apply Classical.byContradiction; intro e
+  obtain ⟨w,ew,hw⟩ := balWitnessFew u _ e
+  let l : Walks n := (0,c)::w
+  have g (f : Profile n) : flux Prod.fst endsFew l f = f (Fin.ofNat n a)-f 0 := by
+    have h := hw f
+    rw [pairStepFew] at h
+    have d : pairFew (dif (0:Fin n) (Fin.ofNat n a)) f = f 0 - f (Fin.ofNat n a) := by
+      simp only [pairFew,dif,Int.sub_mul,ssub,pickFew]
+    rw [d,Fin.zero_add] at h
+    change (f 0-f (0+Fin.ofNat n c)) + flux Prod.fst endsFew w f = _
+    rw [Fin.zero_add]; omega
+  obtain ⟨r,s,p,hr⟩ := take_trail _ _ _ l (Nat.le_refl _) _ _ g
+  obtain ⟨x,y,hxy,q,avoid⟩ := firstHitFew _ _ _ _ _ hr
+  rw [hxy,List.append_assoc] at p
+  have mc := p.mem_iff.mp (show ((0:Fin n),c)∈l by simp [l])
+  have hne : y++s≠[] := by
+    intro h
+    rw [h,List.append_nil] at mc
+    exact avoid _ mc rfl
+  have hny : (y++s).map Prod.snd ≠ [] := by simpa using hne
+  have tp := p.map Prod.snd
+  simp only [l,List.map_cons,ew,List.map_append] at tp
+  have path : traceWalk Prod.fst endsFew (0:Fin n) ((0,a)::x) 0 := by
+    rw [traceWalk]
+    exact ⟨rfl,by simpa [endsFew] using q⟩
+  have gain := propagate Prod.fst endsFew (fun i => Fin.ofNat n i.2) id
+    (fun _ => rfl) _ _ _ path
+  have nz := (cycle_mod Prod.snd ((0,a)::x) (n:=n)).mp
+    (by simpa using Eq.symm gain)
+  apply prim (a::x.map Prod.snd) ((y++s).map Prod.snd) _ (by simp) hny nz
+  rw [List.map_append]
+  exact tp.cons a
+theorem primitiveCountFew [NeZero n] (a : Nat) (u : Block)
+    (div : n ∣ a+u.sum) (prim : primitiveFew n (a::u)) :
+    Bal (u.map (Fin.ofNat n)) (dif 0 (Fin.ofNat n a)) = factorial u.length := by
+  suffices ∀ k (a : Nat) (u : Block), u.length=k → n ∣ a+u.sum → primitiveFew n (a::u) →
+      Bal (u.map (Fin.ofNat n)) (dif 0 (Fin.ofNat n a)) = factorial k from
+    this _ a u rfl div prim
+  clear a u div prim
   intro k
-  by_cases e : k=0
-  · have aux (s : Blocks) (h : ∀ w∈s, w≠[]) : (s.map List.length).count 0=0 := by
-      apply List.count_eq_zero.mpr
-      intro m
-      obtain ⟨w,hw,z⟩ := List.mem_map.mp m
-      exact h _ hw (List.length_eq_zero_iff.mp z)
-    rw [e,aux l kl,aux r kr]
-  · have h := (p.map d).count_eq k
-    rw [drawSize_count _ _ hl,drawSize_count _ _ hr] at h
-    exact Nat.eq_of_mul_eq_mul_left (Nat.pos_of_ne_zero e) h
-theorem drawSizes_weight (u : Block) (ps : PairsPth) (perm : u.Perm (bothPth ps))
-    (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[]) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t) (sizes : drawSizes (drawParts ps) t) :
-    dProd ds=(-1:Int)^ps.length := by
-  obtain ⟨a,_,b⟩ := dShape_data _ _ _ _ hd
-  have flat (l : DShape) : (l.map Prod.fst).flatten=l.flatMap Prod.fst := by
-    induction l <;> simp_all
-  have p : (ds.map Prod.fst).flatten.Perm (drawParts ps).flatten := by
-    rw [flat]
-    exact a.symm.trans (perm.trans (drawParts_perm _ ne))
-  have k : ∀ w∈ds.map Prod.fst, w≠[] := by
-    intro w hw
-    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hw
-    exact (b v hv).1
-  have h : ∀ w∈ds.map Prod.fst, ∀ i∈w, (t i).val.1.length=w.length := by
-    intro w hw i hi
-    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hw
-    rw [ht ⟨v,hv⟩ i hi]
-  have eq := drawSize_perm (fun i => (t i).val.1.length) _ _ p k (drawParts_ne _) h sizes
-  have pr {l r : List Int} (e : l.Perm r) : l.prod=r.prod := by
-    induction e with
-    | nil => rfl
-    | cons a p ih => simp [ih]
-    | swap a b l => simp only [List.prod_cons]; ac_rfl
-    | trans p q i j => exact i.trans j
-  rw [← drawParts_weight ps]
-  simpa only [dProd,List.map_map,Function.comp_def] using pr (eq.map dWeight)
-theorem drawPaired_weight (u : Block) (ps : PairsPth) (perm : u.Perm (bothPth ps))
-    (ds : DShape) (hd : ds∈dShapes u.length u u) (d : rDraw ds ps)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2) : dProd ds=(-1:Int)^ps.length := by
-  obtain ⟨t,h,ht,_,x,p⟩ := d
-  have sz := (drawChain_sizes u ds hd t h x x ps p lim).1
-  exact drawSizes_weight _ _ perm (nonemptyPth _ _ _ _ _ _ p) _ hd t ht sz
-theorem drawPaired_words (b : Times) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (a c : Block) (ps : PairsPth)
-    (perm : u.Perm (bothPth ((a,c)::ps))) (ne : ∀ d∈(a,c)::ps, d.1≠[] ∧ d.2≠[])
-    (red : wtPth b c=wtPth b a+n) (blue : bluePth b ps) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      rDraw ds ((a,c)::ps) ∧ dProd ds=(-1:Int)^((a,c)::ps).length := by
-  have m : wtPth b (bothPth ((a,c)::ps))=3*n := (time_weight _ _ _ perm.symm).trans mass
-  obtain ⟨t,h,x,q,d,_,tr⟩ := rebuildPth _ _ _ _ (perm.nodup du) m ne red blue
-  have v := perm.trans (bothPermPth _)
-  have nv : leftPth ((a,c)::ps) ++ rightPth ((a,c)::ps) ≠ [] := by
-    have na : a≠[] := (ne (a,c) (by simp)).1
-    simp [leftPth,na]
-  obtain ⟨ds,hd,con,ok,f,ht,hh,inj⟩ := drawConstruct b u du _ v nv t h x tr q
-  have parts := perm.trans (drawParts_perm _ ne)
-  have map := drawPartition_map _ _ t f parts (drawNamed_partition u _ du perm ne t h x x d) inj
-  have sz := drawPartition_size u ds hd du _ parts _ _ ht hh map
-  exact ⟨ds,hd,con,ok,⟨_,_,ht,hh,_,drawChain_lift ds _ ne t h _ _ d f sz⟩,
-    drawSizes_weight u _ perm ne ds hd _ ht sz⟩
-theorem drawPaired (b : Times) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (ps : PairsPth) (code : rCode b n u ps) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      rDraw ds ps ∧ dProd ds=(-1:Int)^ps.length := by
-  obtain ⟨perm,ne,a,c,l,rfl,red,blue,_⟩ := code
-  exact drawPaired_words b u du mass a c l perm ne red blue
+  induction k with
+  | zero =>
+    intro a u len div _
+    have := List.length_eq_zero_iff.mp len
+    subst u
+    have e : Fin.ofNat n a = 0 := Fin.ext (Nat.dvd_iff_mod_eq_zero.mp (by simpa using div))
+    simp [bal_nil,e,dif,factorial]
+  | succ k ih =>
+    intro a u len div prim
+    have nz : Fin.ofNat n a ≠ 0 := by
+      intro h
+      apply prim [a] u (.refl _) (by simp) (by intro e; simp [e] at len)
+      rw [List.sum_singleton,Nat.dvd_iff_mod_eq_zero]
+      exact congrArg Fin.val h
+    have h := dBal_remove u (dif 0 (Fin.ofNat n a))
+    rw [dif_at nz,Int.one_mul] at h
+    rw [h,dRemove_const _ _ (factorial k),factorial,len,Int.natCast_mul]
+    intro c s p
+    have pr : primitiveFew n (a::c::s) :=
+      fun x y px => prim x y ((p.cons a).trans px)
+    rw [diffB,noForkFew _ _ _ pr,Int.sub_zero,bal_in,mod_addD]
+    have ls := p.length_eq
+    rw [List.length_cons] at ls
+    rw [p.sum_nat,List.sum_cons,← Nat.add_assoc] at div
+    apply ih _ _ (by omega) div
+    intro x y px nx ny bad
+    have mem := px.mem_iff.mp (show a+c ∈ (a+c)::s by simp)
+    rcases List.mem_append.mp mem with ax|ay
+    · have q := List.perm_cons_erase ax
+      have r := (px.trans (q.append_right y)).cons_inv
+      apply pr (a::c::x.erase (a+c)) y ((r.cons c).cons a) (by simp) ny
+      rw [q.sum_nat,List.sum_cons,Nat.add_assoc] at bad
+      exact bad
+    · have q := List.perm_cons_erase ay
+      have r := (px.trans ((q.append_left x).trans List.perm_middle)).cons_inv
+      exact pr x (a::c::y.erase (a+c)) (((r.cons c).cons a).trans
+        ((List.perm_middle.symm.cons a).trans List.perm_middle.symm)) nx (by simp) bad
+theorem sumMemberFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (z : familyFew b n l=[]) (u v : Block)
+    (p : (l.map b).Perm (u++v)) : u.sum ≠ n := by
+  intro wn
+  obtain ⟨s,ps,es⟩ := perm_liftD _ _ _ p
+  let a := s.take u.length
+  have da : a.Nodup := (dl.perm ps.symm).sublist (List.take_sublist _ _)
+  have ha : a ⊆ l := fun _ h => ps.mem_iff.mp (List.mem_of_mem_take h)
+  have eq : a.map b=u := by
+    unfold a
+    rw [List.map_take,es,List.take_left]
+  have wt : wtPth b a=n := by rw [wtPth,eq,wn]
+  obtain ⟨x,hx,_⟩ := familyAllFew b n l dl a da ha wt
+  simp [z] at hx
+theorem emptyPrimitiveFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i∈l, 0<b i) (mass : wtPth b l=3*n)
+    (z : familyFew b n l=[]) : primitiveFew n (l.map b) := by
+  intro u v p nu nv div
+  have e := p.sum_nat
+  rw [List.sum_append] at e
+  unfold wtPth at mass
+  have plus (x : Block) (ne : x≠[]) (hx : x ⊆ l.map b) : 0<x.sum := by
+    cases x with
+    | nil => contradiction
+    | cons i x =>
+      obtain ⟨j,hj,g⟩ := List.mem_map.mp (hx (show i∈i::x by simp))
+      rw [List.sum_cons,← g]
+      exact Nat.lt_of_lt_of_le (pos j hj) (Nat.le_add_right _ _)
+  have hu := plus u nu (fun _ h => p.mem_iff.mpr (by simp [h]))
+  have hv := plus v nv (fun _ h => p.mem_iff.mpr (by simp [h]))
+  have no := sumMemberFew b n l dl z _ _ p
+  have no' := sumMemberFew b n l dl z _ _ (p.trans List.perm_append_comm)
+  obtain ⟨k,hk⟩ := div
+  have lt : k<3 := by
+    apply Classical.byContradiction; intro h
+    have r := Nat.mul_le_mul_left n (show 3≤k by omega)
+    rw [Nat.mul_comm n 3] at r
+    omega
+  rcases (show k=0 ∨ k=1 ∨ k=2 from by omega) with rfl|rfl|rfl <;>
+    simp only [Nat.mul_zero,Nat.mul_one,Nat.mul_two] at hk <;> omega
+theorem placementsZeroFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i∈l, 0<b i) (a : Nat) (as : Block)
+    (labels : l.map b=(a::as)++[n-1]) (m : a+as.sum=2*n+1)
+    (zero : (familyFew b n l).length=0) :
+    placements as (arc (0:Fin n) a) = factorial (as.length+1) := by
+  have mn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have mass3 : wtPth b l=3*n := by
+    rw [wtPth,labels,List.sum_append,List.sum_cons,List.sum_singleton]
+    omega
+  have prim := emptyPrimitiveFew b l dl pos mass3 (List.length_eq_zero_iff.mp zero)
+  rw [labels,List.cons_append] at prim
+  have div : n ∣ a+(as++[n-1]).sum := by
+    rw [List.sum_append,List.sum_singleton,show a+(as.sum+(n-1))=3*n by omega]
+    exact Nat.dvd_mul_left _ _
+  have e : D (arc (0:Fin n) a) = dif 0 (Fin.ofNat n a) := by
+    funext v
+    rw [darc,dif,Fin.zero_add]
+  rw [cover_balance _ _ (by rw [mass]; omega),e]
+  simpa using primitiveCountFew a _ div prim
+def atomFew (b : Times) (n : Nat) (l a : Block) :=
+  n ∣ wtPth b a ∧ ∀ u : Block, u.Nodup → u ⊆ l → n ∣ wtPth b u →
+    ∀ i∈a, i∈u → a ⊆ u
+theorem restrictFew (b : Times) (n : Nat) (l a r c : Block)
+    (h : atomFew b n l a) (sub : r ⊆ l) (p : a.Perm c) : atomFew b n r c := by
+  have e : wtPth b a=wtPth b c := time_weight _ _ _ p
+  refine ⟨e ▸ h.1,?_⟩
+  intro u d g w i hi h' j hj
+  exact h.2 _ d (g.trans sub) w _ (p.mem_iff.mpr hi) h' (p.mem_iff.mpr hj)
+theorem atomPrimitiveFew (b : Times) (n : Nat) (l a : Block)
+    (h : atomFew b n l a) (sub : a ⊆ l) (d : a.Nodup) :
+    primitiveFew n (a.map b) := by
+  intro u v p _ nv w
+  obtain ⟨s,ps,es⟩ := perm_liftD _ _ _ p
+  let r := s.take u.length
+  have dr : r.Nodup := (d.perm ps.symm).sublist (List.take_sublist _ _)
+  have hr : r ⊆ a := fun _ h => ps.mem_iff.mp (List.mem_of_mem_take h)
+  have eq : r.map b=u := by
+    unfold r
+    rw [List.map_take,es,List.take_left]
+  have wt : n ∣ wtPth b r := by rw [wtPth,eq]; exact w
+  have nr : r≠[] := by intro e; rw [e] at eq; exact ‹u≠[]› eq.symm
+  obtain ⟨i,hi⟩ := List.exists_mem_of_ne_nil _ nr
+  have sz := (extPth _ _ d dr (fun j => ⟨fun g => h.2 r dr (hr.trans sub) wt i
+    (hr hi) hi g,fun g => hr g⟩)).length_eq
+  have s₁ := p.length_eq
+  have s₂ := congrArg List.length eq
+  simp only [List.length_map,List.length_append] at s₁ s₂
+  exact nv (List.length_eq_zero_iff.mp (by omega))
+def combineFew (b : Times) (i j : Nat) : Times := fun x =>
+  if x=i then b i+b j else b x
+theorem sameWeightFew (b : Times) (i j : Nat) (s : Block) (e : i∉s) :
+    wtPth (combineFew b i j) s=wtPth b s := by
+  have p : s.map (combineFew b i j) = s.map b :=
+    List.map_congr_left fun k hk => by
+      have ne : k≠i := fun a => e (a ▸ hk)
+      simp [combineFew,ne]
+  rw [wtPth,p]; rfl
+theorem mergeWeightFew (b : Times) (i j : Nat) (s : Block) (e : i∉s) :
+    wtPth (combineFew b i j) (i::s)=wtPth b (i::j::s) := by
+  change combineFew b i j i + wtPth (combineFew b i j) s=b i+(b j+wtPth b s)
+  rw [sameWeightFew _ _ _ _ e]
+  simp [combineFew,Nat.add_assoc]
+theorem pullFew (b : Times) (n i j : Nat) (s u : Block) (d : (i::j::s).Nodup)
+    (du : u.Nodup) (hu : u ⊆ i::s) (wu : n ∣ wtPth (combineFew b i j) u) :
+    ∃ v : Block, v.Nodup ∧ v ⊆ i::j::s ∧ n ∣ wtPth b v ∧
+      (∀ x, x≠j → (x∈v ↔ x∈u)) ∧ (j∈v ↔ i∈u) := by
+  simp only [List.nodup_cons,List.mem_cons,not_or] at d
+  have nj : j∉u := fun h => (List.mem_cons.mp (hu h)).elim
+    (fun e => d.1.1 e.symm) d.2.1
+  by_cases mi : i∈u
+  · have p := List.perm_cons_erase mi
+    have no := (List.nodup_cons.mp (du.perm p)).1
+    have g : wtPth (combineFew b i j) u=wtPth (combineFew b i j) (i::u.erase i) :=
+      time_weight _ _ _ p
+    rw [g,mergeWeightFew _ _ _ _ no] at wu
+    have r : wtPth b (j::u)=wtPth b (i::j::u.erase i) :=
+      time_weight _ _ _ ((p.cons j).trans (.swap _ _ _))
+    refine ⟨j::u,List.nodup_cons.mpr ⟨nj,du⟩,?_,by rwa [r],?_,by simp [mi]⟩
+    · intro x hx
+      rcases List.mem_cons.mp hx with e|e
+      · simp [e]
+      have := hu e
+      simp at this ⊢
+      grind
+    intro x hx; simp [hx]
+  · rw [sameWeightFew _ _ _ _ mi] at wu
+    refine ⟨u,du,?_,wu,fun _ _ => Iff.rfl,by simp [nj,mi]⟩
+    intro x hx; have := hu hx
+    simp at this ⊢
+    grind
+theorem stayFew (b : Times) (n i j : Nat) (s c : Block) (d : (i::j::s).Nodup)
+    (h : atomFew b n (i::j::s) c) (sub : c ⊆ s) :
+    atomFew (combineFew b i j) n (i::s) c := by
+  obtain ⟨x,y⟩ := List.nodup_cons.mp d
+  have no : i∉c := fun e => x (by simp [sub e])
+  have ne (k) (hk : k∈c) : k≠j := fun e => (List.nodup_cons.mp y).1 (e ▸ sub hk)
+  refine ⟨by rw [sameWeightFew _ _ _ _ no]; exact h.1,?_⟩
+  intro u du hu wu k hk ku a ha
+  obtain ⟨v,dv,hv,wv,g,_⟩ := pullFew _ _ _ _ _ _ d du hu wu
+  exact (g a (ne a ha)).mp (h.2 _ dv hv wv k hk ((g k (ne k hk)).mpr ku) ha)
+theorem fuseFew (b : Times) (n i j : Nat) (s a c : Block) (d : (i::j::s).Nodup)
+    (sub : a++c ⊆ s)
+    (h : atomFew b n (i::j::s) (i::a)) (k : atomFew b n (i::j::s) (j::c)) :
+    atomFew (combineFew b i j) n (i::s) (i::(a++c)) := by
+  have no : i∉a++c := fun e => (List.nodup_cons.mp d).1 (by simp [sub e])
+  have ni : i≠j := fun e => (List.nodup_cons.mp d).1 (by simp [e])
+  refine ⟨?_,?_⟩
+  · have p : (i::j::(a++c)).Perm ((i::a)++(j::c)) := (List.perm_middle.symm.cons i)
+    have g : wtPth b (i::j::(a++c))=wtPth b ((i::a)++(j::c)) := time_weight _ _ _ p
+    rw [mergeWeightFew _ _ _ _ no,g,appendPth]
+    exact Nat.dvd_add h.1 k.1
+  intro u du hu wu x hx xu
+  obtain ⟨v,dv,hv,wv,g,r⟩ := pullFew _ _ _ _ _ _ d du hu wu
+  have ne (y) (hy : y∈a++c) : y≠j := fun e => (List.nodup_cons.mp
+    (List.nodup_cons.mp d).2).1 (e ▸ sub hy)
+  have im : i∈u := by
+    rcases List.mem_cons.mp hx with e|e
+    · exact e ▸ xu
+    have xv := (g _ (ne _ e)).mpr xu
+    rcases List.mem_append.mp e with m|m
+    · exact (g i ni).mp (h.2 _ dv hv wv x (by simp [m]) xv (by simp))
+    exact r.mp (k.2 _ dv hv wv x (by simp [m]) xv (by simp))
+  intro y hy
+  rcases List.mem_cons.mp hy with e|e
+  · exact e.symm ▸ im
+  apply (g y (ne _ e)).mp
+  rcases List.mem_append.mp e with m|m
+  · exact h.2 _ dv hv wv i (by simp) ((g i ni).mpr im) (by simp [m])
+  exact k.2 _ dv hv wv j (by simp) (r.mpr im) (by simp [m])
+theorem shrinkFew (b : Times) (n i j : Nat) (s a : Block) (d : (i::j::s).Nodup)
+    (sub : a ⊆ s) (h : atomFew b n (i::j::s) (i::j::a)) :
+    atomFew (combineFew b i j) n (i::s) (i::a) := by
+  have no : i∉a := fun e => (List.nodup_cons.mp d).1 (by simp [sub e])
+  have ne (x) (hx : x∈i::a) : x≠j := by
+    intro g; subst x
+    rcases List.mem_cons.mp hx with e|e
+    · exact (List.nodup_cons.mp d).1 (by simp [e])
+    exact (List.nodup_cons.mp (List.nodup_cons.mp d).2).1 (sub e)
+  have incl : i::a ⊆ i::j::a := by intro x hx; simp at hx ⊢; grind
+  refine ⟨by rw [mergeWeightFew _ _ _ _ no]; exact h.1,?_⟩
+  intro u du hu wu k hk ku x hx
+  obtain ⟨v,dv,hv,wv,g,_⟩ := pullFew _ _ _ _ _ _ d du hu wu
+  exact (g x (ne x hx)).mp (h.2 _ dv hv wv k (incl hk) ((g k (ne _ hk)).mpr ku) (incl hx))
+variable [NeZero n]
+def labelFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  s.map fun i => Fin.ofNat n (b i)
+def difFew (n : Nat) [NeZero n] (b : Times) (i : Nat) := dif 0 (Fin.ofNat n (b i))
+def anchorFew (n : Nat) [NeZero n] (b : Times) (i : Nat) (s : Block) :=
+  Bal (labelFew n b s) (difFew n b i)
+def freeFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  Bal (labelFew n b s) (fun _ => 0)
+def forkFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  Bal (labelFew n b s) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0)
+def validFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) :=
+  ∀ z, f z+dFlux b s x z=0
+theorem fluxFew (b : Times) (s : Block) (x : DStarts n) (g : Profile n) :
+    pairFew (dFlux b s x) g = flux x (dEnd b x) s g := by
+  induction s with
+  | nil => simp [flux,pairFew,dFlux,scon]
+  | cons a s ih =>
+    unfold pairFew dFlux flux at *
+    simp only [tc,Int.add_mul,Int.sub_mul,sadd,ssub,pickFew] at ih ⊢
+    rw [ih]
+theorem validFluxFew (b : Times) (i : Nat) (s : Block) (x : DStarts n) :
+    validFew b s (difFew n b i) x ↔
+      ∀ f, flux x (dEnd b x) s f=f (Fin.ofNat n (b i))-f 0 := by
+  constructor
+  · intro h f
+    have e : dFlux b s x = fun z => hit (Fin.ofNat n (b i)) z - hit 0 z := by
+      funext z
+      have := h z
+      unfold difFew dif at this
+      omega
+    rw [← fluxFew,e]
+    simp only [pairFew,Int.sub_mul,ssub,pickFew]
+  intro h z
+  have g := h (fun y => hit y z)
+  change dFlux b s x z=hit (Fin.ofNat n (b i)) z-hit 0 z at g
+  unfold difFew dif
+  omega
+theorem tiedFew (b : Times) (i j : Nat) (s : Block) (x : DStarts n) (d : (i::j::s).Nodup)
+    (ok : validFew b s (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x) :
+    ∃ u v : Block, s.Perm (u++v) ∧ n ∣ wtPth b (i::u) ∧
+      validFew b u (difFew n b i) x ∧ validFew b v (difFew n b j) x := by
+  obtain ⟨ni,ds⟩ := List.nodup_cons.mp d
+  obtain ⟨nj,_⟩ := List.nodup_cons.mp ds
+  let y := dUpd j (0:Fin n) x
+  have e : validFew b (j::s) (difFew n b i) y := by
+    intro z
+    rw [dFlux_cons _ _ _ nj]
+    have := ok z
+    unfold stepD at this
+    omega
+  obtain ⟨r,t,p,tr⟩ := take_trail _ _ _ _ (Nat.le_refl _)
+    _ _ ((validFluxFew _ _ _ _).mp e)
+  obtain ⟨u,w,g,q,avoid⟩ := firstHitFew _ _ _ _ _ tr
+  rw [g,List.append_assoc] at p
+  have ju : j∉u := fun h => avoid j h (by simp [y,dUpd])
+  have jp := p.mem_iff.mp (show j∈j::s by simp)
+  have jt := (List.mem_append.mp jp).resolve_left ju
+  have r' := p.trans ((List.perm_cons_erase jt).append_left u)
+  have p' := (r'.trans List.perm_middle).cons_inv
+  let v := (w++t).erase j
+  have tx : traceWalk x (dEnd b x) (Fin.ofNat n (b i)) u 0 := by
+    apply keepTracePth _ _ _ _ _ _ _ q
+    intro k hk
+    have ne : k≠j := fun e => ju (e ▸ hk)
+    simp [dEnd,y,dUpd,ne]
+  have hu : validFew b u (difFew n b i) x := (validFluxFew _ _ _ _).mpr
+    (fun f => flux_trace _ _ _ _ _ _ tx)
+  have nu : i∉u := fun h => ni (p.mem_iff.mpr (by simp [h]))
+  have div : n ∣ wtPth b (i::u) := by
+    apply dSum_mod _ _ (dUpd i (0:Fin n) x)
+    apply (dFlux_zero _ _ _).mp
+    intro z
+    rw [dFlux_cons _ _ _ nu,Fin.zero_add]
+    exact hu z
+  refine ⟨u,v,p',div,hu,?_⟩
+  intro z
+  have eq : dFlux b s x z=dFlux b u x z+dFlux b v x z := by
+    unfold dFlux
+    have perm (l k : Block) (h : l.Perm k) (f : Nat → Int) : tot l f=tot k f := by
+      induction h <;> simp_all only [tc] <;> omega
+    rw [perm _ _ p']
+    simp [tot,v]
+  have hy := ok z
+  have hz := hu z
+  simp only [stepD,Fin.zero_add,difFew,dif] at hy hz ⊢
+  omega
+theorem forcedFew (b : Times) (i j : Nat) (s : Block) (x : DStarts n) (d : (i::j::s).Nodup)
+    (ok : validFew b s (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x)
+    (a : Block) (at₁ : atomFew b n (i::j::s) a) (ia : i∈a) (ja : j∈a) : False := by
+  obtain ⟨u,v,p,w,_⟩ := tiedFew _ _ _ _ _ d ok
+  have p' : (i::j::s).Perm ((i::u)++(j::v)) :=
+    ((p.cons j).trans List.perm_middle.symm).cons i
+  obtain ⟨du,_,dis⟩ := List.nodup_append.mp (d.perm p')
+  have inc : i::u ⊆ i::j::s := fun _ h => p'.mem_iff.mpr (List.mem_append.mpr (Or.inl h))
+  exact dis j (at₁.2 _ du inc w i ia (by simp) ja) j (by simp) rfl
+theorem validPermFew (b : Times) (x : DStarts n) (s t : Block)
+    (p : s.Perm t) (f : Profile n) :
+    validFew b s f x ↔ validFew b t f x := by
+  have e (z) : dFlux b s x z=dFlux b t x z := by
+    unfold dFlux
+    induction p <;> simp_all only [tc] <;> omega
+  simp only [validFew,e]
+theorem appFluxFew (b : Times) (x : DStarts n) (s t : Block) (z : Fin n) :
+    dFlux b (s++t) x z = dFlux b s x z+dFlux b t x z := by simp [dFlux,tot]
+theorem eitherFew (b : Times) (i j : Nat) (a c r : Block) (x : DStarts n)
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r)
+    (ok : validFew b (a++c++r) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x) :
+    validFew b a (difFew n b i) x ∨ validFew b c (difFew n b j) x := by
+  obtain ⟨u,v,p,w,hu,hv⟩ := tiedFew _ _ _ _ _ d ok
+  have p' : (i::j::(a++c++r)).Perm ((i::u)++(j::v)) :=
+    ((p.cons j).trans List.perm_middle.symm).cons i
+  obtain ⟨du,dv,dis⟩ := List.nodup_append.mp (d.perm p')
+  have inc : i::u ⊆ i::j::(a++c++r) := fun _ h =>
+    p'.mem_iff.mpr (List.mem_append.mpr (Or.inl h))
+  have g := A.2 _ du inc w i (by simp) (by simp)
+  have h (k) (m : k∈j::c) (l : k∈i::u) : False :=
+    dis j (C.2 _ du inc w _ m l (by simp)) j (by simp) rfl
+  have y : (i::j::(a++c++r)).Perm (((i::a)++(j::c))++r) := by
+    simp only [List.cons_append,List.append_assoc]
+    exact (List.perm_middle.symm.cons i)
+  obtain ⟨dc,dr,er⟩ := List.nodup_append.mp (d.perm y)
+  obtain ⟨da,db,ea⟩ := List.nodup_append.mp dc
+  have mem (k) := ((p'.symm.trans y).mem_iff (a:=k))
+  simp only [List.mem_append] at mem
+  by_cases mr : ∃ k∈r, k∈i::u
+  · obtain ⟨k,hk,kk⟩ := mr
+    have m := R.2 _ du inc w _ hk kk
+    have eq : (j::v).Perm (j::c) := by
+      apply extPth _ _ dv db
+      intro z
+      constructor
+      · intro hz
+        rcases (mem z).mp (Or.inr hz) with (l|l)|l
+        · exact False.elim (dis z (g l) z hz rfl)
+        · exact l
+        exact False.elim (dis z (m l) z hz rfl)
+      intro hz
+      exact ((mem z).mpr (Or.inl (Or.inr hz))).resolve_left (h _ hz)
+    exact Or.inr ((validPermFew b x v c eq.cons_inv _).mp hv)
+  have eq : (i::u).Perm (i::a) := by
+    apply extPth _ _ du da
+    intro z
+    refine ⟨?_,fun hz => g hz⟩
+    intro hz
+    rcases (mem z).mp (Or.inl hz) with (l|l)|l
+    · exact l
+    · exact False.elim (h _ l hz)
+    exact False.elim (mr ⟨_,l,hz⟩)
+  exact Or.inl ((validPermFew b x u a eq.cons_inv _).mp hu)
+open scoped Classical in
+noncomputable def flagFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) : Int :=
+  if validFew b s f x then 1 else 0
+theorem flagDepFew (b : Times) (s : Block) (f : Profile n) :
+    dDepends s (flagFew b s f) := by
+  intro x y eq
+  have e (z) : dFlux b s x z=dFlux b s y z := by
+    apply dTot_congr
+    intro i hi
+    simp [dEnd,eq i hi]
+  have h : validFew b s f x ↔ validFew b s f y := by simp only [validFew,e]
+  by_cases g : validFew b s f y <;> simp [flagFew,h,g]
+theorem integralFew (b : Times) (s : Block) (d : s.Nodup) (f : Profile n) :
+    dFree n s (flagFew b s f)=Bal (labelFew n b s) f := by
+  classical
+  rw [labelFew,dBal_free _ _ d]
+  congr 1
+  funext x
+  unfold flagFew validFew
+  split <;> rfl
+theorem zeroForkFew (b : Times) (i j : Nat) (s a : Block) (d : (i::j::s).Nodup)
+    (at₁ : atomFew b n (i::j::s) a) (ia : i∈a) (ja : j∈a) :
+    forkFew n b i j s=0 := by
+  have nd := (List.nodup_cons.mp (List.nodup_cons.mp d).2).2
+  unfold forkFew
+  rw [← integralFew b s nd]
+  suffices flagFew b s (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) =
+      (fun _ => 0) from by rw [this,dFree_zero]
+  funext x
+  have no := fun h => forcedFew b i j s x d h a at₁ ia ja
+  simp [flagFew]
+  exact no
+theorem productFew (b : Times) (a c : Block) (d : (a++c).Nodup) (f g : Profile n) :
+    dFree n (a++c) (fun x => flagFew b a f x * flagFew b c g x) =
+      Bal (labelFew n b a) f * Bal (labelFew n b c) g := by
+  obtain ⟨da,dc,dis⟩ := List.nodup_append.mp d
+  rw [dFree_pair _ _ (fun i hi k => dis i k i hi rfl) _ _
+    (flagDepFew _ _ _) (flagDepFew _ _ _),integralFew _ _ da,integralFew _ _ dc]
+theorem twoForkFew (b : Times) (i j : Nat) (a c : Block)
+    (d : (i::j::(a++c)).Nodup)
+    (A : atomFew b n (i::j::(a++c)) (i::a))
+    (C : atomFew b n (i::j::(a++c)) (j::c)) :
+    forkFew n b i j (a++c)=anchorFew n b i a*anchorFew n b j c := by
+  have nd := (List.nodup_cons.mp (List.nodup_cons.mp d).2).2
+  unfold forkFew anchorFew
+  rw [← integralFew _ _ nd,← productFew _ _ _ nd]
+  congr 1
+  funext x
+  have e : validFew b (a++c) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x ↔
+      validFew b a (difFew n b i) x ∧ validFew b c (difFew n b j) x := by
+    constructor
+    · intro ok
+      have R : atomFew b n (i::j::(a++c)) [] := ⟨Nat.dvd_zero _,by simp⟩
+      have g := eitherFew b i j a c [] x (by simpa using d)
+        (by simpa using A) (by simpa using C) (by simpa using R) (by simpa using ok)
+      simp only [validFew,appFluxFew,stepD,difFew,dif,Fin.zero_add] at g ok ⊢
+      rcases g with h|h
+      · exact ⟨h,fun z => by have := h z; have := ok z; omega⟩
+      exact ⟨fun z => by have := h z; have := ok z; omega,h⟩
+    rintro ⟨a,c⟩ z
+    have ha := a z
+    have hc := c z
+    simp only [appFluxFew,stepD,difFew,dif,Fin.zero_add] at ha hc ⊢
+    omega
+  simp only [flagFew,e]
+  grind
+theorem threeForkFew (b : Times) (i j : Nat) (a c r : Block)
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r) :
+    forkFew n b i j (a++c++r)=anchorFew n b i a*anchorFew n b j (c++r) +
+      anchorFew n b j c*anchorFew n b i (a++r) -
+      anchorFew n b i a*anchorFew n b j c*freeFew n b r := by
+  let f := difFew n b i
+  let g := difFew n b j
+  let t := stepD f (Fin.ofNat n (b j)) 0
+  have nd := (List.nodup_cons.mp (List.nodup_cons.mp d).2).2
+  have pa : (a++c++r).Perm (a++(c++r)) := by simp
+  have pc : (a++c++r).Perm (c++(a++r)) := by
+    rw [List.append_assoc]; exact List.perm_append_comm_assoc _ _ _
+  let F := flagFew b a f
+  let G := flagFew b c g
+  let H := flagFew b r (fun _ : Fin n => (0:Int))
+  have eq : (fun x => flagFew b (a++c++r) t x + (F x*G x)*H x) =
+      (fun x => F x * flagFew b (c++r) g x + G x * flagFew b (a++r) f x) := by
+    funext x
+    have either := eitherFew b i j a c r x d A C R
+    have ev : validFew b (a++c++r) t x ↔
+        (validFew b a f x ∧ validFew b (c++r) g x) ∨
+        (validFew b c g x ∧ validFew b (a++r) f x) := by
+      constructor
+      · intro ok
+        have k := either ok
+        simp only [validFew,appFluxFew,t,f,g,stepD,difFew,dif,Fin.zero_add] at k ok ⊢
+        rcases k with h|h
+        · exact Or.inl ⟨h,fun z => by have := ok z; have := h z; omega⟩
+        exact Or.inr ⟨h,fun z => by have := ok z; have := h z; omega⟩
+      simp only [validFew,appFluxFew,t,f,g,stepD,difFew,dif,Fin.zero_add]
+      rintro (⟨p,q⟩|⟨p,q⟩) z <;> have := p z <;> have := q z <;> omega
+    have both : (validFew b a f x ∧ validFew b (c++r) g x) ∧
+        (validFew b c g x ∧ validFew b (a++r) f x) ↔
+        validFew b a f x ∧ validFew b c g x ∧ validFew b r (fun _ => 0) x := by
+      simp only [validFew,appFluxFew]
+      constructor
+      · rintro ⟨⟨p,q⟩,w,h⟩
+        exact ⟨p,w,fun z => by have := p z; have := h z; omega⟩
+      rintro ⟨p,q,w⟩
+      exact ⟨⟨p,fun z => by have := q z; have := w z; omega⟩,
+        q,fun z => by have := p z; have := w z; omega⟩
+    dsimp only [F,G,H,flagFew]
+    clear either
+    grind
+  obtain ⟨dac,dr,dis⟩ := List.nodup_append.mp nd
+  have dep : dDepends (a++c) (fun x => F x*G x) := by
+    intro x y e
+    dsimp only [F,G]
+    rw [flagDepFew b a f x y (fun i hi => e i (by simp [hi])),
+      flagDepFew b c g x y (fun i hi => e i (by simp [hi]))]
+  have val := congrArg (dFree n (a++c++r)) eq
+  rw [dFree_add,dFree_add,dFree_pair _ _ (fun i hi h => dis i h i hi rfl)
+    (fun x => F x*G x) H dep (flagDepFew _ _ _)] at val
+  dsimp only [F,G,H] at val
+  rw [integralFew _ _ nd,productFew _ _ _ dac,integralFew _ _ dr,
+      dFree_perm _ _ pa (fun x => flagFew b a f x * _),
+      dFree_perm _ _ pc (fun x => flagFew b c g x * _),
+      productFew _ _ _ (nd.perm pa),productFew _ _ _ (nd.perm pc)] at val
+  unfold forkFew anchorFew freeFew difFew
+  dsimp only [t,f,g,difFew] at val
+  omega
+omit [NeZero n] in
+theorem balPermFew (s t : List (Fin n)) (p : s.Perm t) (f : Profile n) : Bal s f=Bal t f := by
+  induction p generalizing f with
+  | nil => rfl
+  | cons i _ ih => simp only [Bal,ih]
+  | trans _ _ a c => rw [a,c]
+  | swap i j s =>
+    rw [Bal,Bal]
+    simp only [Bal,step_comm f j i]
+    exact sum_swap _
+theorem freePermFew (b : Times) (s t : Block) (p : s.Perm t) :
+    freeFew n b s=freeFew n b t := balPermFew _ _ (p.map _) _
+theorem freeAnchorFew (b : Times) (i : Nat) (s : Block) :
+    freeFew n b (i::s)=(n:Int)*anchorFew n b i s := by
+  have e : (fun _ : Fin n => (0:Int))=dif 0 0 := by funext i; simp [dif]
+  unfold freeFew labelFew
+  rw [e,List.map_cons,bal_flat]
+  rfl
+theorem atomAnchorFew (b : Times) (l : Block) (i : Nat) (s : Block)
+    (A : atomFew b n l (i::s)) (d : (i::s).Nodup) (sub : i::s ⊆ l) :
+    anchorFew n b i s=factorial s.length := by
+  have h := primitiveCountFew (n:=n) (b i) (s.map b) A.1 (atomPrimitiveFew _ _ _ _ A sub d)
+  simpa [anchorFew,labelFew,difFew,Function.comp_def] using h
+theorem atomFreeFew (b : Times) (l a : Block) (A : atomFew b n l a)
+    (d : a.Nodup) (sub : a ⊆ l) (ne : a≠[]) :
+    freeFew n b a=(n:Int)*cycPth a.length := by
+  cases a with
+  | nil => contradiction
+  | cons i s =>
+    rw [freeAnchorFew,atomAnchorFew _ _ _ _ A d sub]
+    rfl
+def branchFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  diffB (labelFew n b s) (difFew n b i) (Fin.ofNat n (b j))
+theorem branchEvalFew (b : Times) (i j : Nat) (s : Block) (d : (i::j::s).Nodup) :
+    branchFew n b i j s=anchorFew n (combineFew b i j) i s-forkFew n b i j s := by
+  have e : labelFew n b s=labelFew n (combineFew b i j) s := by
+    apply List.map_congr_left
+    intro k hk
+    have ne : k≠i := by
+      intro g; subst k; exact (List.nodup_cons.mp d).1 (by simp [hk])
+    simp [combineFew,ne]
+  unfold branchFew diffB anchorFew forkFew difFew
+  rw [bal_in,mod_addD,show combineFew b i j i=b i+b j by simp [combineFew],e]
+theorem removeMapFew (u : Block) (b : Times) (f : Nat → Block → Int) :
+    dRemove (u.map b) f=dRemove u (fun i s => f (b i) (s.map b)) := by
+  induction u generalizing f with
+  | nil => rfl
+  | cons i u ih =>
+    rw [List.map_cons,dRemove,dRemove,ih]
+    rfl
+theorem removeAppFew (a c : Block) (f : Nat → Block → Int) :
+    dRemove (a++c) f=dRemove a (fun i s => f i (s++c)) +
+      dRemove c (fun i s => f i (a++s)) := by
+  induction a generalizing f with
+  | nil => simp [dRemove]
+  | cons i a ih =>
+    rw [List.cons_append,dRemove,dRemove,ih]
+    simp only [List.cons_append,Int.add_assoc]
+theorem recurrenceFew (b : Times) (i : Nat) (u : Block) (nz : ¬ n ∣ b i) :
+    anchorFew n b i u=dRemove u (branchFew n b i) := by
+  have e : Fin.ofNat n (b i)≠0 := fun h => nz
+    (Nat.dvd_iff_mod_eq_zero.mpr (congrArg Fin.val h))
+  have h := dBal_remove (u.map b) (dif 0 (Fin.ofNat n (b i)))
+  rw [dif_at e,Int.one_mul,removeMapFew] at h
+  simp only [List.map_map] at h
+  exact h
+omit [NeZero n] in
+theorem headNonzeroFew (b : Times) (i : Nat) (s t : Block)
+    (d : (i::(s++t)).Nodup) (A : atomFew b n (i::(s++t)) (i::s)) (ne : s≠[]) :
+    ¬ n ∣ b i := by
+  intro h
+  have e := A.2 [i] (by simp) (by simp) (by simpa [wtPth] using h) i (by simp) (by simp)
+  obtain ⟨j,hj⟩ := List.exists_mem_of_ne_nil _ ne
+  have ji : j=i := by simpa using e (show j∈i::s by simp [hj])
+  subst j
+  exact (List.nodup_cons.mp d).1 (by simp [hj])
+def twoNumFew (n x y : Nat) : Int :=
+  (cycPth (x+y):Int) + ((n:Int)-(x:Int)*y)*cycPth x*cycPth y
+omit [NeZero n] in
+theorem twoStepFew (x y : Nat) (hx : 0<x) :
+    (x:Int)*twoNumFew n x y +
+      (y:Int)*((cycPth (x+y):Int)-(factorial x:Int)*cycPth y)=twoNumFew n (x+1) y := by
+  have s : cycPth (x+1+y)=factorial (x+y) := by
+    rw [show x+1+y=x+y+1 by omega]; rfl
+  unfold twoNumFew
+  rw [s,show cycPth (x+1)=factorial x from rfl,
+    ← slackCyclePth (x+y) (by omega),← slackCyclePth x hx]
+  simp only [Int.natCast_add,Int.natCast_mul,Int.natCast_one]
+  grind
+theorem twoCountFew (b : Times) (i : Nat) (a c : Block) (nc : c≠[])
+    (d : (i::(a++c)).Nodup)
+    (A : atomFew b n (i::(a++c)) (i::a)) (C : atomFew b n (i::(a++c)) c) :
+    anchorFew n b i (a++c)=twoNumFew n (a.length+1) c.length := by
+  suffices ∀ k b i (a : Block), a.length=k → (i::(a++c)).Nodup →
+      atomFew b n (i::(a++c)) (i::a) → atomFew b n (i::(a++c)) c →
+      anchorFew n b i (a++c)=twoNumFew n (a.length+1) c.length from
+    this _ b i a rfl d A C
+  clear b i a d A C
+  intro k
+  induction k with
+  | zero =>
+    intro b i a len d A C
+    have h := List.length_eq_zero_iff.mp len
+    subst a
+    simp only [List.nil_append,List.length_nil,Nat.zero_add] at *
+    have zi : Fin.ofNat n (b i)=0 := Fin.ext (Nat.dvd_iff_mod_eq_zero.mp
+      (by simpa [wtPth] using A.1))
+    have g : difFew n b i = fun _ => 0 := by funext x; simp [difFew,zi,dif]
+    have m : anchorFew n b i c=freeFew n b c := by unfold anchorFew; rw [g]; rfl
+    rw [m,atomFreeFew b _ _ C (List.nodup_cons.mp d).2 (by simp) nc,twoNumFew,
+      Nat.add_comm 1,show cycPth (c.length+1)=factorial c.length from rfl,
+      ← slackCyclePth c.length (List.length_pos_iff.mpr nc),show cycPth 1=1 from rfl]
+    simp only [Int.natCast_one,Int.natCast_mul]
+    grind
+  | succ k ih =>
+    intro b i a len d A C
+    have na : 0<a.length := by omega
+    rw [recurrenceFew _ _ _ (headNonzeroFew _ _ _ _ d A (List.length_pos_iff.mp na)),
+      removeAppFew,dRemove_const _ _ (twoNumFew n a.length c.length),
+      dRemove_const _ _ ((cycPth (a.length+c.length):Int)-(factorial a.length:Int)*cycPth c.length),
+      twoStepFew _ _ na]
+    · intro j s p
+      have q : (i::(a++c)).Perm (i::j::(a++s)) :=
+        ((p.append_left a).trans List.perm_middle).cons i
+      have dd := d.perm q
+      have h := restrictFew _ _ _ _ _ _ A q.symm.subset (.refl _)
+      have g := restrictFew _ _ _ _ _ _ C q.symm.subset p
+      have m := fuseFew _ _ _ _ _ _ _ dd (fun _ e => e) h g
+      have dur := (List.nodup_cons.mp dd).2
+      have dd' := List.nodup_cons.mpr (And.intro
+        (show i∉a++s from fun e => (List.nodup_cons.mp dd).1 (by simp [e]))
+        (List.nodup_cons.mp dur).2)
+      have z : (i::a++(j::s)).Nodup := d.perm ((p.append_left a).cons i)
+      obtain ⟨da,ds,_⟩ := List.nodup_append.mp z
+      have sz := p.length_eq
+      rw [List.length_cons] at sz
+      rw [branchEvalFew _ _ _ _ dd,twoForkFew _ _ _ _ _ dd h g,
+        atomAnchorFew _ _ _ _ m dd' (fun _ e => e),
+        atomAnchorFew _ _ _ _ h da (by intro x hx; simp at hx ⊢; grind),
+        atomAnchorFew _ _ _ _ g ds (by intro x hx; simp at hx ⊢; grind),
+        List.length_append,sz]
+      simp only [cycPth,← Nat.add_assoc,Nat.add_sub_cancel]
+    · intro j s p
+      have q : (i::(a++c)).Perm (i::j::(s++c)) := (p.append_right c).cons i
+      have dd := d.perm q
+      have h := restrictFew _ _ _ _ _ _ A q.symm.subset (p.cons i)
+      have g := restrictFew _ _ _ _ _ _ C q.symm.subset (.refl _)
+      have m := shrinkFew _ _ _ _ _ _ dd (by simp) h
+      have z := stayFew _ _ _ _ _ _ dd g (by simp)
+      have sz := p.length_eq
+      rw [List.length_cons] at sz
+      have dd' : (i::(s++c)).Nodup := dd.sublist ((List.Sublist.cons j (.refl _)).cons_cons i)
+      rw [branchEvalFew _ _ _ _ dd,zeroForkFew _ _ _ _ _ dd h (by simp) (by simp),
+        Int.sub_zero,ih _ _ _ (by omega) dd' m z,sz]
+theorem atomOfFew (b : Times) (l a : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (at₁ : atomicFew b n l) (da : a.Nodup)
+    (ha : a ⊆ l) (wa : wtPth b a=n) : atomFew b n l a := by
+  refine ⟨by rw [wa]; exact Nat.dvd_refl _,?_⟩
+  intro u du hu wu i hi mi j hj
+  apply Classical.byContradiction; intro e
+  have p := splitPth _ _ dl du hu
+  exact indivisibleFew b pos l a _ _ dl mass at₁ da ha wa p wu i j hi hj mi (by
+    simp [outsidePth,ha hj,e])
+theorem twoFreeFew (b : Times) (a c : Block) (na : a≠[]) (nc : c≠[])
+    (d : (a++c).Nodup) (A : atomFew b n (a++c) a) (C : atomFew b n (a++c) c) :
+    freeFew n b (a++c)=(n:Int)*twoNumFew n a.length c.length := by
+  cases a with
+  | nil => contradiction
+  | cons i a =>
+    rw [List.cons_append,freeAnchorFew,twoCountFew _ _ _ _ nc d A C]
+    rfl
+theorem anchoredFew (b : Times) (l : Block) (a : Nat) (as : Block)
+    (m : a + as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1]) :
+    freeFew n b l=(n:Int)*placements as (arc (0:Fin n) a) := by
+  rw [← dUnanchor as a m,← labels,List.map_map]; rfl
+theorem singletonAtomsFew (b : Times) (l a c : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (p : l.Perm (a++c)) (q : familyFew b n l=[a]) :
+    atomFew b n l a ∧ atomFew b n l c := by
+  have uniq (u : Block) (du : u.Nodup) (hu : u ⊆ l) (wu : wtPth b u=n) : u.Perm a := by
+    obtain ⟨x,hx,px⟩ := familyAllFew _ _ _ dl u du hu wu
+    rw [q,List.mem_singleton] at hx
+    exact hx ▸ px
+  have atomic : atomicFew b n l := fun u v du dv hu hv wu wv _ _ _ =>
+    (uniq u du hu wu).trans (uniq v dv hv wv).symm
+  have wa := ((familyMemFew _ _ _ _).mp (show a∈familyFew b n l by simp [q])).2
+  have e : wtPth b l=wtPth b (a++c) := time_weight _ _ _ p
+  rw [appendPth] at e
+  obtain ⟨da,dc,dis⟩ := List.nodup_append.mp (dl.perm p)
+  have hc : c ⊆ l := fun _ h => p.mem_iff.mpr (by simp [h])
+  refine ⟨atomOfFew _ _ _ dl pos mass atomic da
+    (fun _ h => p.mem_iff.mpr (by simp [h])) wa,?_,?_⟩
+  · rw [show wtPth b c=2*n by omega]; exact Nat.dvd_mul_left _ _
+  intro u du hu wu i hi iu j hj
+  apply Classical.byContradiction; intro h
+  let v := outsidePth l u
+  have p' := splitPth _ _ dl du hu
+  have dv := (List.nodup_append.mp (dl.perm p')).2.1
+  have hv : v ⊆ l := fun _ h => p'.mem_iff.mpr (List.mem_append.mpr (Or.inr h))
+  have jv : j∈v := by simp [v,outsidePth,hc hj,h]
+  have m : wtPth b l=wtPth b u+wtPth b v :=
+    (show wtPth b l=wtPth b (u++v) from time_weight _ _ _ p').trans (appendPth _ _ _)
+  have su := positivePth b pos _ (show u≠[] by intro r; simp [r] at iu)
+  have sv := positivePth b pos _ (show v≠[] by intro r; simp [r] at jv)
+  have nu : wtPth b u≠n := fun g => dis i ((uniq u du hu g).mem_iff.mp iu) i hi rfl
+  have nv : wtPth b v≠n := fun g => dis j ((uniq v dv hv g).mem_iff.mp jv) j hj rfl
+  obtain ⟨k,hk⟩ := wu
+  have lt : k<3 := by
+    apply Classical.byContradiction; intro g
+    have r := Nat.mul_le_mul_left n (show 3≤k by omega)
+    rw [Nat.mul_comm n 3] at r
+    omega
+  rcases (show k=0 ∨ k=1 ∨ k=2 from by omega) with rfl|rfl|rfl <;>
+    simp only [Nat.mul_zero,Nat.mul_one,Nat.mul_two] at hk <;> omega
+theorem placementsOneFew (b : Times) (l u : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (a : Nat) (as : Block) (m : a+as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1])
+    (q : familyFew b n l=[u]) :
+    placements as (arc (0:Fin n) a) = (factorial (as.length+1):Int) +
+      ((n:Int)-(u.length:Int)*(↑(l.length-u.length) : Int)) *
+      factorial (u.length-1) * factorial (l.length-u.length-1) := by
+  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have mass : wtPth b l=3*n := by
+    rw [wtPth,labels,List.sum_append,List.sum_cons,List.sum_singleton]; omega
+  obtain ⟨s,w⟩ := (familyMemFew _ _ _ _).mp (show u∈familyFew b n l by simp [q])
+  let v := outsidePth l u
+  have p : l.Perm (u++v) := splitPth _ _ dl (dl.sublist s) s.subset
+  obtain ⟨A,C⟩ := singletonAtomsFew b l u v dl pos mass p q
+  have nu : u≠[] := by intro e; rw [e] at w; exact NeZero.ne n w.symm
+  have nv : v≠[] := by
+    have e : wtPth b l=wtPth b (u++v) := time_weight _ _ _ p
+    intro h; rw [h,List.append_nil] at e; omega
+  have k := p.length_eq
+  rw [List.length_append] at k
+  have z := congrArg List.length labels
+  simp only [List.length_map,List.length_cons,List.length_append,List.length_nil] at z
+  apply Int.eq_of_mul_eq_mul_left (show (n:Int)≠0 by omega)
+  rw [← anchoredFew b l a as m labels,freePermFew _ _ _ p,
+    twoFreeFew _ _ _ nu nv (dl.perm p)
+      (restrictFew _ _ _ _ _ _ A p.symm.subset (.refl _))
+      (restrictFew _ _ _ _ _ _ C p.symm.subset (.refl _)),
+    twoNumFew,cycPth,cycPth,cycPth,show l.length-u.length=v.length by omega,
+    show u.length+v.length-1=as.length+1 by omega]
+def threeNumFew (n x y z : Nat) : Int :=
+  (cycPth (x+y+z):Int) +
+  ((n:Int)-(x:Int)*(y+z))*cycPth x*cycPth (y+z) +
+  ((n:Int)-(y:Int)*(z+x))*cycPth y*cycPth (z+x) +
+  ((n:Int)-(z:Int)*(x+y))*cycPth z*cycPth (x+y) +
+  extraFew n (x+y+z) x y z
+def acrossFew (n x y z : Nat) : Int :=
+  twoNumFew n (x+y) z - ((factorial x:Int)*twoNumFew n y z +
+    (cycPth y:Int)*twoNumFew n (x+1) z -
+    (factorial x:Int)*cycPth y*((n:Int)*cycPth z))
+set_option maxHeartbeats 1200000 in
+omit [NeZero n] in
+theorem threeStepFew (x y z : Nat) (hx : 0<x) (hy : 0<y) (hz : 0<z) :
+    (x:Int)*threeNumFew n x y z + (y:Int)*acrossFew n x y z +
+      (z:Int)*acrossFew n x z y = threeNumFew n (x+1) y z := by
+  have plus (a b : Nat) (h : 0<a+b) : cycPth (a+1+b)=cycPth (a+b)*(a+b) := by
+    rw [slackCyclePth _ h,show a+1+b=a+b+1 by omega]; rfl
+  have u : cycPth (x+1+y+z)=cycPth (x+y+z)*(x+y+z) := by
+    rw [slackCyclePth _ (by omega),show x+1+y+z=x+y+z+1 by omega]; rfl
+  have e : cycPth (z+(x+1))=cycPth (x+1+z) := by rw [Nat.add_comm z]
+  have g : cycPth (z+x)=cycPth (x+z) := by rw [Nat.add_comm z]
+  have v : cycPth (x+z+y)=cycPth (x+y+z) := by rw [show x+z+y=x+y+z by omega]
+  have r : cycPth (z+y)=cycPth (y+z) := by rw [Nat.add_comm z]
+  unfold threeNumFew acrossFew twoNumFew extraFew
+  simp only [u,e,g,v,r,plus x y (by omega),plus x z (by omega),
+    show cycPth (x+1)=factorial x from rfl,Nat.add_sub_cancel,
+    ← slackCyclePth x hx,Int.natCast_mul,Int.natCast_add,Int.natCast_one]
+  unfold cycPth
+  clear u e g v r plus hx hy hz
+  grind
+omit [NeZero n] in
+theorem threeBaseFew (y z : Nat) (hy : 0<y) (hz : 0<z) :
+    (n:Int)*twoNumFew n y z = threeNumFew n 1 y z := by
+  unfold twoNumFew threeNumFew extraFew
+  rw [show cycPth (1+y+z)=factorial (y+z) by rw [show 1+y+z=y+z+1 by omega]; rfl,
+      show cycPth (z+1)=factorial z from rfl,show cycPth (1+y)=factorial y by rw [Nat.add_comm]; rfl,
+      ← slackCyclePth (y+z) (by omega),← slackCyclePth y hy,← slackCyclePth z hz]
+  simp only [Int.natCast_add,Int.natCast_mul,Int.natCast_one,cycPth,
+    show factorial (1-1)=1 by rfl]
+  grind
+theorem acrossValueFew (b : Times) (i j : Nat) (a c r : Block) (nr : r≠[])
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r) :
+    branchFew n b i j (a++c++r)=acrossFew n a.length (c.length+1) r.length := by
+  have p : (i::j::(a++c++r)).Perm (((i::a)++(j::c))++r) := by
+    simp only [List.cons_append,List.append_assoc]
+    exact List.perm_middle.symm.cons i
+  obtain ⟨h,dr,_⟩ := List.nodup_append.mp (d.perm p)
+  obtain ⟨da,dc,_⟩ := List.nodup_append.mp h
+  have ha : i::(a++r) ⊆ i::j::(a++c++r) := by intro k hk; simp at hk ⊢; grind
+  have hc : j::(c++r) ⊆ i::j::(a++c++r) := by intro k hk; simp at hk ⊢; grind
+  have sa : i::a ⊆ i::j::(a++c++r) := by intro k hk; simp at hk ⊢; grind
+  have sc : j::c ⊆ i::j::(a++c++r) := by intro k hk; simp at hk ⊢; grind
+  have sr : r ⊆ i::j::(a++c++r) := by intro k hk; simp [hk]
+  have dar : (i::(a++r)).Nodup := (d.perm p).sublist
+    ((List.sublist_append_left (i::a) (j::c)).append_right r)
+  have dcr : (j::(c++r)).Nodup := (d.perm p).sublist
+    ((List.sublist_append_right (i::a) (j::c)).append_right r)
+  have dd : (i::(a++c++r)).Nodup := d.sublist ((List.Sublist.cons j (.refl _)).cons_cons i)
+  have M := fuseFew _ _ _ _ _ _ _ d ((List.sublist_append_left _ _).subset) A C
+  have K := stayFew _ _ _ _ _ _ d R (by simp)
+  rw [branchEvalFew _ _ _ _ d,threeForkFew _ _ _ _ _ _ d A C R,
+      twoCountFew _ _ _ _ nr dd M K,
+      twoCountFew _ _ _ _ nr dcr (restrictFew _ _ _ _ _ _ C hc (.refl _))
+        (restrictFew _ _ _ _ _ _ R hc (.refl _)),
+      twoCountFew _ _ _ _ nr dar (restrictFew _ _ _ _ _ _ A ha (.refl _))
+        (restrictFew _ _ _ _ _ _ R ha (.refl _)),
+      atomAnchorFew _ _ _ _ A da sa,atomAnchorFew _ _ _ _ C dc sc,atomFreeFew _ _ _ R dr sr nr,
+      List.length_append,Nat.add_assoc]
+  rfl
+theorem acrossBranchFew (b : Times) (i : Nat) (a c r : Block) (nr : r≠[])
+    (d : (i::(a++c++r)).Nodup) (A : atomFew b n (i::(a++c++r)) (i::a))
+    (C : atomFew b n (i::(a++c++r)) c) (R : atomFew b n (i::(a++c++r)) r)
+    (j : Nat) (s : Block) (p : c.Perm (j::s)) :
+    branchFew n b i j (a++s++r)=acrossFew n a.length c.length r.length := by
+  have q : (i::(a++c++r)).Perm (i::j::(a++s++r)) :=
+    (((p.append_left a).trans List.perm_middle).append_right r).cons i
+  rw [acrossValueFew _ _ _ _ _ _ nr (d.perm q)
+    (restrictFew _ _ _ _ _ _ A q.symm.subset (.refl _))
+    (restrictFew _ _ _ _ _ _ C q.symm.subset p)
+    (restrictFew _ _ _ _ _ _ R q.symm.subset (.refl _)),p.length_eq,List.length_cons]
+theorem threeCountFew (b : Times) (i : Nat) (a c r : Block) (nc : c≠[]) (nr : r≠[])
+    (d : (i::(a++c++r)).Nodup) (A : atomFew b n (i::(a++c++r)) (i::a))
+    (C : atomFew b n (i::(a++c++r)) c) (R : atomFew b n (i::(a++c++r)) r) :
+    anchorFew n b i (a++c++r)=threeNumFew n (a.length+1) c.length r.length := by
+  have pc := List.length_pos_iff.mpr nc
+  have pr := List.length_pos_iff.mpr nr
+  suffices ∀ k b i (a : Block), a.length=k → (i::(a++c++r)).Nodup →
+      atomFew b n (i::(a++c++r)) (i::a) → atomFew b n (i::(a++c++r)) c →
+      atomFew b n (i::(a++c++r)) r →
+      anchorFew n b i (a++c++r)=threeNumFew n (a.length+1) c.length r.length from
+    this _ b i a rfl d A C R
+  clear b i a d A C R
+  intro k
+  induction k with
+  | zero =>
+    intro b i a len d A C R
+    have h := List.length_eq_zero_iff.mp len
+    subst a
+    simp only [List.nil_append,List.length_nil,Nat.zero_add] at *
+    have zi : Fin.ofNat n (b i)=0 := Fin.ext (Nat.dvd_iff_mod_eq_zero.mp
+      (by simpa [wtPth] using A.1))
+    have g : difFew n b i = fun _ => 0 := by funext x; simp [difFew,zi,dif]
+    have m : anchorFew n b i (c++r)=freeFew n b (c++r) := by unfold anchorFew; rw [g]; rfl
+    have sub : c++r ⊆ i::(c++r) := by simp
+    rw [m,twoFreeFew _ _ _ nc nr (List.nodup_cons.mp d).2
+      (restrictFew _ _ _ _ _ _ C sub (.refl _)) (restrictFew _ _ _ _ _ _ R sub (.refl _)),
+      threeBaseFew _ _ pc pr]
+  | succ k ih =>
+    intro b i a len d A C R
+    have na : 0<a.length := by omega
+    have nz := headNonzeroFew b i a (c++r) (by simpa only [List.append_assoc] using d)
+      (by simpa only [List.append_assoc] using A) (List.length_pos_iff.mp na)
+    rw [recurrenceFew _ _ _ nz,removeAppFew,removeAppFew,
+      dRemove_const _ _ (threeNumFew n a.length c.length r.length),
+      dRemove_const _ _ (acrossFew n a.length c.length r.length),
+      dRemove_const _ _ (acrossFew n a.length r.length c.length),
+      threeStepFew _ _ _ na pc pr]
+    · intro j s p
+      have perm : (a++c++r).Perm (a++r++c) := by
+        rw [List.append_assoc,List.append_assoc]; exact List.perm_append_comm.append_left a
+      have q := perm.cons i
+      have e : (a++c++s).Perm (a++s++c) := by
+        rw [List.append_assoc,List.append_assoc]; exact List.perm_append_comm.append_left a
+      have g : branchFew n b i j (a++c++s)=branchFew n b i j (a++s++c) := by
+        unfold branchFew diffB labelFew
+        rw [balPermFew _ _ (e.map _) _,balPermFew _ _ (e.map _) _]
+      rw [g]
+      exact acrossBranchFew b i a r c nc (d.perm q)
+        (restrictFew _ _ _ _ _ _ A q.symm.subset (.refl _))
+        (restrictFew _ _ _ _ _ _ R q.symm.subset (.refl _))
+        (restrictFew _ _ _ _ _ _ C q.symm.subset (.refl _)) j s p
+    · intro j s p
+      exact acrossBranchFew b i a c r nr d A C R j s p
+    · intro j s p
+      have q : (i::(a++c++r)).Perm (i::j::(s++c++r)) :=
+        ((p.append_right c).append_right r).cons i
+      have dd := d.perm q
+      have h := restrictFew _ _ _ _ _ _ A q.symm.subset (p.cons i)
+      have g := restrictFew _ _ _ _ _ _ C q.symm.subset (.refl _)
+      have k' := restrictFew _ _ _ _ _ _ R q.symm.subset (.refl _)
+      have m := shrinkFew _ _ _ _ _ _ dd (by intro x hx; simp [hx]) h
+      have z := stayFew _ _ _ _ _ _ dd g (by intro x hx; simp [hx])
+      have u := stayFew _ _ _ _ _ _ dd k' (by simp)
+      have sz := p.length_eq
+      rw [List.length_cons] at sz
+      have dd' : (i::(s++c++r)).Nodup := dd.sublist ((List.Sublist.cons j (.refl _)).cons_cons i)
+      rw [branchEvalFew _ _ _ _ dd,zeroForkFew _ _ _ _ _ dd h (by simp) (by simp),
+        Int.sub_zero,ih _ _ _ (by omega) dd' m z u,sz]
+theorem threeFreeFew (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length≤3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    freeFew n b l=(n:Int)*threeNumFew n a.length c.length r.length := by
+  have mass : wtPth b l=3*n := by
+    rw [show wtPth b l=wtPth b (a++c++r) from time_weight _ _ _ p,appendPth,appendPth]
+    omega
+  have atom := tripleAtomicFew b l dl few (fun no => no _ _ _ p wa wc wr)
+  have d := dl.perm p
+  obtain ⟨dc,dr,_⟩ := List.nodup_append.mp d
+  obtain ⟨da,db,_⟩ := List.nodup_append.mp dc
+  have A := atomOfFew b l a dl pos mass atom da (fun _ h => p.mem_iff.mpr (by simp [h])) wa
+  have C := atomOfFew b l c dl pos mass atom db (fun _ h => p.mem_iff.mpr (by simp [h])) wc
+  have R := atomOfFew b l r dl pos mass atom dr (fun _ h => p.mem_iff.mpr (by simp [h])) wr
+  have nc : c≠[] := by rintro rfl; exact NeZero.ne n wc.symm
+  have nr : r≠[] := by rintro rfl; exact NeZero.ne n wr.symm
+  cases a with
+  | nil => exact False.elim (NeZero.ne n wa.symm)
+  | cons i a =>
+    rw [freePermFew _ _ _ p,List.cons_append,List.cons_append,freeAnchorFew,
+      threeCountFew _ _ _ _ _ nc nr d
+        (restrictFew _ _ _ _ _ _ A p.symm.subset (.refl _))
+        (restrictFew _ _ _ _ _ _ C p.symm.subset (.refl _))
+        (restrictFew _ _ _ _ _ _ R p.symm.subset (.refl _))]
+    rfl
+omit [NeZero n] in
+theorem threeEvalFew (l a c r : Block) (p : l.Perm (a++c++r))
+    (ha : 0<a.length) (hc : 0<c.length) (hr : 0<r.length) :
+    threeNumFew n a.length c.length r.length = polynomialFew n l a c r := by
+  have sz := p.length_eq
+  simp only [List.length_append] at sz
+  have e (x y : Block) (hx : 0<x.length) (hy : 0<y.length) :
+      splitTermPth n (x,y)-(factorial x.length:Int)*factorial y.length =
+      ((n:Int)-(x.length:Int)*y.length)*cycPth x.length*cycPth y.length := by
+    rw [← slackCyclePth _ hx,← slackCyclePth _ hy,Int.natCast_mul,Int.natCast_mul]
+    unfold splitTermPth
+    grind
+  rw [polynomialValueFew _ _ _ _ _ p ha hc hr,basicPth,tc,tc,tc,tn,
+      e a (c++r) ha (by rw [List.length_append]; omega),
+      e c (r++a) hc (by rw [List.length_append]; omega),
+      e r (a++c) hr (by rw [List.length_append]; omega),sz]
+  simp only [threeNumFew,List.length_append,Int.natCast_add]
+  omega
+theorem placementsThreeFew (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length≤3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (x : Nat) (xs : Block) (m : x+xs.sum=2*n+1) (labels : l.map b=(x::xs)++[n-1]) :
+    placements xs (arc (0:Fin n) x) = basicPth n l (splitsFew l (familyFew b n l)) +
+      extraFew n l.length a.length c.length r.length := by
+  have ha : 0<a.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wa.symm)
+  have hc : 0<c.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wc.symm)
+  have hr : 0<r.length := List.length_pos_iff.mpr (by rintro rfl; exact NeZero.ne n wr.symm)
+  apply Int.eq_of_mul_eq_mul_left (show (n:Int)≠0 by exact_mod_cast NeZero.ne n)
+  rw [← anchoredFew b l x xs m labels,threeFreeFew b l a c r dl pos few p wa wc wr,
+    threeEvalFew _ _ _ _ p ha hc hr,tripleFormulaFew _ _ _ _ _ dl few p wa wc wr]
+theorem placementsExampleFew :
+    placements [2,4,4,6] (arc (0:Fin 8) 1) = 144 := by
+  have pos (i) : 0 < lengthsFew i := by unfold lengthsFew; split <;> decide
+  have p : [0,1,2,3,4,5].Perm ([0,5]++[1,4]++[2,3]) := by
+    apply extPth _ _ (by decide) (by decide)
+    intro x; simp; grind
+  rw [placementsThreeFew lengthsFew _ _ _ _ (by decide) pos (by decide) p
+    (by decide) (by decide) (by decide) _ _ (by decide) (by decide)]
+  decide
+omit [NeZero n] in
+theorem noPairsFew (b : Times) (l a c : Block)
+    (p : l.Perm (a++c)) (wa : wtPth b a=n) (no : noTriplePth b n l) :
+    dPairs n b c=[] := by
+  apply Classical.byContradiction; intro ne
+  obtain ⟨q,hq⟩ := List.exists_mem_of_ne_nil _ ne
+  obtain ⟨g,h⟩ := List.mem_filter.mp hq
+  simp only [Bool.and_eq_true,beq_iff_eq] at h
+  exact no a q.1 q.2 (by rw [List.append_assoc]; exact p.trans ((dFirst_perm c q g).append_left a)) wa h.1 h.2
+omit [NeZero n] in
+theorem noQuadFew (b : Times) (l : Block) (no : noTriplePth b n l) : dQuad n b l=0 := by
+  have e : dTriples n b l=[] := by
+    apply Classical.byContradiction; intro ne
+    obtain ⟨q,hq⟩ := List.exists_mem_of_ne_nil _ ne
+    obtain ⟨r,hr,m⟩ := List.mem_flatMap.mp hq
+    split at m
+    · rename_i wa
+      rw [noPairsFew b _ _ _ (dFirst_perm l r hr) wa no] at m
+      simp at m
+    simp at m
+  rw [dQuad,e,tn]
+theorem complementHFew (b : Times) (l a c : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (p : l.Perm (a++c)) (wa : wtPth b a=n)
+    (no : noTriplePth b n l) : dH n b c = dC c := by
+  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have e : wtPth b l=wtPth b (a++c) := time_weight _ _ _ p
+  rw [appendPth] at e
+  have wc : wtPth b c=2*n := by omega
+  have dc := (List.nodup_append.mp (dl.perm p)).2.1
+  have prim : primitiveFew n (c.map b) := by
+    intro u v q nu nv div
+    obtain ⟨s,ps,g⟩ := perm_liftD _ _ _ q
+    let x := s.take u.length
+    let y := s.drop u.length
+    have px : x.map b=u := by unfold x; rw [List.map_take,g,List.take_left]
+    have py : y.map b=v := by unfold y; rw [List.map_drop,g,List.drop_left]
+    have nx : x≠[] := by intro h; rw [h] at px; exact nu px.symm
+    have ny : y≠[] := by intro h; rw [h] at py; exact nv py.symm
+    have k : c.Perm (x++y) := by unfold x y; rw [List.take_append_drop]; exact ps.symm
+    have m : wtPth b c=wtPth b (x++y) := time_weight _ _ _ k
+    rw [appendPth] at m
+    have dx : n ∣ wtPth b x := by rw [wtPth,px]; exact div
+    have dy : n ∣ wtPth b y := by
+      have r : n ∣ wtPth b x+wtPth b y := by rw [← m,wc]; exact Nat.dvd_mul_left _ _
+      exact (Nat.dvd_add_iff_right dx).mpr r
+    have sx := Nat.le_of_dvd (positivePth _ pos _ nx) dx
+    have sy := Nat.le_of_dvd (positivePth _ pos _ ny) dy
+    exact no a x y (by rw [List.append_assoc]; exact p.trans (k.append_left a))
+      wa (by omega) (by omega)
+  have g := dAll_two b c dc pos wc
+  unfold wtPth at wc
+  rw [dAll_bal b c dc pos (by omega),dPairC,noPairsFew b _ _ _ p wa no,tn,
+    Int.mul_zero,Int.add_zero] at g
+  apply Int.eq_of_mul_eq_mul_left (show (n:Int)≠0 by omega)
+  rw [← g]
+  change freeFew n b c=_
+  cases c with
+  | nil => simp at wc; omega
+  | cons i u =>
+    have div : n ∣ b i+(u.map b).sum := by
+      simp only [List.map_cons,List.sum_cons] at wc
+      rw [wc]; exact Nat.dvd_mul_left _ _
+    have r := primitiveCountFew _ _ div prim
+    rw [freeAnchorFew]
+    simp [anchorFew,labelFew,difFew,Function.comp_def] at r ⊢
+    simp [dC,r]
+theorem noTripleCoefficientsFew (b : Times) (l : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (a : Nat) (as : Block) (m : a+as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1])
+    (no : noTriplePth b n l) :
+    placements as (arc (0:Fin n) a) = dH n b l + (n:Int)*tot (dFirst l)
+      (fun p => if (p.1.map b).sum=n ∨ (p.2.map b).sum=n then dC p.1*dC p.2 else 0) := by
+  have hn := Nat.pos_of_ne_zero (NeZero.ne n)
+  have mass : wtPth b l=3*n := by
+    rw [wtPth,labels,List.sum_append,List.sum_cons,List.sum_singleton]; omega
+  rw [dQuadratic_formula _ _ dl pos _ _ m labels,noQuadFew b l no,Int.mul_zero,Int.add_zero]
+  congr 2
+  apply dTot_congr
+  intro p hp
+  have e := dFirst_perm _ _ hp
+  by_cases u : (p.1.map b).sum=n
+  · simp [u,complementHFew b _ _ _ dl pos mass e u no]
+  by_cases v : (p.2.map b).sum=n
+  · simp [u,v,complementHFew b _ _ _ dl pos mass (e.trans List.perm_append_comm) v no,
+      Int.mul_comm]
+  simp [u,v]
 end Circle

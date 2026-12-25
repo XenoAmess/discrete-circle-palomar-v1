@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-Existence, weights and uniqueness for the correspondence between diagrams and paired words.
+Configurations with at most three splits. Direct counts, the unique triple and examples.
 
-This proof unit covers the named theorems of Recover, Draw. The source includes
+This proof unit covers the named theorems of Few. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.

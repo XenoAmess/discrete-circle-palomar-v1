@@ -462,332 +462,430 @@ variable {m : Nat} [NeZero m]
 def dLengths (l : Block) : Times := fun i => l[i]?.getD 1
 end Circle
 namespace Circle
-variable {V : Type} {n : Nat}
-def rMark {ds : DShape} (x : DVert ds) := decide (2≤x.val.1.length)
-def rDraw (ds : DShape) (ps : PairsPth) :=
-  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
-    ∃ x, chainPth t h rMark x x ps
-def rSimple (ds : DShape) (u : Block) :=
-  ∃ t h : Nat → DVert ds, dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧ simplePth t h u
-def rSmall (a c : Block) := ∃ i∈a, ∀ j∈c, i<j
-def rSorted (b : Times) (n : Nat) (ps : PairsPth) :=
-  ∃ a c rest, ps=(a,c)::rest ∧ wtPth b c=wtPth b a+n ∧ bluePth b rest ∧
-    ∀ d∈rest, rSmall d.1 d.2
-def rCode (b : Times) (n : Nat) (u : Block) (ps : PairsPth) :=
-  u.Perm (bothPth ps) ∧ (∀ d∈ps, d.1≠[] ∧ d.2≠[]) ∧ rSorted b n ps
-theorem rIncMem (ds : DShape) (u : Block) (sel : DVtx → Block)
-    (p : u.Perm (ds.flatMap sel)) (t : Nat → DVert ds) (ht : dInc ds sel t)
-    (i : Nat) (hi : i∈u) : i∈sel (t i).val := by sorry
-theorem rIncAgree (ds : DShape) (u : Block) (sel : DVtx → Block)
-    (p : u.Perm (ds.flatMap sel)) (t h : Nat → DVert ds)
-    (ht : dInc ds sel t) (hh : dInc ds sel h)
-    (i : Nat) (hi : i∈u) : h i=t i := by sorry
-theorem rOutCount (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (v : DVert ds) : (u.map t).count v=v.val.1.length := by sorry
-theorem rGraph (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (conn : dConn u ds) : balanced t h u ∧ joined t h u := by sorry
-def rLength (b : Times) (n : Nat) (u : Block) : Times :=
-  fun i => if i∈u then b i else n
-theorem rLenEq (b : Times) (n : Nat) (u w : Block) (s : w⊆u) :
-    wtPth (rLength b n u) w=wtPth b w := by sorry
-theorem rLenNo (b : Times) (n : Nat) (u : Block) (no : noTriplePth b n u) :
-    noTriplePth (rLength b n u) n u := by sorry
-theorem rIncidence [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (ne : u≠[])
-    (conn : dConn u ds) (ok : dOK n b ds) :
-    ∃ t h : Nat → DVert ds, ∃ f : DVert ds → Fin n,
-      dInc ds Prod.fst t ∧ dInc ds Prod.snd h ∧
-      balanced t h u ∧ joined t h u ∧
-      respects t h (fun i => Fin.ofNat n (rLength b n u i)) f := by sorry
-theorem rLenPos [NeZero n] (b : Times) (pos : ∀ i, 0<b i) (u : Block) :
-    ∀ i, 0<rLength b n u i := by sorry
-theorem rMarkEq (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (a c : Block) (p : u.Perm (a++c)) (da : (a.map t).Nodup) (dc : (c.map t).Nodup) :
-    commonPth t a c=rMark ∧ ∀ v : DVert ds, v.val.1.length≤2 := by sorry
-theorem rSimpleDegree (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (a : Block) (p : u.Perm a) (g : rSimple ds a)
-    (v : DVert ds) : v.val.1.length≤1 := by sorry
-theorem rSplit (t h : Nat → V) (p : V → Bool) (x y : V) (ps qs : PairsPth) :
-    chainPth t h p y x (ps++qs) ↔
-      ∃ z, chainPth t h p z x ps ∧ chainPth t h p y z qs := by sorry
-theorem rBothAppend (ps qs : PairsPth) :
-    bothPth (ps++qs)=bothPth ps++bothPth qs := by sorry
-theorem rSmaller (a c : Block) (nd : (a++c).Nodup) (na : a≠[]) (nc : c≠[]) :
-    rSmall a c ∨ rSmall c a := by sorry
-theorem rSortBlue (b : Times) (t h : Nat → V) (p : V → Bool)
-    (x y : V) (ps : PairsPth) (w : chainPth t h p y x ps)
-    (d : (bothPth ps).Nodup) (g : bluePth b ps) :
-    ∃ qs, (bothPth ps).Perm (bothPth qs) ∧ chainPth t h p y x qs ∧
-      bluePth b qs ∧ ∀ a∈qs, rSmall a.1 a.2 := by sorry
-theorem rSortCode (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (ds : DShape) (ps : PairsPth) (p : u.Perm (bothPth ps))
-    (red : redPth (rLength b n u) n ps) (draw : rDraw ds ps) :
-    ∃ qs, rCode b n u qs ∧ rDraw ds qs := by sorry
-theorem rAnchor (ds : DShape) (a : Nat) (u l : Block)
-    (p : (a::u).Perm l) (g : rSimple ds l) :
-    ∃ w, w.Perm u ∧ rSimple ds (a::w) := by sorry
-theorem rClassify [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (pos : ∀ i, 0<b i)
-    (mass : wtPth b u=3*n) (no : noTriplePth b n u) (conn : dConn u ds) (ok : dOK n b ds) :
-    (∀ v : DVert ds, v.val.1.length≤2) ∧
-    ((∃ l, u.Perm l ∧ rSimple ds l) ∨ ∃ ps, rCode b n u ps ∧ rDraw ds ps) := by sorry
-theorem rDegree [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (pos : ∀ i, 0<b i)
-    (mass : wtPth b u=3*n) (no : noTriplePth b n u) (conn : dConn u ds) (ok : dOK n b ds)
-    (v : DVert ds) : v.val.1.length≤2 := by sorry
-theorem rExtract [NeZero n] (b : Times) (a : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u)) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b (a::u)=3*n) (no : noTriplePth b n (a::u))
-    (conn : dConn (a::u) ds) (ok : dOK n b ds) :
-    (∃ w, w.Perm u ∧ rSimple ds (a::w)) ∨ ∃ ps, rCode b n (a::u) ps ∧ rDraw ds ps := by sorry
-theorem rExtractComplement [NeZero n] (b : Times) (a : Nat) (u l c : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u)) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
-    (split : l.Perm (c++(a::u))) (wa : wtPth b c=n)
-    (conn : dConn (a::u) ds) (ok : dOK n b ds) :
-    ∃ w, w.Perm u ∧ rSimple ds (a::w) := by sorry
-theorem rSimpleUnique (a : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u))
-    (w z : Block) (pw : w.Perm u) (pz : z.Perm u)
-    (g : rSimple ds (a::w)) (k : rSimple ds (a::z)) : w=z := by sorry
-theorem rExclusion (b : Times) (n : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup) (w : Block) (p : u.Perm w)
-    (g : rSimple ds w) (ps : PairsPth) (c : rCode b n u ps) (k : rDraw ds ps) : False := by sorry
-theorem rMoveLeg {p : V → Bool} (t h t' h' : Nat → V) (a : Block)
-    (x y : V) (r : legPth t h p x y a) (m : sameOnPth a t h t' h') :
-    legPth t' h' p x y a := by sorry
-theorem rMoveChain {p : V → Bool} (t h t' h' : Nat → V) (ps : PairsPth)
-    (x y : V) (r : chainPth t h p y x ps) (m : sameOnPth (bothPth ps) t h t' h') :
-    chainPth t' h' p y x ps := by sorry
-theorem rUnmarked (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (i j : Nat) (hi : i∈u) (hj : j∈u) (eq : t i=t j) (m : rMark (t i)≠true) : i=j := by sorry
-theorem rLegFirst (t h : Nat → V) (p : V → Bool) (x y : V) (a : Block)
-    (r : legPth t h p x y a) :
-    a.headD 0 ∈ a ∧ t (a.headD 0)=x := by sorry
-theorem rLegMarked (t h : Nat → V) (p : V → Bool) (x y : V) (a : Block)
-    (r : legPth t h p x y a) (i : Nat) (hi : i∈a) (m : p (t i)=true) :
-    t i=x := by sorry
-theorem rLegSame (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y z : DVert ds) (a c : Block) (ha : a⊆u) (hc : c⊆u)
-    (r : legPth t h rMark x y a) (s : legPth t h rMark x z c)
-    (my : rMark y=true) (mz : rMark z=true) (e : a.headD 0=c.headD 0) :
-    a=c ∧ y=z := by sorry
-theorem rTwoHeads (l : Block) (lim : l.length≤2) (i j : Nat)
-    (hi : i∈l) (hj : j∈l) (ne : i≠j) (k : Nat) (hk : k∈l) :
-    k=i ∨ k=j := by sorry
-theorem rFork (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y z : DVert ds) (a c g k : Block)
-    (sa : (a++c)⊆u) (sg : (g++k)⊆u)
-    (da : (a++c).Nodup) (dg : (g++k).Nodup)
-    (r : legPth t h rMark x y a) (s : legPth t h rMark x y c)
-    (w : legPth t h rMark x z g) (v : legPth t h rMark x z k)
-    (my : rMark y=true) (mz : rMark z=true) :
-    y=z ∧ ((a=g ∧ c=k) ∨ (a=k ∧ c=g)) := by sorry
-theorem rStartMark (t h : Nat → V) (p : V → Bool) (x y : V) (ps : PairsPth)
-    (w : chainPth t h p y x ps) (m : p y=true) : p x=true := by sorry
-theorem rLocate (t h : Nat → V) (p : V → Bool) (x y : V) (ps : PairsPth)
-    (w : chainPth t h p y x ps) (my : p y=true) (i : Nat)
-    (hi : i∈bothPth ps) (m : p (t i)=true) :
-    ∃ d∈ps, ∃ z, legPth t h p (t i) z d.1 ∧ legPth t h p (t i) z d.2 ∧ p z=true := by sorry
-theorem rForkInside (ps : PairsPth) (u : Block) (du : u.Nodup) (p : u.Perm (bothPth ps))
-    (d : PairPth) (hd : d∈ps) :
-    (d.1++d.2)⊆u ∧ (d.1++d.2).Nodup := by sorry
-theorem rSmallAsymm (a c : Block) (m : rSmall a c) (k : rSmall c a) : False := by sorry
-theorem rBlueUnique (ds : DShape) (u : Block) (hd : ds∈dShapes u.length u u)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2) (t h : Nat → DVert ds)
-    (ht : dInc ds Prod.fst t) (x y : DVert ds) (my : rMark y=true)
-    (ps qs : PairsPth)
-    (w : chainPth t h rMark y x ps) (v : chainPth t h rMark y x qs)
-    (sp : bothPth ps⊆u) (sq : bothPth qs⊆u)
-    (dp : (bothPth ps).Nodup) (dq : (bothPth qs).Nodup)
-    (ap : ∀ d∈ps, rSmall d.1 d.2) (aq : ∀ d∈qs, rSmall d.1 d.2)
-    (len : (bothPth ps).length=(bothPth qs).length) : ps=qs := by sorry
-theorem rRedRoot [NeZero n] (b : Times) (ds : DShape) (u : Block)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (x y : DVert ds) (a c g k : Block) (ps qs : PairsPth)
-    (p : u.Perm (bothPth ((a,c)::ps))) (q : u.Perm (bothPth ((g,k)::qs)))
-    (ra : wtPth b c=wtPth b a+n) (rg : wtPth b k=wtPth b g+n) (blue : bluePth b qs)
-    (w : chainPth t h rMark x x ((a,c)::ps))
-    (v : chainPth t h rMark y y ((g,k)::qs)) :
-    a=g ∧ c=k ∧ x=y := by sorry
-theorem rCodeUnique [NeZero n] (b : Times) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes u.length u u) (du : u.Nodup)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2)
-    (ps qs : PairsPth) (cp : rCode b n u ps) (cq : rCode b n u qs)
-    (p : rDraw ds ps) (q : rDraw ds qs) : ps=qs := by sorry
-end Circle
-namespace Circle
-variable {V W : Type} {n : Nat} [NeZero n]
-def drawFibres (t h : Nat → V) (u v : Block) (ds : DShape) :=
-  ∀ w∈ds, ∃ z : V, (∀ i, i∈w.1 ↔ i∈u ∧ t i=z) ∧ (∀ i, i∈w.2 ↔ i∈v ∧ h i=z)
-theorem drawPerm_filter (t h : Nat → V) (u v : Block) (p : (u.map t).Perm (v.map h))
-    (q : V → Bool) :
-    ((u.filter fun i => q (t i)).map t).Perm ((v.filter fun i => q (h i)).map h) := by sorry
-theorem drawShape_exists (t h : Nat → V) (k : Nat) (u v : Block) (lk : u.length ≤ k)
-    (p : (u.map t).Perm (v.map h)) :
-    ∃ ds∈dShapes k u v, drawFibres t h u v ds := by sorry
-theorem drawFibres_drop (t h : Nat → V) (u v : Block) (w : DVtx) (ds : DShape)
-    (f : drawFibres t h u v (w::ds)) (r s : Block)
-    (a : r.Perm (ds.flatMap Prod.fst)) (b : s.Perm (ds.flatMap Prod.snd))
-    (ur : r⊆u) (vs : s⊆v) : drawFibres t h r s ds := by sorry
-theorem drawShape_unique (t h : Nat → V) (k : Nat) (u v : Block)
-    (du : u.Nodup) (dv : v.Nodup) (ds es : DShape)
-    (hd : ds∈dShapes k u v) (he : es∈dShapes k u v)
-    (fd : drawFibres t h u v ds) (fe : drawFibres t h u v es) : ds=es := by sorry
-theorem drawInc_iff (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (v : DVert ds) :
-    (∀ i, i∈v.val.1 ↔ i∈u ∧ t i=v) ∧ (∀ i, i∈v.val.2 ↔ i∈u ∧ h i=v) := by sorry
-theorem drawInc_fibres (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h) :
-    drawFibres t h u u ds := by sorry
-theorem drawLift (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (ne : u≠[]) (t h : Nat → V) (cov : drawFibres t h u u ds) :
-    ∃ f : V → DVert ds, dInc ds Prod.fst (f ∘ t) ∧ dInc ds Prod.snd (f ∘ h) ∧
-      ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j := by sorry
-theorem drawTrace_map (t h : Nat → V) (f : V → W) (x y : V) (v : Block)
-    (tr : traceWalk t h x v y) : traceWalk (f ∘ t) (f ∘ h) (f x) v (f y) := by sorry
-theorem drawTrace_const (t h : Nat → V) (x y : V) (v : Block)
-    (tr : traceWalk t h x v y) (f : V → Bool) (a : ∀ i∈v, f (t i)=f (h i)) :
-    ∀ i∈v, f (t i)=f x := by sorry
-theorem drawGraph_conn (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (v : Block) (perm : u.Perm v) (x : DVert ds) (tr : traceWalk t h x v x) :
-    dConn u ds := by sorry
-theorem drawConstruct (b : Times) (u : Block) (du : u.Nodup) (v : Block)
-    (perm : u.Perm v) (ne : v≠[]) (t h : Nat → SitePth n) (x : SitePth n)
-    (tr : traceWalk t h x v x) (q : respects t h (fun i => Fin.ofNat n (b i)) Prod.fst) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      ∃ f : SitePth n → DVert ds, dInc ds Prod.fst (f ∘ t) ∧ dInc ds Prod.snd (f ∘ h) ∧
-        ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j := by sorry
-theorem drawTrace_sync (t h : Nat → V) (r s : Nat → W) (f : V → W)
-    (l : Block) (x y : V) (z w : W)
-    (p : traceWalk t h x l y) (q : traceWalk r s z l w)
-    (a : ∀ i∈l, f (t i)=r i) (e : f y=w) :
-    f x=z ∧ ∀ i∈l, f (h i)=s i := by sorry
-theorem drawAlign (u : Block) (ds es : DShape)
-    (hd : ds∈dShapes u.length u u) (t : Nat → DVert ds) (r : Nat → DVert es)
-    (ht : dInc ds Prod.fst t)
-    (eq : ∀ i∈u, ∀ j∈u, t i=t j ↔ r i=r j) :
-    ∃ f : DVert ds → DVert es, (∀ v w, f v=f w → v=w) ∧ ∀ i∈u, f (t i)=r i := by sorry
-theorem drawSame (u v : Block) (du : u.Nodup) (perm : u.Perm v) (ne : v≠[])
-    (ds es : DShape) (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (r s : Nat → DVert es)
-    (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (hr : dInc es Prod.fst r) (hs : dInc es Prod.snd s)
-    (eq : ∀ i∈u, ∀ j∈u, t i=t j ↔ r i=r j)
-    (x : DVert ds) (y : DVert es) (p : traceWalk t h x v x) (q : traceWalk r s y v y) :
-    ds=es := by sorry
-theorem drawSimple_unique (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ds es : DShape) (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (d : rSimple ds v) (e : rSimple es v) : ds=es := by sorry
-theorem drawTails_nd (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (v : DVert ds) : v.val.1.Nodup := by sorry
-theorem drawSimple_weight (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ds : DShape) (hd : ds∈dShapes u.length u u) (d : rSimple ds v) : dProd ds=1 := by sorry
-theorem drawSimple (b : Times) (u v : Block) (du : u.Nodup) (perm : u.Perm v)
-    (ne : v≠[]) (zero : n ∣ (u.map b).sum) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧ rSimple ds v ∧ dProd ds=1 := by sorry
-def drawSingles (r : Block) : Blocks := r.map fun i => [i]
-def drawParts : PairsPth → Blocks
+variable {n : Nat} {V : Type}
+def familyFew (b : Times) (n : Nat) (l : Block) : Blocks :=
+  ((cuts l).map Prod.fst).filter fun a => decide (wtPth b a=n)
+theorem subsetFew (l a : Block) :
+    a ∈ (cuts l).map Prod.fst ↔ a.Sublist l := by sorry
+theorem familyMemFew (b : Times) (n : Nat) (l a : Block) :
+    a∈familyFew b n l ↔ a.Sublist l ∧ wtPth b a=n := by sorry
+theorem familyNodupFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup) :
+    (familyFew b n l).Nodup := by sorry
+theorem familyAllFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (a : Block) (da : a.Nodup) (ha : a ⊆ l) (wa : wtPth b a=n) :
+    ∃ c∈familyFew b n l, a.Perm c := by sorry
+theorem distinctFew (a c : Block) (ha : a≠[]) (d : (a++c).Nodup) :
+    ¬a.Perm c := by sorry
+theorem threeMembersFew (F : Blocks) (a c d : Block)
+    (ma : a∈F) (mc : c∈F) (md : d∈F) (ac : a≠c) (ad : a≠d) (cd : c≠d)
+    (q : F.length ≤ 3) : F.Perm [a,c,d] := by sorry
+theorem tripleFamilyFew [NeZero n] (b : Times) (l a c d : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n) :
+    ∃ x y z, (familyFew b n l).Perm [x,y,z] ∧ a.Perm x ∧ c.Perm y ∧ d.Perm z := by sorry
+theorem noTripleFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length < 3) : noTriplePth b n l := by sorry
+def atomicFew (b : Times) (n : Nat) (l : Block) :=
+  ∀ a c : Block, a.Nodup → c.Nodup → a ⊆ l → c ⊆ l →
+    wtPth b a=n → wtPth b c=n → ∀ i, i∈a → i∈c → a.Perm c
+theorem tripleAtomicFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (q : (familyFew b n l).length ≤ 3) (yes : ¬noTriplePth b n l) :
+    atomicFew b n l := by sorry
+theorem indivisibleFew [NeZero n] (b : Times) (pos : ∀ i, 0 < b i)
+    (l a u v : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (atom : atomicFew b n l) (da : a.Nodup) (ha : a ⊆ l) (wa : wtPth b a=n)
+    (p : l.Perm (u++v)) (div : n ∣ wtPth b u)
+    (i j : Nat) (ia : i∈a) (ja : j∈a) (iu : i∈u) (jv : j∈v) : False := by sorry
+def loopFew (t h : Nat → V) (a : Block) := ∃ x, traceWalk t h x a x
+def meetsFew (t : Nat → V) (a c : Block) (x : V) := x∈a.map t ∧ x∈c.map t
+theorem arcFew (t h : Nat → V) (a : Block) (w : loopFew t h a)
+    (x y : V) (nx : x∈a.map t) (ny : y∈a.map t) (ne : x≠y) :
+    ∃ u v : Block, a.Perm (u++v) ∧ u≠[] ∧ v≠[] ∧
+      traceWalk t h x u y ∧ traceWalk t h y v x := by sorry
+theorem loopDivFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f)
+    (u : Block) (w : loopFew t h u) : n ∣ wtPth b u := by sorry
+theorem singleMeetingFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c r : Block) (dl : l.Nodup) (mass : wtPth b l=3*n) (atom : atomicFew b n l)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (ca : loopFew t h a) (cc : loopFew t h c)
+    (x y : V) (mx : meetsFew t a c x) (my : meetsFew t a c y) : x=y := by sorry
+theorem noTriangleFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c d : Block) (dl : l.Nodup) (mass : wtPth b l=3*n) (atom : atomicFew b n l)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n)
+    (ca : loopFew t h a) (cc : loopFew t h c) (cd : loopFew t h d)
+    (x y z : V) (mx : meetsFew t a c x) (my : meetsFew t c d y) (mz : meetsFew t d a z)
+    (xy : x≠y) (yz : y≠z) (zx : z≠x) : False := by sorry
+def touchFew (t : Nat → V) (a c : Block) := ∃ x, meetsFew t a c x
+theorem touchCommFew (t : Nat → V) (a c : Block) :
+    touchFew t a c ↔ touchFew t c a := by sorry
+theorem touchingFew (t h : Nat → V) (l a c : Block)
+    (bal : balanced t h l) (con : joined t h l)
+    (p : l.Perm (a++c)) (na : a≠[]) (nc : c≠[]) (ca : loopFew t h a) :
+    touchFew t a c := by sorry
+def centralFew (t : Nat → V) (a c d : Block) :=
+  (∃ x y, meetsFew t a c x ∧ meetsFew t a d y ∧ x≠y) ∧ ¬touchFew t c d
+def shapesFew (t : Nat → V) (a c d : Block) :=
+  (∃ x, x∈a.map t ∧ x∈c.map t ∧ x∈d.map t) ∨
+  centralFew t a c d ∨ centralFew t c d a ∨ centralFew t d a c
+theorem centralOfFew (t : Nat → V) (a c d : Block)
+    (u : touchFew t a c) (v : touchFew t d a) (w : ¬touchFew t c d) :
+    centralFew t a c d := by sorry
+theorem touchEitherFew [NeZero n] (t h : Nat → V) (b : Times) (l a c d : Block)
+    (bal : balanced t h l) (con : joined t h l) (p : l.Perm (a++c++d))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (ca : loopFew t h a) :
+    touchFew t a c ∨ touchFew t d a := by sorry
+theorem rotateTripleFew (l a c d : Block) (p : l.Perm (a++c++d)) :
+    l.Perm (c++d++a) := by sorry
+theorem threeShapesFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l a c d : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (few : (familyFew b n l).length ≤ 3)
+    (bal : balanced t h l) (con : joined t h l)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n)
+    (ca : loopFew t h a) (cc : loopFew t h c) (cd : loopFew t h d) :
+    shapesFew t a c d := by sorry
+def doubleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c, l.Perm (a++c) ∧ simplePth t h a ∧ simplePth t h c ∧
+    wtPth b a=n ∧ ∃ x, meetsFew t a c x ∧ ∀ y, meetsFew t a c y → x=y
+def tripleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c d, l.Perm (a++c++d) ∧ simplePth t h a ∧ simplePth t h c ∧ simplePth t h d ∧
+    wtPth b a=n ∧ wtPth b c=n ∧ wtPth b d=n ∧ shapesFew t a c d
+theorem classifyFew [NeZero n] (t h : Nat → V) (b : Times) (f : V → Fin n)
+    (q : respects t h (fun i => Fin.ofNat n (b i)) f) (pos : ∀ i, 0 < b i)
+    (l u r : Block) (dl : l.Nodup) (mass : wtPth b l=3*n)
+    (few : (familyFew b n l).length ≤ 3) (yes : ¬noTriplePth b n l)
+    (part : l.Perm (u++r)) (wr : wtPth b r=0 ∨ wtPth b r=n)
+    (bal : balanced t h u) (con : joined t h u) :
+    (∃ a, u.Perm a ∧ simplePth t h a) ∨ doubleLoopFew t h b n u ∨
+      (r=[] ∧ tripleLoopFew t h b n u) := by sorry
+theorem truncateFew (b : Times) (l : Block) (ps : PairsPth)
+    (dl : l.Nodup) (mass : wtPth b l=3*n) (few : (familyFew b n l).length≤3)
+    (q : l.Perm (leftPth ps++rightPth ps)) (red : redPth b n ps)
+    (ne : ∀ a∈ps, a.1≠[]) : ps.length≤2 := by sorry
+def splitsFew (l : Block) (F : Blocks) : PairsPth :=
+  F.map fun a => (a,outsidePth l a)
+def pairsFew : Blocks → PairsPth
   | [] => []
-  | (a,c)::ps =>
-      [a.headD 0,c.headD 0]::(drawSingles (a.tail++c.tail) ++ drawParts ps)
-theorem drawSingles_flat (r : Block) : (drawSingles r).flatten=r := by sorry
-theorem drawParts_perm (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[]) :
-    (bothPth ps).Perm (drawParts ps).flatten := by sorry
-theorem drawParts_ne (ps : PairsPth) : ∀ r∈drawParts ps, r≠[] := by sorry
-theorem drawParts_weight (ps : PairsPth) :
-    ((drawParts ps).map (fun r => dWeight r.length)).prod = (-1:Int)^ps.length := by sorry
-theorem drawPart_sub (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (w : Block) (hw : w∈l) : w⊆u := by sorry
-theorem drawPart_nd (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (du : u.Nodup) (w : Block) (hw : w∈l) : w.Nodup := by sorry
-theorem drawPart_dis (l : Blocks) (u : Block) (p : u.Perm l.flatten)
-    (du : u.Nodup) (w z : Block) (hw : w∈l) (hz : z∈l)
-    (i : Nat) (a : i∈w) (b : i∈z) : w=z := by sorry
-def drawPartition (u : Block) (l : Blocks) (t : Nat → V) :=
-  ∀ w∈l, ∀ i∈w, ∀ j∈u, t j=t i ↔ j∈w
+  | a::F => (F.map fun c => (a,c)) ++ pairsFew F
+def legsFew (l : Block) (p : PairPth) : PairPth × PairsPth :=
+  ((insidePth p.1 p.2,outsidePth l (p.1++p.2)),
+   [(outsidePth p.1 p.2,outsidePth p.2 p.1)])
+def crossingSumFew (l : Block) (F : Blocks) :=
+  tot (pairsFew F) fun p =>
+    (factorial (insidePth p.1 p.2).length : Int) * factorial (outsidePth p.1 p.2).length *
+      factorial (outsidePth p.2 p.1).length * factorial (outsidePth l (p.1++p.2)).length
+def pairedSumFew (n : Nat) (l : Block) (F : Blocks) :=
+  (cycPth l.length:Int) + tot (splitsFew l F) (splitTermPth n) +
+    tot (splitsFew l F) (fun p => signedWordsPth p []) +
+    tot ((pairsFew F).map (legsFew l)) (fun p => signedWordsPth p.1 p.2)
+theorem crossingSumEqFew (n : Nat) (l : Block) (F : Blocks) :
+    pairedSumFew n l F = basicPth n l (splitsFew l F) + crossingSumFew l F := by sorry
+theorem zeroFew (b : Times) (n : Nat) (l : Block) (q : (familyFew b n l).length=0) :
+    pairedSumFew n l (familyFew b n l) = factorial (l.length-1) := by sorry
+theorem oneFew [NeZero n] (b : Times) (l a : Block)
+    (dl : l.Nodup) (mass : wtPth b l=3*n) (q : familyFew b n l = [a]) :
+    pairedSumFew n l (familyFew b n l) =
+      (factorial (l.length-1):Int) + ((n:Int)-(a.length:Int)*(↑(l.length-a.length) : Int)) *
+      factorial (a.length-1) * factorial (l.length-a.length-1) := by sorry
+def centralCodesFew (a c d : Block) :=
+  (wordsPth [a,c,d]).flatMap fun w => (List.range (a.length-1)).map (w,·)
+def commonSumFew (a c d : Block) := tot (wordsPth [a,c,d]) (fun _ => (4:Int))
+def centralSumFew (a c d : Block) := tot (centralCodesFew a c d) (fun _ => (1:Int))
+def allThreeFew (a c d : Block) := commonSumFew a c d +
+  centralSumFew a c d + centralSumFew c d a + centralSumFew d a c
+theorem constFew {α : Type} (l : List α) (k : Int) :
+    tot l (fun _ => k) = k*l.length := by sorry
+theorem centralCountFew (a c d : Block) :
+    (centralCodesFew a c d).length =
+      factorial a.length * factorial c.length * factorial d.length * (a.length-1) := by sorry
+theorem centralUniqueFew (a c d : Block) (da : a.Nodup) (dc : c.Nodup) (dd : d.Nodup) :
+    (centralCodesFew a c d).Nodup := by sorry
+theorem centralValueFew (a c d : Block) (ha : 0<a.length) :
+    centralSumFew a c d = (factorial (a.length-1):Int) * a.length *
+      ((a.length:Int)-1) * factorial c.length * factorial d.length := by sorry
+theorem commonValueFew (a c d : Block) :
+    commonSumFew a c d = 4 * (factorial a.length:Int) * factorial c.length * factorial d.length := by sorry
+theorem tripleValueFew (a c d : Block) (ha : 0<a.length) (hc : 0<c.length) (hd : 0<d.length) :
+    allThreeFew a c d =
+      ((a.length:Int)+c.length+d.length+1)*factorial a.length * factorial c.length *
+        factorial d.length := by sorry
+def cycleSumFew (l : Block) : Int := factorial (l.length-1)
+def unionSumFew (a c : Block) := cycleSumFew (a++c) + signedWordsPth (a,c) []
+theorem unionValueFew (a c : Block) :
+    unionSumFew a c = (factorial (a.length+c.length-1):Int) -
+      (factorial a.length:Int) * factorial c.length := by sorry
+def polynomialFew (n : Nat) (l a c d : Block) :=
+  cycleSumFew l + signedWordsPth (a,c++d) [] + signedWordsPth (c,d++a) [] +
+    signedWordsPth (d,a++c) [] + allThreeFew a c d +
+    (n:Int) * (cycleSumFew a * unionSumFew c d + cycleSumFew c * unionSumFew d a +
+      cycleSumFew d * unionSumFew a c) +
+    (n:Int)^2 * cycleSumFew a * cycleSumFew c * cycleSumFew d
+def extraFew (n m x y z : Nat) :=
+  (factorial (x-1):Int) * factorial (y-1) * factorial (z-1) *
+    ((n:Int)^2 - (n:Int)*((x:Int)*y + (y:Int)*z + (z:Int)*x) +
+      ((m:Int)+1)*x*y*z)
+theorem polynomialValueFew (n : Nat) (l a c d : Block) (p : l.Perm (a++c++d))
+    (ha : 0<a.length) (hc : 0<c.length) (hd : 0<d.length) :
+    polynomialFew n l a c d =
+    basicPth n l [(a,c++d),(c,d++a),(d,a++c)] +
+      extraFew n l.length a.length c.length d.length := by sorry
+theorem complementSizeFew (l a c d : Block) (dl : l.Nodup) (p : l.Perm (a++c++d)) :
+    (outsidePth l a).length = (c++d).length := by sorry
+theorem tripleFormulaFew [NeZero n] (b : Times) (l a c d : Block) (dl : l.Nodup)
+    (few : (familyFew b n l).length ≤ 3)
+    (p : l.Perm (a++c++d)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wd : wtPth b d=n) :
+    polynomialFew n l a c d = basicPth n l (splitsFew l (familyFew b n l)) +
+      extraFew n l.length a.length c.length d.length := by sorry
+def lengthsFew : Times
+  | 0 => 1
+  | 1 => 2
+  | 2 => 4
+  | 3 => 4
+  | 4 => 6
+  | _ => 7
+theorem exampleFew :
+    familyFew lengthsFew 8 [0,1,2,3,4,5] = [[0,5],[1,4],[2,3]] ∧
+    basicPth 8 [0,1,2,3,4,5] (splitsFew [0,1,2,3,4,5] [[0,5],[1,4],[2,3]])=120 ∧
+    extraFew 8 6 2 2 2 = 24 ∧
+    polynomialFew 8 [0,1,2,3,4,5] [0,5] [1,4] [2,3] = 144 := by sorry
+def endsFew [NeZero n] (e : Fin n × Nat) := e.1 + Fin.ofNat n e.2
+def pairFew (g f : Profile n) := S fun z => g z * f z
+theorem pickFew (x : Fin n) (f : Profile n) :
+    S (fun y => hit x y * f y) = f x := by sorry
+theorem pairStepFew (g f : Profile n) (x a : Fin n) :
+    pairFew (stepD g a x) f = pairFew g f + (f x - f (x+a)) := by sorry
+theorem balWitnessFew [NeZero n] (u : Block) (g : Profile n)
+    (ok : Bal (u.map (Fin.ofNat n)) g ≠ 0) :
+    ∃ w : Walks n, w.map Prod.snd = u ∧
+      ∀ f : Profile n, flux Prod.fst endsFew w f = -pairFew g f := by sorry
+theorem firstHitFew {E : Type} (t h : E → V) (x y : V) (w : List E)
+    (q : traceWalk t h x w y) :
+    ∃ u v : List E, w=u++v ∧ traceWalk t h x u y ∧ ∀ i∈u, t i≠y := by sorry
+def primitiveFew (n : Nat) (l : Block) :=
+  ∀ a c : Block, l.Perm (a++c) → a≠[] → c≠[] → ¬n ∣ a.sum
+theorem noForkFew [NeZero n] (a c : Nat) (u : Block) (prim : primitiveFew n (a::c::u)) :
+    Bal (u.map (Fin.ofNat n)) (stepD (dif 0 (Fin.ofNat n a)) (Fin.ofNat n c) 0) = 0 := by sorry
+theorem primitiveCountFew [NeZero n] (a : Nat) (u : Block)
+    (div : n ∣ a+u.sum) (prim : primitiveFew n (a::u)) :
+    Bal (u.map (Fin.ofNat n)) (dif 0 (Fin.ofNat n a)) = factorial u.length := by sorry
+theorem sumMemberFew (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (z : familyFew b n l=[]) (u v : Block)
+    (p : (l.map b).Perm (u++v)) : u.sum ≠ n := by sorry
+theorem emptyPrimitiveFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i∈l, 0<b i) (mass : wtPth b l=3*n)
+    (z : familyFew b n l=[]) : primitiveFew n (l.map b) := by sorry
+theorem placementsZeroFew [NeZero n] (b : Times) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i∈l, 0<b i) (a : Nat) (as : Block)
+    (labels : l.map b=(a::as)++[n-1]) (m : a+as.sum=2*n+1)
+    (zero : (familyFew b n l).length=0) :
+    placements as (arc (0:Fin n) a) = factorial (as.length+1) := by sorry
+def atomFew (b : Times) (n : Nat) (l a : Block) :=
+  n ∣ wtPth b a ∧ ∀ u : Block, u.Nodup → u ⊆ l → n ∣ wtPth b u →
+    ∀ i∈a, i∈u → a ⊆ u
+theorem restrictFew (b : Times) (n : Nat) (l a r c : Block)
+    (h : atomFew b n l a) (sub : r ⊆ l) (p : a.Perm c) : atomFew b n r c := by sorry
+theorem atomPrimitiveFew (b : Times) (n : Nat) (l a : Block)
+    (h : atomFew b n l a) (sub : a ⊆ l) (d : a.Nodup) :
+    primitiveFew n (a.map b) := by sorry
+def combineFew (b : Times) (i j : Nat) : Times := fun x =>
+  if x=i then b i+b j else b x
+theorem sameWeightFew (b : Times) (i j : Nat) (s : Block) (e : i∉s) :
+    wtPth (combineFew b i j) s=wtPth b s := by sorry
+theorem mergeWeightFew (b : Times) (i j : Nat) (s : Block) (e : i∉s) :
+    wtPth (combineFew b i j) (i::s)=wtPth b (i::j::s) := by sorry
+theorem pullFew (b : Times) (n i j : Nat) (s u : Block) (d : (i::j::s).Nodup)
+    (du : u.Nodup) (hu : u ⊆ i::s) (wu : n ∣ wtPth (combineFew b i j) u) :
+    ∃ v : Block, v.Nodup ∧ v ⊆ i::j::s ∧ n ∣ wtPth b v ∧
+      (∀ x, x≠j → (x∈v ↔ x∈u)) ∧ (j∈v ↔ i∈u) := by sorry
+theorem stayFew (b : Times) (n i j : Nat) (s c : Block) (d : (i::j::s).Nodup)
+    (h : atomFew b n (i::j::s) c) (sub : c ⊆ s) :
+    atomFew (combineFew b i j) n (i::s) c := by sorry
+theorem fuseFew (b : Times) (n i j : Nat) (s a c : Block) (d : (i::j::s).Nodup)
+    (sub : a++c ⊆ s)
+    (h : atomFew b n (i::j::s) (i::a)) (k : atomFew b n (i::j::s) (j::c)) :
+    atomFew (combineFew b i j) n (i::s) (i::(a++c)) := by sorry
+theorem shrinkFew (b : Times) (n i j : Nat) (s a : Block) (d : (i::j::s).Nodup)
+    (sub : a ⊆ s) (h : atomFew b n (i::j::s) (i::j::a)) :
+    atomFew (combineFew b i j) n (i::s) (i::a) := by sorry
+variable [NeZero n]
+def labelFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  s.map fun i => Fin.ofNat n (b i)
+def difFew (n : Nat) [NeZero n] (b : Times) (i : Nat) := dif 0 (Fin.ofNat n (b i))
+def anchorFew (n : Nat) [NeZero n] (b : Times) (i : Nat) (s : Block) :=
+  Bal (labelFew n b s) (difFew n b i)
+def freeFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  Bal (labelFew n b s) (fun _ => 0)
+def forkFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  Bal (labelFew n b s) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0)
+def validFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) :=
+  ∀ z, f z+dFlux b s x z=0
+theorem fluxFew (b : Times) (s : Block) (x : DStarts n) (g : Profile n) :
+    pairFew (dFlux b s x) g = flux x (dEnd b x) s g := by sorry
+theorem validFluxFew (b : Times) (i : Nat) (s : Block) (x : DStarts n) :
+    validFew b s (difFew n b i) x ↔
+      ∀ f, flux x (dEnd b x) s f=f (Fin.ofNat n (b i))-f 0 := by sorry
+theorem tiedFew (b : Times) (i j : Nat) (s : Block) (x : DStarts n) (d : (i::j::s).Nodup)
+    (ok : validFew b s (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x) :
+    ∃ u v : Block, s.Perm (u++v) ∧ n ∣ wtPth b (i::u) ∧
+      validFew b u (difFew n b i) x ∧ validFew b v (difFew n b j) x := by sorry
+theorem forcedFew (b : Times) (i j : Nat) (s : Block) (x : DStarts n) (d : (i::j::s).Nodup)
+    (ok : validFew b s (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x)
+    (a : Block) (at₁ : atomFew b n (i::j::s) a) (ia : i∈a) (ja : j∈a) : False := by sorry
+theorem validPermFew (b : Times) (x : DStarts n) (s t : Block)
+    (p : s.Perm t) (f : Profile n) :
+    validFew b s f x ↔ validFew b t f x := by sorry
+theorem appFluxFew (b : Times) (x : DStarts n) (s t : Block) (z : Fin n) :
+    dFlux b (s++t) x z = dFlux b s x z+dFlux b t x z := by sorry
+theorem eitherFew (b : Times) (i j : Nat) (a c r : Block) (x : DStarts n)
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r)
+    (ok : validFew b (a++c++r) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0) x) :
+    validFew b a (difFew n b i) x ∨ validFew b c (difFew n b j) x := by sorry
+open scoped Classical in
+noncomputable def flagFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) : Int :=
+  if validFew b s f x then 1 else 0
+theorem flagDepFew (b : Times) (s : Block) (f : Profile n) :
+    dDepends s (flagFew b s f) := by sorry
+theorem integralFew (b : Times) (s : Block) (d : s.Nodup) (f : Profile n) :
+    dFree n s (flagFew b s f)=Bal (labelFew n b s) f := by sorry
+theorem zeroForkFew (b : Times) (i j : Nat) (s a : Block) (d : (i::j::s).Nodup)
+    (at₁ : atomFew b n (i::j::s) a) (ia : i∈a) (ja : j∈a) :
+    forkFew n b i j s=0 := by sorry
+theorem productFew (b : Times) (a c : Block) (d : (a++c).Nodup) (f g : Profile n) :
+    dFree n (a++c) (fun x => flagFew b a f x * flagFew b c g x) =
+      Bal (labelFew n b a) f * Bal (labelFew n b c) g := by sorry
+theorem twoForkFew (b : Times) (i j : Nat) (a c : Block)
+    (d : (i::j::(a++c)).Nodup)
+    (A : atomFew b n (i::j::(a++c)) (i::a))
+    (C : atomFew b n (i::j::(a++c)) (j::c)) :
+    forkFew n b i j (a++c)=anchorFew n b i a*anchorFew n b j c := by sorry
+theorem threeForkFew (b : Times) (i j : Nat) (a c r : Block)
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r) :
+    forkFew n b i j (a++c++r)=anchorFew n b i a*anchorFew n b j (c++r) +
+      anchorFew n b j c*anchorFew n b i (a++r) -
+      anchorFew n b i a*anchorFew n b j c*freeFew n b r := by sorry
 omit [NeZero n] in
-theorem drawNamed (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps) :
-    ∀ w∈drawParts ps, ∃ z, dSame t w z ∧ z.2∈w := by sorry
+theorem balPermFew (s t : List (Fin n)) (p : s.Perm t) (f : Profile n) : Bal s f=Bal t f := by sorry
+theorem freePermFew (b : Times) (s t : Block) (p : s.Perm t) :
+    freeFew n b s=freeFew n b t := by sorry
+theorem freeAnchorFew (b : Times) (i : Nat) (s : Block) :
+    freeFew n b (i::s)=(n:Int)*anchorFew n b i s := by sorry
+theorem atomAnchorFew (b : Times) (l : Block) (i : Nat) (s : Block)
+    (A : atomFew b n l (i::s)) (d : (i::s).Nodup) (sub : i::s ⊆ l) :
+    anchorFew n b i s=factorial s.length := by sorry
+theorem atomFreeFew (b : Times) (l a : Block) (A : atomFew b n l a)
+    (d : a.Nodup) (sub : a ⊆ l) (ne : a≠[]) :
+    freeFew n b a=(n:Int)*cycPth a.length := by sorry
+def branchFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  diffB (labelFew n b s) (difFew n b i) (Fin.ofNat n (b j))
+theorem branchEvalFew (b : Times) (i j : Nat) (s : Block) (d : (i::j::s).Nodup) :
+    branchFew n b i j s=anchorFew n (combineFew b i j) i s-forkFew n b i j s := by sorry
+theorem removeMapFew (u : Block) (b : Times) (f : Nat → Block → Int) :
+    dRemove (u.map b) f=dRemove u (fun i s => f (b i) (s.map b)) := by sorry
+theorem removeAppFew (a c : Block) (f : Nat → Block → Int) :
+    dRemove (a++c) f=dRemove a (fun i s => f i (s++c)) +
+      dRemove c (fun i s => f i (a++s)) := by sorry
+theorem recurrenceFew (b : Times) (i : Nat) (u : Block) (nz : ¬ n ∣ b i) :
+    anchorFew n b i u=dRemove u (branchFew n b i) := by sorry
 omit [NeZero n] in
-theorem drawNamed_partition (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps) :
-    drawPartition u (drawParts ps) t := by sorry
-theorem drawPartition_map (u : Block) (l : Blocks) (t : Nat → V) (f : V → W)
-    (p : u.Perm l.flatten) (a : drawPartition u l t)
-    (inj : ∀ i∈u, ∀ j∈u, f (t i)=f (t j) → t i=t j) :
-    drawPartition u l (f ∘ t) := by sorry
-def drawSizes {ds : DShape} (l : Blocks) (t : Nat → DVert ds) :=
-  ∀ w∈l, ∀ i∈w, (t i).val.1.length=w.length
-theorem drawPartition_size (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (l : Blocks) (p : u.Perm l.flatten)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (hh : dInc ds Prod.snd h)
-    (a : drawPartition u l t) : drawSizes l t := by sorry
-theorem drawSize_partition (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (du : u.Nodup) (l : Blocks) (p : u.Perm l.flatten)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t)
-    (same : ∀ w∈l, ∀ i∈w, ∀ j∈w, t i=t j) (sizes : drawSizes l t) :
-    drawPartition u l t := by sorry
-theorem drawInterior {ds : DShape} (t : Nat → DVert ds) (a : Block) :
-    marksPth t rMark a=[] ↔ ∀ i∈a, (t i).val.1.length<2 := by sorry
-theorem drawChain_sizes (u : Block) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (x y : DVert ds) (ps : PairsPth)
-    (q : chainPth t h rMark y x ps) (lim : ∀ v : DVert ds, v.val.1.length ≤ 2) :
-    drawSizes (drawParts ps) t ∧
-      ∀ w∈drawParts ps, ∀ i∈w, ∀ j∈w, t i=t j := by sorry
-theorem drawChain_partition (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t h : Nat → DVert ds) (ht : dInc ds Prod.fst t) (x : DVert ds)
-    (q : chainPth t h rMark x x ps) (lim : ∀ v : DVert ds, v.val.1.length≤2) :
-    drawPartition u (drawParts ps) t := by sorry
+theorem headNonzeroFew (b : Times) (i : Nat) (s t : Block)
+    (d : (i::(s++t)).Nodup) (A : atomFew b n (i::(s++t)) (i::s)) (ne : s≠[]) :
+    ¬ n ∣ b i := by sorry
+def twoNumFew (n x y : Nat) : Int :=
+  (cycPth (x+y):Int) + ((n:Int)-(x:Int)*y)*cycPth x*cycPth y
 omit [NeZero n] in
-theorem drawChain_lift (ds : DShape) (ps : PairsPth) (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[])
-    (t h : Nat → SitePth n) (x y : SitePth n) (d : drawnPth t h y x ps)
-    (f : SitePth n → DVert ds) (sizes : drawSizes (drawParts ps) (f ∘ t)) :
-    chainPth (f ∘ t) (f ∘ h) rMark (f y) (f x) ps := by sorry
-theorem drawChain_tour (t h : Nat → V) (p : V → Bool) (x y : V)
-    (ps : PairsPth) (q : chainPth t h p y x ps) :
-    traceWalk t h x (leftPth ps) y ∧ traceWalk t h x (rightPth ps) y := by sorry
-theorem drawPaired_unique (u : Block) (ps : PairsPth) (du : u.Nodup)
-    (perm : u.Perm (bothPth ps)) (ds es : DShape)
-    (hd : ds∈dShapes u.length u u) (he : es∈dShapes u.length u u)
-    (d : rDraw ds ps) (e : rDraw es ps)
-    (ld : ∀ v : DVert ds, v.val.1.length≤2) (le : ∀ v : DVert es, v.val.1.length≤2) : ds=es := by sorry
-theorem drawSize_count (d : Nat → Nat) (l : Blocks)
-    (ok : ∀ w∈l, ∀ i∈w, d i=w.length) (k : Nat) :
-    (l.flatten.map d).count k = k * (l.map List.length).count k := by sorry
-theorem drawSize_perm (d : Nat → Nat) (l r : Blocks) (p : l.flatten.Perm r.flatten)
-    (kl : ∀ w∈l, w≠[]) (kr : ∀ w∈r, w≠[])
-    (hl : ∀ w∈l, ∀ i∈w, d i=w.length) (hr : ∀ w∈r, ∀ i∈w, d i=w.length) :
-    (l.map List.length).Perm (r.map List.length) := by sorry
-theorem drawSizes_weight (u : Block) (ps : PairsPth) (perm : u.Perm (bothPth ps))
-    (ne : ∀ d∈ps, d.1≠[] ∧ d.2≠[]) (ds : DShape) (hd : ds∈dShapes u.length u u)
-    (t : Nat → DVert ds) (ht : dInc ds Prod.fst t) (sizes : drawSizes (drawParts ps) t) :
-    dProd ds=(-1:Int)^ps.length := by sorry
-theorem drawPaired_weight (u : Block) (ps : PairsPth) (perm : u.Perm (bothPth ps))
-    (ds : DShape) (hd : ds∈dShapes u.length u u) (d : rDraw ds ps)
-    (lim : ∀ v : DVert ds, v.val.1.length≤2) : dProd ds=(-1:Int)^ps.length := by sorry
-theorem drawPaired_words (b : Times) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (a c : Block) (ps : PairsPth)
-    (perm : u.Perm (bothPth ((a,c)::ps))) (ne : ∀ d∈(a,c)::ps, d.1≠[] ∧ d.2≠[])
-    (red : wtPth b c=wtPth b a+n) (blue : bluePth b ps) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      rDraw ds ((a,c)::ps) ∧ dProd ds=(-1:Int)^((a,c)::ps).length := by sorry
-theorem drawPaired (b : Times) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (ps : PairsPth) (code : rCode b n u ps) :
-    ∃ ds∈dShapes u.length u u, dConn u ds ∧ dOK n b ds ∧
-      rDraw ds ps ∧ dProd ds=(-1:Int)^ps.length := by sorry
+theorem twoStepFew (x y : Nat) (hx : 0<x) :
+    (x:Int)*twoNumFew n x y +
+      (y:Int)*((cycPth (x+y):Int)-(factorial x:Int)*cycPth y)=twoNumFew n (x+1) y := by sorry
+theorem twoCountFew (b : Times) (i : Nat) (a c : Block) (nc : c≠[])
+    (d : (i::(a++c)).Nodup)
+    (A : atomFew b n (i::(a++c)) (i::a)) (C : atomFew b n (i::(a++c)) c) :
+    anchorFew n b i (a++c)=twoNumFew n (a.length+1) c.length := by sorry
+theorem atomOfFew (b : Times) (l a : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (at₁ : atomicFew b n l) (da : a.Nodup)
+    (ha : a ⊆ l) (wa : wtPth b a=n) : atomFew b n l a := by sorry
+theorem twoFreeFew (b : Times) (a c : Block) (na : a≠[]) (nc : c≠[])
+    (d : (a++c).Nodup) (A : atomFew b n (a++c) a) (C : atomFew b n (a++c) c) :
+    freeFew n b (a++c)=(n:Int)*twoNumFew n a.length c.length := by sorry
+theorem anchoredFew (b : Times) (l : Block) (a : Nat) (as : Block)
+    (m : a + as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1]) :
+    freeFew n b l=(n:Int)*placements as (arc (0:Fin n) a) := by sorry
+theorem singletonAtomsFew (b : Times) (l a c : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (p : l.Perm (a++c)) (q : familyFew b n l=[a]) :
+    atomFew b n l a ∧ atomFew b n l c := by sorry
+theorem placementsOneFew (b : Times) (l u : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (a : Nat) (as : Block) (m : a+as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1])
+    (q : familyFew b n l=[u]) :
+    placements as (arc (0:Fin n) a) = (factorial (as.length+1):Int) +
+      ((n:Int)-(u.length:Int)*(↑(l.length-u.length) : Int)) *
+      factorial (u.length-1) * factorial (l.length-u.length-1) := by sorry
+def threeNumFew (n x y z : Nat) : Int :=
+  (cycPth (x+y+z):Int) +
+  ((n:Int)-(x:Int)*(y+z))*cycPth x*cycPth (y+z) +
+  ((n:Int)-(y:Int)*(z+x))*cycPth y*cycPth (z+x) +
+  ((n:Int)-(z:Int)*(x+y))*cycPth z*cycPth (x+y) +
+  extraFew n (x+y+z) x y z
+def acrossFew (n x y z : Nat) : Int :=
+  twoNumFew n (x+y) z - ((factorial x:Int)*twoNumFew n y z +
+    (cycPth y:Int)*twoNumFew n (x+1) z -
+    (factorial x:Int)*cycPth y*((n:Int)*cycPth z))
+omit [NeZero n] in
+theorem threeStepFew (x y z : Nat) (hx : 0<x) (hy : 0<y) (hz : 0<z) :
+    (x:Int)*threeNumFew n x y z + (y:Int)*acrossFew n x y z +
+      (z:Int)*acrossFew n x z y = threeNumFew n (x+1) y z := by sorry
+omit [NeZero n] in
+theorem threeBaseFew (y z : Nat) (hy : 0<y) (hz : 0<z) :
+    (n:Int)*twoNumFew n y z = threeNumFew n 1 y z := by sorry
+theorem acrossValueFew (b : Times) (i j : Nat) (a c r : Block) (nr : r≠[])
+    (d : (i::j::(a++c++r)).Nodup)
+    (A : atomFew b n (i::j::(a++c++r)) (i::a))
+    (C : atomFew b n (i::j::(a++c++r)) (j::c))
+    (R : atomFew b n (i::j::(a++c++r)) r) :
+    branchFew n b i j (a++c++r)=acrossFew n a.length (c.length+1) r.length := by sorry
+theorem acrossBranchFew (b : Times) (i : Nat) (a c r : Block) (nr : r≠[])
+    (d : (i::(a++c++r)).Nodup) (A : atomFew b n (i::(a++c++r)) (i::a))
+    (C : atomFew b n (i::(a++c++r)) c) (R : atomFew b n (i::(a++c++r)) r)
+    (j : Nat) (s : Block) (p : c.Perm (j::s)) :
+    branchFew n b i j (a++s++r)=acrossFew n a.length c.length r.length := by sorry
+theorem threeCountFew (b : Times) (i : Nat) (a c r : Block) (nc : c≠[]) (nr : r≠[])
+    (d : (i::(a++c++r)).Nodup) (A : atomFew b n (i::(a++c++r)) (i::a))
+    (C : atomFew b n (i::(a++c++r)) c) (R : atomFew b n (i::(a++c++r)) r) :
+    anchorFew n b i (a++c++r)=threeNumFew n (a.length+1) c.length r.length := by sorry
+theorem threeFreeFew (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length≤3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    freeFew n b l=(n:Int)*threeNumFew n a.length c.length r.length := by sorry
+omit [NeZero n] in
+theorem threeEvalFew (l a c r : Block) (p : l.Perm (a++c++r))
+    (ha : 0<a.length) (hc : 0<c.length) (hr : 0<r.length) :
+    threeNumFew n a.length c.length r.length = polynomialFew n l a c r := by sorry
+theorem placementsThreeFew (b : Times) (l a c r : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (few : (familyFew b n l).length≤3)
+    (p : l.Perm (a++c++r)) (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n)
+    (x : Nat) (xs : Block) (m : x+xs.sum=2*n+1) (labels : l.map b=(x::xs)++[n-1]) :
+    placements xs (arc (0:Fin n) x) = basicPth n l (splitsFew l (familyFew b n l)) +
+      extraFew n l.length a.length c.length r.length := by sorry
+theorem placementsExampleFew :
+    placements [2,4,4,6] (arc (0:Fin 8) 1) = 144 := by sorry
+omit [NeZero n] in
+theorem noPairsFew (b : Times) (l a c : Block)
+    (p : l.Perm (a++c)) (wa : wtPth b a=n) (no : noTriplePth b n l) :
+    dPairs n b c=[] := by sorry
+omit [NeZero n] in
+theorem noQuadFew (b : Times) (l : Block) (no : noTriplePth b n l) : dQuad n b l=0 := by sorry
+theorem complementHFew (b : Times) (l a c : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (mass : wtPth b l=3*n) (p : l.Perm (a++c)) (wa : wtPth b a=n)
+    (no : noTriplePth b n l) : dH n b c = dC c := by sorry
+theorem noTripleCoefficientsFew (b : Times) (l : Block) (dl : l.Nodup) (pos : ∀ i, 0<b i)
+    (a : Nat) (as : Block) (m : a+as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1])
+    (no : noTriplePth b n l) :
+    placements as (arc (0:Fin n) a) = dH n b l + (n:Int)*tot (dFirst l)
+      (fun p => if (p.1.map b).sum=n ∨ (p.2.map b).sum=n then dC p.1*dC p.2 else 0) := by sorry
 end Circle
