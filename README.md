@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-The exact expansion in unordered pairings, its signs, multiplicities and the two bounds on order.
+The second order term as a sum over crossing pairs, and the formula for at most three splits.
 
-This proof unit covers the named theorems of PairSum. The source includes
+This proof unit covers the named theorems of PairCross, FewFinish. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.

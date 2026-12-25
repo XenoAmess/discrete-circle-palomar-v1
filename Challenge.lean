@@ -462,6 +462,107 @@ variable {m : Nat} [NeZero m]
 def dLengths (l : Block) : Times := fun i => l[i]?.getD 1
 end Circle
 namespace Circle
+variable {n : Nat} {V : Type}
+def familyFew (b : Times) (n : Nat) (l : Block) : Blocks :=
+  ((cuts l).map Prod.fst).filter fun a => decide (wtPth b a=n)
+def atomicFew (b : Times) (n : Nat) (l : Block) :=
+  ∀ a c : Block, a.Nodup → c.Nodup → a ⊆ l → c ⊆ l →
+    wtPth b a=n → wtPth b c=n → ∀ i, i∈a → i∈c → a.Perm c
+def loopFew (t h : Nat → V) (a : Block) := ∃ x, traceWalk t h x a x
+def meetsFew (t : Nat → V) (a c : Block) (x : V) := x∈a.map t ∧ x∈c.map t
+def touchFew (t : Nat → V) (a c : Block) := ∃ x, meetsFew t a c x
+def centralFew (t : Nat → V) (a c d : Block) :=
+  (∃ x y, meetsFew t a c x ∧ meetsFew t a d y ∧ x≠y) ∧ ¬touchFew t c d
+def shapesFew (t : Nat → V) (a c d : Block) :=
+  (∃ x, x∈a.map t ∧ x∈c.map t ∧ x∈d.map t) ∨
+  centralFew t a c d ∨ centralFew t c d a ∨ centralFew t d a c
+def doubleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c, l.Perm (a++c) ∧ simplePth t h a ∧ simplePth t h c ∧
+    wtPth b a=n ∧ ∃ x, meetsFew t a c x ∧ ∀ y, meetsFew t a c y → x=y
+def tripleLoopFew (t h : Nat → V) (b : Times) (n : Nat) (l : Block) :=
+  ∃ a c d, l.Perm (a++c++d) ∧ simplePth t h a ∧ simplePth t h c ∧ simplePth t h d ∧
+    wtPth b a=n ∧ wtPth b c=n ∧ wtPth b d=n ∧ shapesFew t a c d
+def splitsFew (l : Block) (F : Blocks) : PairsPth :=
+  F.map fun a => (a,outsidePth l a)
+def pairsFew : Blocks → PairsPth
+  | [] => []
+  | a::F => (F.map fun c => (a,c)) ++ pairsFew F
+def legsFew (l : Block) (p : PairPth) : PairPth × PairsPth :=
+  ((insidePth p.1 p.2,outsidePth l (p.1++p.2)),
+   [(outsidePth p.1 p.2,outsidePth p.2 p.1)])
+def crossingSumFew (l : Block) (F : Blocks) :=
+  tot (pairsFew F) fun p =>
+    (factorial (insidePth p.1 p.2).length : Int) * factorial (outsidePth p.1 p.2).length *
+      factorial (outsidePth p.2 p.1).length * factorial (outsidePth l (p.1++p.2)).length
+def pairedSumFew (n : Nat) (l : Block) (F : Blocks) :=
+  (cycPth l.length:Int) + tot (splitsFew l F) (splitTermPth n) +
+    tot (splitsFew l F) (fun p => signedWordsPth p []) +
+    tot ((pairsFew F).map (legsFew l)) (fun p => signedWordsPth p.1 p.2)
+def centralCodesFew (a c d : Block) :=
+  (wordsPth [a,c,d]).flatMap fun w => (List.range (a.length-1)).map (w,·)
+def commonSumFew (a c d : Block) := tot (wordsPth [a,c,d]) (fun _ => (4:Int))
+def centralSumFew (a c d : Block) := tot (centralCodesFew a c d) (fun _ => (1:Int))
+def allThreeFew (a c d : Block) := commonSumFew a c d +
+  centralSumFew a c d + centralSumFew c d a + centralSumFew d a c
+def cycleSumFew (l : Block) : Int := factorial (l.length-1)
+def unionSumFew (a c : Block) := cycleSumFew (a++c) + signedWordsPth (a,c) []
+def polynomialFew (n : Nat) (l a c d : Block) :=
+  cycleSumFew l + signedWordsPth (a,c++d) [] + signedWordsPth (c,d++a) [] +
+    signedWordsPth (d,a++c) [] + allThreeFew a c d +
+    (n:Int) * (cycleSumFew a * unionSumFew c d + cycleSumFew c * unionSumFew d a +
+      cycleSumFew d * unionSumFew a c) +
+    (n:Int)^2 * cycleSumFew a * cycleSumFew c * cycleSumFew d
+def extraFew (n m x y z : Nat) :=
+  (factorial (x-1):Int) * factorial (y-1) * factorial (z-1) *
+    ((n:Int)^2 - (n:Int)*((x:Int)*y + (y:Int)*z + (z:Int)*x) +
+      ((m:Int)+1)*x*y*z)
+def lengthsFew : Times
+  | 0 => 1
+  | 1 => 2
+  | 2 => 4
+  | 3 => 4
+  | 4 => 6
+  | _ => 7
+def endsFew [NeZero n] (e : Fin n × Nat) := e.1 + Fin.ofNat n e.2
+def pairFew (g f : Profile n) := S fun z => g z * f z
+def primitiveFew (n : Nat) (l : Block) :=
+  ∀ a c : Block, l.Perm (a++c) → a≠[] → c≠[] → ¬n ∣ a.sum
+def atomFew (b : Times) (n : Nat) (l a : Block) :=
+  n ∣ wtPth b a ∧ ∀ u : Block, u.Nodup → u ⊆ l → n ∣ wtPth b u →
+    ∀ i∈a, i∈u → a ⊆ u
+def combineFew (b : Times) (i j : Nat) : Times := fun x =>
+  if x=i then b i+b j else b x
+variable [NeZero n]
+def labelFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  s.map fun i => Fin.ofNat n (b i)
+def difFew (n : Nat) [NeZero n] (b : Times) (i : Nat) := dif 0 (Fin.ofNat n (b i))
+def anchorFew (n : Nat) [NeZero n] (b : Times) (i : Nat) (s : Block) :=
+  Bal (labelFew n b s) (difFew n b i)
+def freeFew (n : Nat) [NeZero n] (b : Times) (s : Block) :=
+  Bal (labelFew n b s) (fun _ => 0)
+def forkFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  Bal (labelFew n b s) (stepD (difFew n b i) (Fin.ofNat n (b j)) 0)
+def validFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) :=
+  ∀ z, f z+dFlux b s x z=0
+open scoped Classical in
+noncomputable def flagFew (b : Times) (s : Block) (f : Profile n) (x : DStarts n) : Int :=
+  if validFew b s f x then 1 else 0
+def branchFew (n : Nat) [NeZero n] (b : Times) (i j : Nat) (s : Block) :=
+  diffB (labelFew n b s) (difFew n b i) (Fin.ofNat n (b j))
+def twoNumFew (n x y : Nat) : Int :=
+  (cycPth (x+y):Int) + ((n:Int)-(x:Int)*y)*cycPth x*cycPth y
+def threeNumFew (n x y z : Nat) : Int :=
+  (cycPth (x+y+z):Int) +
+  ((n:Int)-(x:Int)*(y+z))*cycPth x*cycPth (y+z) +
+  ((n:Int)-(y:Int)*(z+x))*cycPth y*cycPth (z+x) +
+  ((n:Int)-(z:Int)*(x+y))*cycPth z*cycPth (x+y) +
+  extraFew n (x+y+z) x y z
+def acrossFew (n x y z : Nat) : Int :=
+  twoNumFew n (x+y) z - ((factorial x:Int)*twoNumFew n y z +
+    (cycPth y:Int)*twoNumFew n (x+1) z -
+    (factorial x:Int)*cycPth y*((n:Int)*cycPth z))
+end Circle
+namespace Circle
 variable {V : Type} {n : Nat}
 def rMark {ds : DShape} (x : DVert ds) := decide (2≤x.val.1.length)
 def rDraw (ds : DShape) (ps : PairsPth) :=
@@ -498,142 +599,38 @@ def pNorm (d : PairPth) : PairPth := (d.1.mergeSort,d.2.mergeSort)
 def pLe (d e : PairPth) := decide ([d.1,d.2] ≤ [e.1,e.2])
 def pKey (d : PairPth) (ps : PairsPth) : PDatum :=
   (pNorm d,(ps.map pNorm).mergeSort pLe)
-theorem pSortEq {α : Type} [LE α] [Std.IsLinearOrder α] [DecidableLE α] (x y : List α) :
-    x.mergeSort = y.mergeSort ↔ x.Perm y := by sorry
-theorem pNormEq (d e : PairPth) :
-    pNorm d=pNorm e ↔ d.1.Perm e.1 ∧ d.2.Perm e.2 := by sorry
-theorem pNormSelf (d : PairPth) : pNorm (pNorm d) = pNorm d := by sorry
-theorem pKeyEq (d e : PairPth) (ps qs : PairsPth) :
-    pKey d ps=pKey e qs ↔ pNorm d=pNorm e ∧ (ps.map pNorm).Perm (qs.map pNorm) := by sorry
-theorem pKeySelf (d : PairPth) (ps : PairsPth) :
-    pKey (pKey d ps).1 (pKey d ps).2 = pKey d ps := by sorry
-theorem pBothFlat (ps : PairsPth) :
-    bothPth ps = ps.flatMap (fun d => d.1++d.2) := by sorry
-theorem pBothPerm (ps qs : PairsPth) (h : ps.Perm qs) : (bothPth ps).Perm (bothPth qs) := by sorry
-theorem pBothNorm (ps : PairsPth) : (bothPth ps).Perm (bothPth (ps.map pNorm)) := by sorry
-theorem pTransfer (b : Times) (n : Nat) (u : Block) (d e : PairPth) (ps qs : PairsPth)
-    (key : pKey d ps=pKey e qs) (h : rCode b n u (d::ps)) : rCode b n u (e::qs) := by sorry
 def pOrders : Nat → PairsPth → List PairsPth
   | 0, _ => [[]]
   | k+1, ps => ps.flatMap fun d => (pOrders k (ps.erase d)).map (d :: ·)
-theorem pOrdersMem (k : Nat) (ps qs : PairsPth) (e : ps.length=k) :
-    qs ∈ pOrders k ps ↔ qs.Perm ps := by sorry
-theorem pOrdersFacts (k : Nat) (ps : PairsPth) (e : ps.length=k) (d : ps.Nodup) :
-    (pOrders k ps).Nodup ∧ (pOrders k ps).length=factorial k := by sorry
 def pWords : PairsPth → List PairsPth
   | [] => [[]]
   | d::ps => (ordersPth d.1.length d.1).flatMap fun a =>
       (ordersPth d.2.length d.2).flatMap fun c => (pWords ps).map ((a,c) :: ·)
-theorem pWordsMem (ps qs : PairsPth) :
-    qs ∈ pWords ps ↔ qs.map pNorm=ps.map pNorm := by sorry
 def pMass (ps : PairsPth) := weightPth (ps.flatMap fun d => [d.1,d.2])
-theorem pWordsFacts (ps : PairsPth) (d : (bothPth ps).Nodup) :
-    (pWords ps).Nodup ∧ (pWords ps).length=pMass ps := by sorry
-theorem pMassPerm (ps qs : PairsPth) (h : ps.Perm qs) : pMass ps=pMass qs := by sorry
 def pExpand (d : PairPth) (ps : PairsPth) :=
   (pOrders ps.length ps).flatMap fun qs => pWords (d::qs)
-theorem pExpandMem (d e : PairPth) (ps qs : PairsPth) :
-    e::qs ∈ pExpand d ps ↔ pKey e qs=pKey d ps := by sorry
-theorem pExpandCons (d : PairPth) (ps xs : PairsPth) (h : xs∈pExpand d ps) :
-    ∃ e qs, xs=e::qs ∧ pKey e qs=pKey d ps := by sorry
-theorem pTailNodup (ps : PairsPth) (d : (bothPth ps).Nodup)
-    (ne : ∀ e∈ps, e.1≠[]) : ps.Nodup := by sorry
-theorem pOrderedFix (ps qs : PairsPth) (fix : ps.map pNorm=ps) (p : qs.Perm ps) :
-    qs.map pNorm=qs := by sorry
-theorem pExpandFacts (d : PairPth) (ps : PairsPth) (nd : (bothPth (d::ps)).Nodup)
-    (ne : ∀ e∈ps, e.1≠[]) (fix : ps.map pNorm=ps) :
-    (pExpand d ps).Nodup ∧ (pExpand d ps).length=(codesPth d ps).length := by sorry
 def pReps {α : Type} [DecidableEq α] : List α → List α
   | [] => []
   | a::l => if a∈l then pReps l else a::pReps l
-theorem pRepsMem {α : Type} [DecidableEq α] (l : List α) (a : α) :
-    a∈pReps l ↔ a∈l := by sorry
-theorem pRepsNd {α : Type} [DecidableEq α] (l : List α) : (pReps l).Nodup := by sorry
 def pLists {α : Type} (l : List α) : Nat → List (List α)
   | 0 => [[]]
   | k+1 => [] :: l.flatMap (fun i => (pLists l k).map (i::·))
-theorem pListsMem {α : Type} (l : List α) (k : Nat) (v : List α)
-    (sz : v.length≤k) (sub : v ⊆ l) : v ∈ pLists l k := by sorry
 def pCandidates (u : Block) : List PDatum :=
   let v := pLists u u.length
   let p := v.flatMap fun i => v.map (i,·)
   p.flatMap fun d => (pLists p u.length).map (d,·)
-theorem pCandidate (b : Times) (n : Nat) (u : Block) (d : PairPth) (ps : PairsPth)
-    (c : rCode b n u (d::ps)) : (d,ps) ∈ pCandidates u := by sorry
 def pSplits (b : Times) (n : Nat) (u : Block) :=
   (cuts u).filter fun p => (p.1.map b).sum == n
 open scoped Classical in
 noncomputable def pHigher (b : Times) (n : Nat) (u : Block) :=
   pReps ((pCandidates u).filter fun p =>
     decide (p.2≠[] ∧ pKey p.1 p.2=p ∧ rCode b n u (p.1::p.2)))
-open scoped Classical in
-theorem pHigherMem (b : Times) (n : Nat) (u : Block) (p : PDatum) :
-    p∈pHigher b n u ↔ p.2≠[] ∧ pKey p.1 p.2=p ∧ rCode b n u (p.1::p.2) := by sorry
 def pSingleton (d : PairPth) : PDatum := (d,[])
 noncomputable def pBuckets (b : Times) (n : Nat) (u : Block) :=
   (pSplits b n u).map pSingleton ++ pHigher b n u
-theorem pBucketMem (b : Times) (n : Nat) (u : Block) (p : PDatum) :
-    p∈pBuckets b n u ↔
-      (p.2=[] ∧ p.1∈pSplits b n u) ∨ (p.2≠[] ∧ pKey p.1 p.2=p ∧ rCode b n u (p.1::p.2)) := by sorry
-theorem pBucketNd (b : Times) (n : Nat) (u : Block) (du : u.Nodup) :
-    (pBuckets b n u).Nodup := by sorry
-theorem pCutUnique (u : Block) (du : u.Nodup) (x y : PairPth)
-    (hx : x∈cuts u) (hy : y∈cuts u) (v : x.1.Perm y.1) : x=y := by sorry
-theorem pBucketUnique (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (x y : PDatum) (hx : x∈pBuckets b n u) (hy : y∈pBuckets b n u)
-    (k : pKey x.1 x.2=pKey y.1 y.2) : x=y := by sorry
-theorem pSplitWeights (b : Times) (n : Nat) (u : Block) (mass : wtPth b u=3*n)
-    (d : PairPth) (h : d∈pSplits b n u) :
-    u.Perm (d.1++d.2) ∧ wtPth b d.1=n ∧ wtPth b d.2=2*n := by sorry
-theorem pBucketCode (b : Times) (n : Nat) (hn : 0<n) (u : Block) (mass : wtPth b u=3*n)
-    (p : PDatum) (h : p∈pBuckets b n u) :
-    rCode b n u (p.1::p.2) ∧ p.2.map pNorm=p.2 := by sorry
-theorem pBucketCover (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (ps : PairsPth) (c : rCode b n u ps) :
-    ∃ p∈pBuckets b n u, ps∈pExpand p.1 p.2 := by sorry
 noncomputable def pCodes (b : Times) (n : Nat) (u : Block) :=
   (pBuckets b n u).flatMap fun p => pExpand p.1 p.2
-theorem pCodesMem (b : Times) (n : Nat) (hn : 0<n) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (ps : PairsPth) :
-    ps∈pCodes b n u ↔ rCode b n u ps := by sorry
-theorem pBucketFacts (b : Times) (n : Nat) (hn : 0<n) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (p : PDatum) (h : p∈pBuckets b n u) :
-    (pExpand p.1 p.2).Nodup ∧ (pExpand p.1 p.2).length=(codesPth p.1 p.2).length := by sorry
-theorem pCodesNd (b : Times) (n : Nat) (hn : 0<n) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) : (pCodes b n u).Nodup := by sorry
-theorem pConst {α : Type} (l : List α) (c : Int) : tot l (fun _ => c) = c*l.length := by sorry
-theorem pSigns (b : Times) (n : Nat) (hn : 0<n) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) :
-    tot (pCodes b n u) (fun ps => (-1:Int)^ps.length) =
-      tot (pSplits b n u) (fun a => signedWordsPth a []) +
-      tot (pHigher b n u) (fun d => signedWordsPth d.1 d.2) := by sorry
-theorem pOrderBounds (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (p : PDatum) (hp : p∈pHigher b n u) :
-    2 ≤ p.2.length+1 ∧ 2*(p.2.length+1)≤u.length ∧ 2^p.2.length≤(pSplits b n u).length := by sorry
-open scoped Classical in
-theorem pDouble {α β : Type} (rows : List α) (cols : List β) (f : α → Int) (g : β → Int)
-    (ok : α → Prop) [∀ x, Decidable (ok x)] (R : α → β → Prop) (dr : rows.Nodup) (dc : cols.Nodup)
-    (ex : ∀ x∈rows, ok x → ∃ y∈cols, R x y)
-    (inj : ∀ x∈rows, ok x → ∀ y∈cols, ∀ z∈cols, R x y → R x z → y=z)
-    (rev : ∀ y∈cols, ∃ x∈rows, ok x ∧ R x y ∧ f x=g y)
-    (uniq : ∀ y∈cols, ∀ x∈rows, ∀ z∈rows, ok x → ok z → R x y → R z y → x=z) :
-    tot rows (fun x => if ok x then f x else 0) = tot cols g := by sorry
 variable {n : Nat} [NeZero n]
-theorem pSimpleSum (b : Times) (a : Nat) (u : Block) (du : (a::u).Nodup)
-    (zero : n∣((a::u).map b).sum)
-    (simple : ∀ ds∈dShapes (a::u).length (a::u) (a::u), dConn (a::u) ds → dOK n b ds →
-      ∃ w, w.Perm u ∧ rSimple ds (a::w)) :
-    dH n b (a::u) = dC (a::u) := by sorry
-theorem pComplement (b : Times) (u : Block) (du : u.Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b u=3*n) (no : noTriplePth b n u)
-    (d : PairPth) (h : d∈pSplits b n u) :
-    dH n b d.2 = dC d.2 := by sorry
-theorem pLinear (b : Times) (u : Block) (du : u.Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b u=3*n) (no : noTriplePth b n u) :
-    (n:Int)*dLinear n b u=tot (pSplits b n u) (splitTermPth n) := by sorry
-omit [NeZero n] in
-theorem pNoQuad (b : Times) (u : Block) (no : noTriplePth b n u) :
-    dTriples n b u=[] ∧ dQuad n b u=0 := by sorry
 abbrev PIndex := Sum Block PairsPth
 def pSign : PIndex → Int
   | .inl _ => 1
@@ -643,72 +640,12 @@ def pMatch (a : Nat) (ds : DShape) : PIndex → Prop
   | .inr ps => rDraw ds ps
 noncomputable def pIndices (b : Times) (n a : Nat) (u : Block) : List PIndex :=
   (ordersPth u.length u).map Sum.inl ++ (pCodes b n (a::u)).map Sum.inr
-omit [NeZero n] in
-theorem pIndexSimple (b : Times) (n a : Nat) (u w : Block) :
-    Sum.inl w∈pIndices b n a u ↔ w.Perm u := by sorry
-omit [NeZero n] in
-theorem pIndexPair (b : Times) (n a : Nat) (hn : 0<n) (u : Block) (du : (a::u).Nodup)
-    (mass : wtPth b (a::u)=3*n) (ps : PairsPth) :
-    Sum.inr ps∈pIndices b n a u ↔ rCode b n (a::u) ps := by sorry
-omit [NeZero n] in
-theorem pIndexNd (b : Times) (n a : Nat) (hn : 0<n) (u : Block) (du : (a::u).Nodup)
-    (mass : wtPth b (a::u)=3*n) : (pIndices b n a u).Nodup := by sorry
-omit [NeZero n] in
-theorem pIndexValue (b : Times) (n a : Nat) (hn : 0<n) (u : Block) (du : (a::u).Nodup)
-    (mass : wtPth b (a::u)=3*n) :
-    tot (pIndices b n a u) pSign =
-      dC (a::u) + (tot (pSplits b n (a::u)) (fun d => signedWordsPth d []) +
-      tot (pHigher b n (a::u)) (fun d => signedWordsPth d.1 d.2)) := by sorry
-theorem pMatchUnique (b : Times) (a : Nat) (u : Block) (ds : DShape)
-    (hd : ds∈dShapes (a::u).length (a::u) (a::u)) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b (a::u)=3*n) (no : noTriplePth b n (a::u))
-    (conn : dConn (a::u) ds) (ok : dOK n b ds)
-    (i j : PIndex) (hi : i∈pIndices b n a u) (hj : j∈pIndices b n a u)
-    (mi : pMatch a ds i) (mj : pMatch a ds j) : i=j := by sorry
-theorem pDiagramSum (b : Times) (a : Nat) (u : Block) (du : (a::u).Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b (a::u)=3*n) (no : noTriplePth b n (a::u)) :
-    dH n b (a::u) = tot (pIndices b n a u) pSign := by sorry
-theorem pH (b : Times) (u : Block) (du : u.Nodup)
-    (pos : ∀ i, 0<b i) (mass : wtPth b u=3*n) (no : noTriplePth b n u) :
-    dH n b u = dC u + (tot (pSplits b n u) (fun d => signedWordsPth d []) +
-      tot (pHigher b n u) (fun d => signedWordsPth d.1 d.2)) := by sorry
-theorem pPaired (b : Times) (u : Block) (du : u.Nodup) (pos : ∀ i, 0<b i)
-    (as : List Nat) (a : Nat) (mass : a+as.sum=2*n+1)
-    (labels : u.map b = (a::as) ++ [n-1]) (no : noTriplePth b n u) :
-    placements as (arc (0 : Fin n) a) =
-      basicPth n u (pSplits b n u) + tot (pHigher b n u)
-        (fun d => (-1:Int)^(d.2.length+1) * factorial d.2.length * weightPth (blocksPth d.1 d.2)) := by sorry
-theorem pFirstCut (i : Nat) (u a c : Block) (du : (i::u).Nodup)
-    (p : (i::u).Perm (a++c)) (hi : i∈a) :
-    ∃ d∈dFirst (i::u), d.1.Perm a ∧ d.2.Perm c := by sorry
-theorem pTwoCut (b : Times) (u a c : Block) (du : u.Nodup) (p : u.Perm (a++c))
-    (wa : wtPth b a=n) (wc : wtPth b c=n) : ∃ q, q∈dPairs n b u := by sorry
-theorem pNoTriplesIff (b : Times) (u : Block) (du : u.Nodup) :
-    dTriples n b u=[] ↔ noTriplePth b n u := by sorry
 noncomputable def pLayer (b : Times) (n : Nat) (u : Block) (k : Nat) :=
   (pHigher b n u).filter (fun d => d.2.length+1 == k)
 def pRange (m : Nat) := (List.range (m+1)).filter (fun k => decide (2≤k))
 noncomputable def pOrderSum (b : Times) (n : Nat) (u : Block) :=
   tot (pRange u.length) fun k =>
     (-1:Int)^k * factorial (k-1) * tot (pLayer b n u k) (fun d => weightPth (blocksPth d.1 d.2))
-omit [NeZero n] in
-theorem pLayerBounds (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) (k : Nat) (p : pLayer b n u k≠[]) :
-    2≤k ∧ 2*k≤u.length ∧ 2^(k-1)≤(pSplits b n u).length := by sorry
-omit [NeZero n] in
-theorem pOrderGrouped (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (mass : wtPth b u=3*n) :
-    pOrderSum b n u =
-      tot (pHigher b n u) (fun d =>
-        (-1:Int)^(d.2.length+1)*factorial d.2.length*weightPth (blocksPth d.1 d.2)) := by sorry
-theorem pPairedInput (a : Nat) (as : Block) (hn : 1<n)
-    (lengths : ∀ i∈a::as, 0<i ∧ i<n) (mass : a+as.sum=2*n+1) :
-    let l := (a::as)++[n-1]
-    let b := dLengths l
-    let u := List.range l.length
-    dTriples n b u=[] →
-      placements as (arc (0 : Fin n) a) =
-        basicPth n u (pSplits b n u) + pOrderSum b n u := by sorry
 def pPartition (b : Times) (n : Nat) (u : Block) (d : PairPth) (ps : PairsPth) :=
   u.Perm (bothPth (d::ps)) ∧ (∀ e∈d::ps, e.1≠[] ∧ e.2≠[]) ∧
     wtPth b d.2=wtPth b d.1+n ∧ bluePth b ps
@@ -716,29 +653,211 @@ open scoped Classical in
 noncomputable def pOrient (d : PairPth) : PairPth :=
   if rSmall d.1 d.2 then d else (d.2,d.1)
 noncomputable def pUnordered (d : PairPth) := pNorm (pOrient d)
-theorem pSmallCongr (x y : PairPth) (a : x.1.Perm y.1) (c : x.2.Perm y.2) :
-    rSmall x.1 x.2 ↔ rSmall y.1 y.2 := by sorry
-theorem pOrientEq (x y : PairPth) (a : x.1.Perm y.1) (c : x.2.Perm y.2) :
-    pUnordered x = pUnordered y := by sorry
-theorem pOrientSwap (x : PairPth) (d : (x.1++x.2).Nodup) (i : x.1≠[]) (j : x.2≠[]) :
-    pUnordered x = pUnordered (x.2,x.1) := by sorry
-theorem pUnorderedEq (x y : PairPth) (d : (x.1++x.2).Nodup) (i : x.1≠[]) (j : x.2≠[]) :
-    pUnordered x = pUnordered y ↔
-      (x.1.Perm y.1 ∧ x.2.Perm y.2) ∨ (x.1.Perm y.2 ∧ x.2.Perm y.1) := by sorry
-theorem pOrientPerm (ps : PairsPth) :
-    (bothPth ps).Perm (bothPth (ps.map pOrient)) := by sorry
-theorem pOriented (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (d : PairPth) (ps : PairsPth) (h : pPartition b n u d ps) :
-    rCode b n u (d::ps.map pOrient) := by sorry
-theorem pLayerClass (b : Times) (n : Nat) (u : Block) (du : u.Nodup)
-    (d : PairPth) (ps : PairsPth) (h : pPartition b n u d ps) (size : ps≠[]) :
-    let p := pKey d (ps.map pOrient)
-    p∈pLayer b n u (ps.length+1) ∧
-      ∀ q∈pHigher b n u, q=p ↔ pNorm q.1=pNorm d ∧
-        (q.2.map pUnordered).Perm (ps.map pUnordered) := by sorry
-theorem pNormWeight (ps : PairsPth) : pMass (ps.map pNorm) = pMass ps := by sorry
-theorem pOrientWeight (ps : PairsPth) : pMass (ps.map pOrient) = pMass ps := by sorry
-theorem pLayerWeight (d : PairPth) (ps : PairsPth) :
-    let p := pKey d (ps.map pOrient)
-    weightPth (blocksPth p.1 p.2) = weightPth (blocksPth d ps) := by sorry
+end Circle
+namespace Circle
+variable {n : Nat}
+def xCoefficient (d : PDatum) :=
+  (-1:Int)^(d.2.length+1) * factorial d.2.length * weightPth (blocksPth d.1 d.2)
+def xOrderTwo (d : PDatum) := decide (d.2.length=1)
+noncomputable def xSecond (b : Times) (n : Nat) (l : Block) :=
+  (pHigher b n l).filter xOrderTwo
+open scoped Classical in
+noncomputable def xOrient (u v : Block) : PairPth :=
+  if rSmall u v then (u,v) else (v,u)
+noncomputable def xKey (l : Block) (p : PairPth) :=
+  pKey (insidePth p.1 p.2, outsidePth l (p.1++p.2))
+    [xOrient (outsidePth p.1 p.2) (outsidePth p.2 p.1)]
+theorem xNormOne (r s u v : Block) :
+    pKey (r,s) [(u,v)] = (pNorm (r,s),[pNorm (u,v)]) := by sorry
+theorem xOrientPos (u v : Block) (e : rSmall u v) : xOrient u v=(u,v) := by sorry
+theorem xOrientNeg (u v : Block) (e : ¬rSmall u v) : xOrient u v=(v,u) := by sorry
+theorem xOrientFlip (u v : Block) (d : (u++v).Nodup) (hu : u≠[]) (hv : v≠[]) :
+    xOrient u v=xOrient v u := by sorry
+theorem xPermSmall (a c u v : Block) (p : a.Perm u) (q : c.Perm v) (m : rSmall a c) :
+    rSmall u v := by sorry
+theorem xOrientPerm (a c u v : Block) (p : a.Perm u) (q : c.Perm v) :
+    pNorm (xOrient a c)=pNorm (xOrient u v) := by sorry
+theorem xOrientEq (a c u v : Block) (e : pNorm (xOrient a c)=pNorm (xOrient u v)) :
+    (a.Perm u ∧ c.Perm v) ∨ (a.Perm v ∧ c.Perm u) := by sorry
+theorem xPermInside (a c u v : Block) (p : a.Perm u) (q : c.Perm v) :
+    (insidePth a c).Perm (insidePth u v) ∧ (outsidePth a c).Perm (outsidePth u v) := by sorry
+theorem xPermKey (l a c u v : Block) (p : a.Perm u) (q : c.Perm v) :
+    xKey l (a,c)=xKey l (u,v) := by sorry
+theorem xNodupPair (F : Blocks) (df : F.Nodup) (a c : Block)
+    (h : (a,c)∈pairsFew F) : a∈F ∧ c∈F ∧ a≠c ∧ (c,a)∉pairsFew F := by sorry
+theorem xPairsNodup (F : Blocks) (df : F.Nodup) : (pairsFew F).Nodup := by sorry
+theorem xPairsEither (F : Blocks) (a c : Block) (ha : a∈F) (hc : c∈F) (ne : a≠c) :
+    (a,c)∈pairsFew F ∨ (c,a)∈pairsFew F := by sorry
+theorem xFamilyPerm (b : Times) (n : Nat) (l a c : Block) (dl : l.Nodup)
+    (ha : a∈familyFew b n l) (hc : c∈familyFew b n l) (p : a.Perm c) : a=c := by sorry
+theorem xValid (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
+    (a c : Block) (q : (a,c)∈pairsFew (familyFew b n l)) :
+    validCrossPth b n l (insidePth a c) (outsidePth a c) (outsidePth c a)
+      (outsidePth l (a++c)) := by sorry
+theorem xBlueND (b : Times) (n : Nat) (l r u v s : Block) (dl : l.Nodup)
+    (cross : validCrossPth b n l r u v s) : (u++v).Nodup := by sorry
+theorem xValidCode (b : Times) (n : Nat) (l r u v s : Block)
+    (cross : validCrossPth b n l r u v s) (m : rSmall u v) :
+    rCode b n l [(r,s),(u,v)] := by sorry
+theorem xCrossSwap (b : Times) (n : Nat) (l r u v s : Block)
+    (cross : validCrossPth b n l r u v s) :
+    validCrossPth b n l r v u s := by sorry
+theorem xSecondKey (b : Times) (n : Nat) (l r u v s : Block) (dl : l.Nodup)
+    (cross : validCrossPth b n l r u v s) :
+    pKey (r,s) [xOrient u v] ∈ xSecond b n l := by sorry
+theorem xInto (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
+    (d : PairPth) (q : d∈pairsFew (familyFew b n l)) :
+    xKey l d ∈ xSecond b n l := by sorry
+theorem xKeyInject (b : Times) (n : Nat) (l : Block) (dl : l.Nodup) (d e : PairPth)
+    (hd : d∈pairsFew (familyFew b n l)) (he : e∈pairsFew (familyFew b n l))
+    (eq : xKey l d=xKey l e) : d=e := by sorry
+theorem xFirst (b : Times) (n : Nat) (l : Block) :
+    (pSplits b n l).map Prod.fst=familyFew b n l := by sorry
+theorem xSplits (b : Times) (n : Nat) (l : Block) (dl : l.Nodup) :
+    pSplits b n l=splitsFew l (familyFew b n l) := by sorry
+theorem xReverse (b : Times) (n : Nat) (l a c : Block) (dl : l.Nodup)
+    (da : a.Nodup) (dc : c.Nodup)
+    (cross : validCrossPth b n l (insidePth a c) (outsidePth a c) (outsidePth c a)
+      (outsidePth l (a++c))) : xKey l (a,c)=xKey l (c,a) := by sorry
+theorem xCrossKey (b : Times) (n : Nat) (l r u v s : Block) (dl : l.Nodup)
+    (mass : wtPth b l=3*n) (cross : validCrossPth b n l r u v s) (m : rSmall u v) :
+    xKey l (r++u,r++v)=pKey (r,s) [(u,v)] := by sorry
+theorem xExtract (b : Times) (n : Nat) (l r s u v : Block)
+    (code : rCode b n l [(r,s),(u,v)]) :
+    validCrossPth b n l r u v s ∧ rSmall u v := by sorry
+theorem xOnto (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
+    (d : PDatum) (hd : d∈xSecond b n l) :
+    ∃ p∈pairsFew (familyFew b n l), xKey l p=d := by sorry
+theorem xBijection (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l) :
+    ((pairsFew (familyFew b n l)).map (xKey l)).Perm (xSecond b n l) := by sorry
+theorem xFactor (r s u v : Block) :
+    xCoefficient (pKey (r,s) [xOrient u v]) =
+      (factorial r.length : Int) * factorial u.length * factorial v.length * factorial s.length := by sorry
+theorem xTotPerm {α : Type} (l r : List α) (p : l.Perm r) (f : α → Int) :
+    tot l f=tot r f := by sorry
+theorem xSecondSum (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l) :
+    tot (xSecond b n l) xCoefficient = crossingSumFew l (familyFew b n l) := by sorry
+theorem xAtMostThree (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (mass : wtPth b l=3*n) (q : (familyFew b n l).length≤3) :
+    xSecond b n l=pHigher b n l := by sorry
+theorem xFewSum (b : Times) (n : Nat) (l : Block) (dl : l.Nodup)
+    (pos : ∀ i, 0<b i) (mass : wtPth b l=3*n) (no : noTriplePth b n l)
+    (q : (familyFew b n l).length≤3) :
+    basicPth n l (pSplits b n l) + tot (pHigher b n l)
+      (fun d => (-1:Int)^(d.2.length+1) * factorial d.2.length * weightPth (blocksPth d.1 d.2)) =
+    basicPth n l (splitsFew l (familyFew b n l)) + crossingSumFew l (familyFew b n l) := by sorry
+theorem xPlacements [NeZero n] (b : Times) (u : Block) (du : u.Nodup)
+    (pos : ∀ i, 0<b i) (as : List Nat) (a : Nat) (mass : a+as.sum=2*n+1)
+    (labels : u.map b=(a::as)++[n-1]) (no : noTriplePth b n u)
+    (q : (familyFew b n u).length≤3) :
+    placements as (arc (0 : Fin n) a) =
+      basicPth n u (splitsFew u (familyFew b n u)) + crossingSumFew u (familyFew b n u) := by sorry
+end Circle
+namespace Circle
+variable {n : Nat}
+theorem sameMassFinish (b : Times) (pos : ∀ i, 0<b i) (a c : Block)
+    (da : a.Nodup) (dc : c.Nodup) (inc : a ⊆ c) (wt : wtPth b a = wtPth b c) :
+    a.Perm c := by sorry
+theorem residualFinish (l a c u v : Block) (p : l.Perm (a++c))
+    (q : l.Perm (u++v)) (e : u.Perm a) : v.Perm c := by sorry
+theorem firstChoiceFinish (b : Times) (pos : ∀ i, 0<b i) (i : Nat) (s a c : Block)
+    (d : (i::s).Nodup) (p : (i::s).Perm (a++c)) (ia : i∈a)
+    (A : atomFew b n (i::s) a) (wa : wtPth b a=n) :
+    ∃ r∈dFirst (i::s), r.1.Perm a ∧ r.2.Perm c ∧
+      ∀ q∈dFirst (i::s), wtPth b q.1=n → q=r := by sorry
+theorem pairOrderedFinish (b : Times) (pos : ∀ i, 0<b i) (i : Nat) (s a c : Block)
+    (d : (i::s).Nodup) (p : (i::s).Perm (a++c)) (ia : i∈a)
+    (A : atomFew b n (i::s) a) (wa : wtPth b a=n) (wc : wtPth b c=n) :
+    dPairC n b (i::s)=dC a*dC c := by sorry
+theorem pairValueFinish (b : Times) (pos : ∀ i, 0<b i) (l a c : Block)
+    (d : l.Nodup) (p : l.Perm (a++c)) (A : atomFew b n l a) (C : atomFew b n l c)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (hn : 0<n) :
+    dPairC n b l=dC a*dC c := by sorry
+variable [NeZero n]
+theorem unionHFinish (b : Times) (pos : ∀ i, 0<b i) (l a c : Block)
+    (d : l.Nodup) (p : l.Perm (a++c)) (A : atomFew b n l a) (C : atomFew b n l c)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) :
+    dH n b l = (factorial (a.length+c.length-1):Int) -
+      (factorial a.length:Int)*factorial c.length := by sorry
+theorem quadOrderedFinish (b : Times) (pos : ∀ i, 0<b i) (i : Nat) (s a c r : Block)
+    (d : (i::s).Nodup) (p : (i::s).Perm (a++(c++r))) (ia : i∈a)
+    (A : atomFew b n (i::s) a) (C : atomFew b n (i::s) c) (R : atomFew b n (i::s) r)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dQuad n b (i::s)=dC a*(dC c*dC r) := by sorry
+theorem quadValueFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (p : l.Perm (a++c++r))
+    (A : atomFew b n l a) (C : atomFew b n l c) (R : atomFew b n l r)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dQuad n b l=dC a*(dC c*dC r) := by sorry
+theorem linearTermFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r x : Block)
+    (d : l.Nodup) (p : l.Perm (a++c++r))
+    (C : atomFew b n l c) (R : atomFew b n l r)
+    (wc : wtPth b c=n) (wr : wtPth b r=n) (e : a.Perm x) :
+    dC x * dH n b (outsidePth l x) = cycleSumFew a * unionSumFew c r := by sorry
+theorem linearValueFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (few : (familyFew b n l).length ≤ 3) (p : l.Perm (a++c++r))
+    (A : atomFew b n l a) (C : atomFew b n l c) (R : atomFew b n l r)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dLinear n b l=cycleSumFew a * unionSumFew c r +
+      cycleSumFew c * unionSumFew r a + cycleSumFew r * unionSumFew a c := by sorry
+theorem constantValueFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (few : (familyFew b n l).length ≤ 3) (p : l.Perm (a++c++r))
+    (A : atomFew b n l a) (C : atomFew b n l c) (R : atomFew b n l r)
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dH n b l = cycleSumFew l +
+      signedWordsPth (a,c++r) [] + signedWordsPth (c,r++a) [] +
+      signedWordsPth (r,a++c) [] + allThreeFew a c r := by sorry
+theorem atomsFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (few : (familyFew b n l).length ≤ 3) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    atomFew b n l a ∧ atomFew b n l c ∧ atomFew b n l r := by sorry
+theorem twoPartsFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (few : (familyFew b n l).length ≤ 3) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dH n b (a++c) = (factorial (a.length+c.length-1):Int) -
+      (factorial a.length:Int)*factorial c.length := by sorry
+theorem coefficientsFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (few : (familyFew b n l).length ≤ 3) (p : l.Perm (a++c++r))
+    (wa : wtPth b a=n) (wc : wtPth b c=n) (wr : wtPth b r=n) :
+    dH n b l = dC l - (factorial a.length:Int)*factorial (c.length+r.length)
+      - (factorial c.length:Int)*factorial (r.length+a.length)
+      - (factorial r.length:Int)*factorial (a.length+c.length)
+      + ((l.length:Int)+1)*factorial a.length*factorial c.length*factorial r.length ∧
+    dLinear n b l = dC a * (dC (c++r) - (factorial c.length:Int)*factorial r.length) +
+      dC c * (dC (r++a) - (factorial r.length:Int)*factorial a.length) +
+      dC r * (dC (a++c) - (factorial a.length:Int)*factorial c.length) ∧
+    dQuad n b l = dC a*(dC c*dC r) := by sorry
+omit [NeZero n] in
+theorem orderedTripleFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (mass : wtPth b l=3*n) (q : familyFew b n l=[a,c,r])
+    (nd : (a++c++r).Nodup) :
+    l.Perm (a++c++r) ∧ wtPth b a=n ∧ wtPth b c=n ∧ wtPth b r=n := by sorry
+theorem tripleIffFinish (b : Times) (pos : ∀ i, 0<b i) (l a c r : Block)
+    (d : l.Nodup) (mass : wtPth b l=3*n) (q : familyFew b n l=[a,c,r]) :
+    ¬noTriplePth b n l ↔ (a++c++r).Nodup := by sorry
+def valueFinish (n : Nat) (l : Block) (F : Blocks) : Int :=
+  match F with
+  | [] => factorial (l.length-1)
+  | [a] => (factorial (l.length-1):Int) + ((n:Int)-(a.length:Int)*(↑(l.length-a.length) : Int)) *
+      factorial (a.length-1) * factorial (l.length-a.length-1)
+  | [a,c,r] => basicPth n l (splitsFew l F) +
+      if (a++c++r).Nodup then extraFew n l.length a.length c.length r.length
+      else crossingSumFew l F
+  | _ => basicPth n l (splitsFew l F) + crossingSumFew l F
+theorem placementsFinish (b : Times) (l : Block) (d : l.Nodup) (pos : ∀ i, 0<b i)
+    (a : Nat) (as : Block) (m : a+as.sum=2*n+1) (labels : l.map b=(a::as)++[n-1])
+    (few : (familyFew b n l).length≤3) :
+    placements as (arc (0:Fin n) a)=valueFinish n l (familyFew b n l) := by sorry
+theorem corollarySevenFinish (a : Nat) (as : Block) (hn : 1<n)
+    (lengths : ∀ i∈a::as, 0<i ∧ i<n) (m : a+as.sum=2*n+1) :
+    let lengths' := (a::as)++[n-1]
+    let b := dLengths lengths'
+    let l := List.range lengths'.length
+    (familyFew b n l).length ≤ 3 →
+      placements as (arc (0:Fin n) a)=valueFinish n l (familyFew b n l) := by sorry
 end Circle
