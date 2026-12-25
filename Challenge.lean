@@ -579,3 +579,190 @@ theorem cycle_occurrences [DecidableEq V] (t h : E → V) (w : List E) (ws : Lis
     (p : w.Perm ws.flatten) (c : cycleList t h ws) (v : V) :
     outCount t w v = tot ws (fun u => if v ∈ u.map t then 1 else 0) := by sorry
 end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+omit [NeZero n] in
+theorem bal_nil (f : Profile n) :
+    Bal [] f = if (∀ x, f x=0) then 1 else 0 := by sorry
+theorem bal_rot (as : List (Fin n)) (f : Profile n) (t : Fin n) :
+    Bal as (rot t f) = Bal as f := by sorry
+omit [NeZero n] in
+theorem bal_zero (as : List (Fin n)) (f : Profile n) (x : Fin n)
+    (h : (as.length:Int) < f x) : Bal as f = 0 := by sorry
+omit [NeZero n] in
+theorem step_comm (f : Profile n) (a b s t : Fin n) :
+    stepD (stepD f a s) b t = stepD (stepD f b t) a s := by sorry
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+theorem bal_strip (a : Fin n) (as : List (Fin n)) (f : Profile n) :
+    f 0 * Bal (a::as) f =
+    diffB as f a + S (fun s => stepD f a s 0 * Bal as (stepD f a s)) := by sorry
+theorem diff_sum (as : List (Fin n)) (f : Profile n) (a b : Fin n) :
+    S (fun s => diffB as (stepD f a s) b) = diffB (a::as) f b := by sorry
+theorem con_one (f : Profile n) (a : Fin n) :
+    f 0 * Bal [a] f = diffB [] f a := by sorry
+theorem con_two (f : Profile n) (a b : Fin n) :
+    f 0 * Bal [a,b] f =
+    diffB [b] f a + diffB [a] f b := by sorry
+theorem con_three (f : Profile n) (a b c : Fin n) :
+    f 0 * Bal [a,b,c] f =
+    diffB [b,c] f a + diffB [a,c] f b + diffB [a,b] f c := by sorry
+theorem con_four (f : Profile n) (a b c d : Fin n) :
+    f 0 * Bal [a,b,c,d] f =
+    diffB [b,c,d] f a + diffB [a,c,d] f b + diffB [a,b,d] f c + diffB [a,b,c] f d := by sorry
+theorem inv_ne {a : Fin n} (ha : a ≠ 0) : inv a ≠ 0 := by sorry
+theorem bal_in (as : List (Fin n)) (a b : Fin n) :
+    Bal as (stepD (dif 0 a) b (inv b)) = Bal as (dif 0 (a+b)) := by sorry
+theorem dif_at {a : Fin n} (h : a ≠ 0) : dif 0 a 0 = 1 := by sorry
+theorem bal_one (x y e : Fin n) (he : e ≠ 0) (eq : y+e=x) :
+    Bal [e] (dif x y) = 1 := by sorry
+theorem out_lower (a b : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) :
+    stepD (dif 0 a) b 0 0 = 2 := by sorry
+theorem bal_three (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (eq : a+b+c=0) : Bal [b,c] (dif 0 a) = 2 := by sorry
+omit [NeZero n] in
+theorem switch_fin (a b c : Fin n) : a+(b+c)=b+(a+c) := by sorry
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+theorem oppositeD (a b : Fin n) : a+b=0 ↔ a=inv b := by sorry
+theorem square_yes (a b c d e : Fin n) (s : a+b+c+d+e=0)
+    (h : a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0) :
+    ∃ x y, squareD a b c d = dif x y ∧ y+e=x := by sorry
+theorem square_no (a b c d : Fin n) (h : ¬(a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0)) :
+    0 < squareD a b c d (inv c) ∧ 0 < squareD a b c d (inv d) ∧
+    (inv c=inv d → squareD a b c d (inv c)=2) := by sorry
+theorem square_nil (a b c d : Fin n) (s : a+b+c+d=0) :
+    Bal [] (squareD a b c d) = meetsD a b c d := by sorry
+theorem square_one (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [e] (squareD a b c d) = meetsD a b c d := by sorry
+theorem two_in (a b c d : Fin n) :
+    stepD (stepD (stepD (dif 0 a) b 0) c (inv c)) d (inv d) = squareD a b c d := by sorry
+theorem sub_nilD (x y : Int) : y=0 → x-y=x := by sorry
+theorem diff_in (as : List (Fin n)) (a b c d : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0) (l : as.length ≤ 1) :
+    diffB as (stepD (stepD (dif 0 a) b 0) c (inv c)) d = Bal as (squareD a b c d) := by sorry
+theorem two_out (as : List (Fin n)) (a b c : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (l : as.length ≤ 2) :
+    diffB as (stepD (dif 0 a) b 0) c = Bal as (stepD (stepD (dif 0 a) b 0) c (inv c)) := by sorry
+theorem fork_pos (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) :
+    stepD (stepD (dif 0 a) b 0) c (inv c) 0 = 1 := by sorry
+theorem meet_sym (a b c d : Fin n) : meetsD a b c d = meetsD a b d c := by sorry
+theorem fork_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [c,d] (stepD (dif 0 a) b 0) = meetsD a b c d := by sorry
+theorem fork_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (stepD (dif 0 a) b 0) = meetsD a b c d + meetsD a b c e + meetsD a b d e := by sorry
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+theorem opp_sym (a b : Fin n) : opp a b = opp b a := by sorry
+theorem balancing_pair (a b c d : Fin n) (eq : a+b+c+d=0) : a+b=0 ↔ c+d=0 := by sorry
+theorem meet_four (a b c d : Fin n) (s : a+b+c+d=0) :
+    meetsD a b c d = opp b c + opp b d - opp b c * opp b d := by sorry
+theorem bal_flat (b : Fin n) (bs : List (Fin n)) :
+    Bal (b::bs) (dif 0 0) = n * Bal bs (dif 0 b) := by sorry
+theorem glue_four (a b c d : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (s : a+b+c+d=0) :
+    Bal [c,d] (dif 0 (a+b)) = 2 + ((n:Int)-2) * opp c d := by sorry
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+theorem bal_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [b,c,d] (dif 0 a) = Q4 n (opp b c) (opp b d) (opp c d) := by sorry
+theorem opp_idem (a b : Fin n) : opp a b * opp a b = opp a b := by sorry
+theorem disjointD (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    a+b=0 → c+d≠0 := by sorry
+theorem opp_disjoint (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    opp a b * opp c d = 0 := by sorry
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+theorem meet_five (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    meetsD a b c d = Qcross (opp a c) (opp a d) (opp b c) (opp b d) := by sorry
+theorem glue_five (a b c d e : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (he : e ≠ 0)
+    (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (dif 0 (a+b)) =
+      (2*(n:Int)-6)*opp a b + Q4 n (opp c d) (opp c e) (opp d e) := by sorry
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+theorem combine_five (n : Nat) (ab ac ad ae bc bd be cd ce de : Int)
+    (sab : ab*ab=ab)
+    (sac : ac*ac=ac)
+    (sad : ad*ad=ad)
+    (sae : ae*ae=ae)
+    (sbc : bc*bc=bc)
+    (sbd : bd*bd=bd)
+    (sbe : be*be=be)
+    (scd : cd*cd=cd)
+    (sce : ce*ce=ce)
+    (sde : de*de=de)
+    (zabcd : ab*cd=0)
+    (zabce : ab*ce=0)
+    (zabde : ab*de=0)
+    (zacbd : ac*bd=0)
+    (zacbe : ac*be=0)
+    (zacde : ac*de=0)
+    (zadbc : ad*bc=0)
+    (zadbe : ad*be=0)
+    (zadce : ad*ce=0)
+    (zaebc : ae*bc=0)
+    (zaebd : ae*bd=0)
+    (zaecd : ae*cd=0)
+    (zbcde : bc*de=0)
+    (zbdce : bd*ce=0)
+    (zbecd : be*cd=0) :
+    Qbranch n ab cd ce de ac ad ae bc bd be +
+    Qbranch n ac bd be de ab ad ae bc cd ce +
+    Qbranch n ad bc be ce ab ac ae bd cd de +
+    Qbranch n ae bc bd cd ab ac ad be ce de =
+      scoreD n (ab+ac+ad+ae+bc+bd+be+cd+ce+de) := by sorry
+theorem branch_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    diffB [c,d,e] (dif 0 a) b = Qbranch n (opp a b) (opp c d) (opp c e) (opp d e)
+      (opp a c) (opp a d) (opp a e) (opp b c) (opp b d) (opp b e) := by sorry
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+theorem bal_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [b,c,d,e] (dif 0 a) = scoreD n (P5 a b c d e) := by sorry
+theorem flat_count (f : Profile n) (m : S f = 2*(n:Int)) :
+    exactTwo f = Bal [] (D f) := by sorry
+theorem cover_balance (as : List Nat) (f : Profile n)
+    (m : S f + (as.sum:Int) = 2*(n:Int)+1) :
+    placements as f = Bal (as.map (Fin.ofNat n) ++ [Fin.ofNat n (n-1)]) (D f) := by sorry
+theorem mod_addD (a b : Nat) :
+    Fin.ofNat n a + Fin.ofNat n b = Fin.ofNat n (a+b) := by sorry
+theorem nzD {a : Nat} (h : 0<a ∧ a<n) : Fin.ofNat n a ≠ 0 := by sorry
+theorem opp_nat (a b : Nat) (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) :
+    opp (Fin.ofNat n a) (Fin.ofNat n b) = if a+b=n then 1 else 0 := by sorry
+theorem four_count (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    placements [b,c,d] (arc (0:Fin n) a) = score n (pairs n a b c d) := by sorry
+theorem four_extremes (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    let p := pairs n a b c d
+    let x := placements [b,c,d] (arc (0:Fin n) a)
+    (n=3 → x=12 ∧ p=4) ∧ (n=4 → x=18 ∧ p=3) ∧
+    (n=5 → (x=22 ∧ p=2) ∨ (x=24 ∧ p=3)) ∧
+    (n=6 → (x=24 ∧ p=1) ∨ (x=26 ∧ p=2) ∨ (x=30 ∧ p=3)) ∧
+    (7≤n → 24 ≤ x ∧ x ≤ 6*(n:Int)-6 ∧
+      (x=24 ↔ p=0) ∧ (x=6*(n:Int)-6 ↔ p=3)) := by sorry
+theorem four_witness (n : Nat) [NeZero n] :
+    placements [2,2,2] (arc (0 : Fin 3) 1) = 12 ∧
+    placements [2,3,4] (arc (0 : Fin 5) 2) = 22 ∧
+    placements [3,3,5] (arc (0 : Fin 6) 2) = 24 ∧
+    (4≤n → placements [2,n-1,n-1] (arc (0:Fin n) 1) = 6*(n:Int)-6) ∧
+    (7≤n → placements [3,n-4,n-1] (arc (0:Fin n) 3) = 24) := by sorry
+theorem balance_moves (t : Nat) (h : 3 ≤ t) [NeZero (2*t)] :
+    placements [t,t,t+2] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t-1,t+1,t+2] (arc (0:Fin (2*t)) (t-1)) ∧
+    placements [t,t+1,t+1] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t,t,t+1] (arc (0:Fin (2*t)) t) := by sorry
+end Circle

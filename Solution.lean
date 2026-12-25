@@ -1855,3 +1855,596 @@ theorem cycle_occurrences [DecidableEq V] (t h : E → V) (w : List E) (ws : Lis
     rw [nd.count]
     split <;> simp
 end Circle
+namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+omit [NeZero n] in
+theorem bal_nil (f : Profile n) :
+    Bal [] f = if (∀ x, f x=0) then 1 else 0 := by
+  simp [Bal,List.all_eq_true,List.mem_finRange]
+theorem bal_rot (as : List (Fin n)) (f : Profile n) (t : Fin n) :
+    Bal as (rot t f) = Bal as f := by
+  induction as generalizing f with
+  | nil =>
+    have e : (∀ x, rot t f x = 0) ↔ (∀ x, f x = 0) := by
+      constructor
+      · intro h x
+        simpa [rot] using h (x + inv t)
+      · exact fun h x => h (x+t)
+    simp only [bal_nil,e]
+  | cons a as ih =>
+    have he (s : Fin n) : stepD (rot t f) a s = rot t (stepD f a (s+t)) := by
+      funext x
+      have eq (i j : Fin n) : hit (i+t) (j+t) = hit i j := by
+        simp only [hit,move i t (j+t),cancel]
+      simp only [stepD,rot,eq]
+      rw [assoc,comm t a,← assoc,eq]
+    rw [Bal,Bal,← shift t (fun s => Bal as (stepD f a s))]
+    simp only [he,ih]
+omit [NeZero n] in
+theorem bal_zero (as : List (Fin n)) (f : Profile n) (x : Fin n)
+    (h : (as.length:Int) < f x) : Bal as f = 0 := by
+  induction as generalizing f with
+  | nil =>
+    rw [bal_nil,ite_eq_right]
+    intro a
+    simp at h
+    have := a x
+    omega
+  | cons a as ih =>
+    have e (s) : Bal as (stepD f a s) = 0 := by
+      apply ih
+      simp only [List.length_cons] at h
+      unfold stepD hit
+      split <;> split <;> omega
+    simp only [Bal,e,scon,Int.mul_zero]
+omit [NeZero n] in
+theorem step_comm (f : Profile n) (a b s t : Fin n) :
+    stepD (stepD f a s) b t = stepD (stepD f b t) a s := by
+  funext x
+  unfold stepD
+  omega
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+theorem bal_strip (a : Fin n) (as : List (Fin n)) (f : Profile n) :
+    f 0 * Bal (a::as) f =
+    diffB as f a + S (fun s => stepD f a s 0 * Bal as (stepD f a s)) := by
+  have e (s : Fin n) : hit (s+a) 0 = hit s (inv a) := by
+    simp only [hit,move,Fin.zero_add]
+  have z (s : Fin n) : stepD f a s 0 = f 0 + (hit s 0 - hit s (inv a)) := by
+    rw [stepD,e]
+  simp only [z,Int.add_mul,Int.sub_mul,sadd,smul,ssub,pick,Bal,diffB]
+  omega
+theorem diff_sum (as : List (Fin n)) (f : Profile n) (a b : Fin n) :
+    S (fun s => diffB as (stepD f a s) b) = diffB (a::as) f b := by
+  simp only [diffB,step_comm f a,ssub,Bal]
+theorem con_one (f : Profile n) (a : Fin n) :
+    f 0 * Bal [a] f = diffB [] f a := by
+  rw [bal_strip]
+  have e (s : Fin n) : stepD f a s 0 * Bal [] (stepD f a s) = 0 := by
+    rw [bal_nil]
+    split
+    · rename_i e
+      rw [e,Int.zero_mul]
+    · rw [Int.mul_zero]
+  simp only [e,scon,Int.mul_zero,Int.add_zero]
+theorem con_two (f : Profile n) (a b : Fin n) :
+    f 0 * Bal [a,b] f =
+    diffB [b] f a + diffB [a] f b := by
+  rw [bal_strip]
+  simp only [con_one,diff_sum]
+theorem con_three (f : Profile n) (a b c : Fin n) :
+    f 0 * Bal [a,b,c] f =
+    diffB [b,c] f a + diffB [a,c] f b + diffB [a,b] f c := by
+  rw [bal_strip]
+  simp only [con_two,sadd,diff_sum,Int.add_assoc]
+theorem con_four (f : Profile n) (a b c d : Fin n) :
+    f 0 * Bal [a,b,c,d] f =
+    diffB [b,c,d] f a + diffB [a,c,d] f b + diffB [a,b,d] f c + diffB [a,b,c] f d := by
+  rw [bal_strip]
+  simp only [con_three,sadd,diff_sum,Int.add_assoc]
+theorem inv_ne {a : Fin n} (ha : a ≠ 0) : inv a ≠ 0 := by
+  intro h
+  have := ai a
+  rw [h,Fin.add_zero] at this
+  contradiction
+theorem bal_in (as : List (Fin n)) (a b : Fin n) :
+    Bal as (stepD (dif 0 a) b (inv b)) = Bal as (dif 0 (a+b)) := by
+  rw [← bal_rot as (dif 0 (a+b)) b]
+  congr 1
+  funext v
+  have q : hit 0 (v+b) = hit (inv b) v := by
+    have p : 0=v+b ↔ inv b=v := by rw [eq_comm,move,Fin.zero_add,eq_comm]
+    simp only [hit,p]
+  have e : hit (a+b) (v+b) = hit a v := by simp only [hit,move a b,cancel]
+  simp only [stepD,dif,rot,comm (inv b) b,ai,q,e]
+  omega
+theorem dif_at {a : Fin n} (h : a ≠ 0) : dif 0 a 0 = 1 := by simp [dif,hit,h]
+theorem bal_one (x y e : Fin n) (he : e ≠ 0) (eq : y+e=x) :
+    Bal [e] (dif x y) = 1 := by
+  have ne : x ≠ y := by
+    intro h
+    have := (move _ _ _).mp ((comm _ _).trans (eq.trans h))
+    exact he (this.trans (ai _))
+  have q (s : Fin n) : Bal [] (stepD (dif x y) e s) = hit s y * 1 := by
+    rw [bal_nil]
+    by_cases h : s=y
+    · subst s
+      have z (i : Fin n) : stepD (dif x y) e y i = 0 := by unfold stepD dif; rw [eq]; omega
+      simp [z,hit]
+    · have z : ¬ ∀ i, stepD (dif x y) e s i = 0 := by
+        intro u
+        have v := u y
+        simp only [stepD,dif,hit,ne,h,ite_false,ite_true] at v
+        split at v <;> omega
+      simp [z,hit,h]
+  rw [Bal]
+  simp only [q]
+  exact pick y (fun _ => 1)
+theorem out_lower (a b : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) :
+    stepD (dif 0 a) b 0 0 = 2 := by simp [stepD,dif,hit,ha,hb]
+theorem bal_three (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (eq : a+b+c=0) : Bal [b,c] (dif 0 a) = 2 := by
+  have x := con_two (dif 0 a) b c
+  have eq' : a+c+b=0 := by rw [assoc,comm c,← assoc,eq]
+  have z (u v : Fin n) (hu : u ≠ 0) :
+      Bal [v] (stepD (dif 0 a) u 0) = 0 := by
+    apply bal_zero _ _ 0
+    rw [out_lower a u ha hu]
+    simp
+  rw [dif_at ha,Int.one_mul,diffB,diffB,bal_in,bal_in,bal_one _ _ _ hc eq,
+    bal_one _ _ _ hb eq',z _ _ hb,z _ _ hc] at x
+  omega
+omit [NeZero n] in
+theorem switch_fin (a b c : Fin n) : a+(b+c)=b+(a+c) := by rw [← assoc,comm a,assoc]
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+theorem oppositeD (a b : Fin n) : a+b=0 ↔ a=inv b := by rw [move,Fin.zero_add]
+theorem square_yes (a b c d e : Fin n) (s : a+b+c+d+e=0)
+    (h : a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0) :
+    ∃ x y, squareD a b c d = dif x y ∧ y+e=x := by
+  have aux (u v w z : Fin n) (q : u+v+w+z+e=0) (p : u+w=0) :
+      v+e=inv z := by
+    apply (oppositeD _ _).mp
+    have l : u+w+(v+e+z)=0 := by
+      rw [← q]
+      simp only [comm,switch_fin]
+    rwa [p,Fin.zero_add] at l
+  rcases h with h|h|h|h
+  · refine ⟨inv d,b,?_,aux a b c d s h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv c,b,?_,aux a b d c (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv d,a,?_,aux b a c d (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv c,a,?_,aux b a d c (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+theorem square_no (a b c d : Fin n) (h : ¬(a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0)) :
+    0 < squareD a b c d (inv c) ∧ 0 < squareD a b c d (inv d) ∧
+    (inv c=inv d → squareD a b c d (inv c)=2) := by
+  simp only [oppositeD,not_or] at h
+  simp only [squareD,hit,h.1,h.2.1,h.2.2.1,h.2.2.2,ite_false,ite_true]
+  grind
+theorem square_nil (a b c d : Fin n) (s : a+b+c+d=0) :
+    Bal [] (squareD a b c d) = meetsD a b c d := by
+  unfold meetsD
+  split
+  · rename_i h
+    obtain ⟨x,y,eq,e⟩ := square_yes a b c d 0 (by rwa [Fin.add_zero]) h
+    rw [Fin.add_zero] at e
+    rw [eq,bal_nil]
+    simp [dif,e]
+  · rename_i h
+    apply bal_zero _ _ (inv c)
+    simpa using (square_no _ _ _ _ h).1
+theorem square_one (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [e] (squareD a b c d) = meetsD a b c d := by
+  unfold meetsD
+  split
+  · rename_i h
+    obtain ⟨x,y,eq,p⟩ := square_yes a b c d e s h
+    rw [eq,bal_one _ _ _ he p]
+  · rename_i h
+    obtain ⟨hc,hd,hcd⟩ := square_no _ _ _ _ h
+    have u (x) : Bal [] (stepD (squareD a b c d) e x) = 0 := by
+      rw [bal_nil,ite_eq_right]
+      intro g
+      have l := g (inv c)
+      have r := g (inv d)
+      unfold stepD hit at l r
+      grind
+    rw [Bal]
+    simp only [u,scon,Int.mul_zero]
+theorem two_in (a b c d : Fin n) :
+    stepD (stepD (stepD (dif 0 a) b 0) c (inv c)) d (inv d) = squareD a b c d := by
+  funext v
+  simp only [stepD,dif,squareD,Fin.zero_add,comm (inv c) c,comm (inv d) d,ai]
+  omega
+theorem sub_nilD (x y : Int) : y=0 → x-y=x := by omega
+theorem diff_in (as : List (Fin n)) (a b c d : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0) (l : as.length ≤ 1) :
+    diffB as (stepD (stepD (dif 0 a) b 0) c (inv c)) d = Bal as (squareD a b c d) := by
+  rw [diffB,two_in]
+  apply sub_nilD
+  apply bal_zero _ _ 0
+  simp only [stepD,dif,Fin.zero_add,comm (inv c) c,ai,hit,ha,hb,hd,inv_ne hc,ite_false,ite_true]
+  omega
+theorem two_out (as : List (Fin n)) (a b c : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (l : as.length ≤ 2) :
+    diffB as (stepD (dif 0 a) b 0) c = Bal as (stepD (stepD (dif 0 a) b 0) c (inv c)) := by
+  rw [diffB]
+  apply sub_nilD
+  apply bal_zero _ _ 0
+  simp only [stepD,dif,Fin.zero_add,hit,ha,hb,hc,ite_false,ite_true]
+  omega
+theorem fork_pos (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) :
+    stepD (stepD (dif 0 a) b 0) c (inv c) 0 = 1 := by
+  simp [stepD,dif,hit,ha,hb,inv_ne hc,comm (inv c) c]
+theorem meet_sym (a b c d : Fin n) : meetsD a b c d = meetsD a b d c := by
+  unfold meetsD
+  grind
+theorem fork_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [c,d] (stepD (dif 0 a) b 0) = meetsD a b c d := by
+  have aux (u v : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (e : a+b+u+v=0) :
+      diffB [v] (stepD (dif 0 a) b 0) u = meetsD a b u v := by
+    have h := con_one (stepD (stepD (dif 0 a) b 0) u (inv u)) v
+    rw [two_out _ _ _ _ ha hb hu (by simp)]
+    rwa [fork_pos _ _ _ ha hb hu,Int.one_mul,diff_in _ _ _ _ _ ha hb hu hv (by simp),
+      square_nil _ _ _ _ e] at h
+  have h := con_two (stepD (dif 0 a) b 0) c d
+  rw [out_lower _ _ ha hb,aux c d hc hd s,aux d c hd hc (by simpa only [assoc,comm,switch_fin] using s),
+    meet_sym a b d c] at h
+  omega
+theorem fork_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (stepD (dif 0 a) b 0) = meetsD a b c d + meetsD a b c e + meetsD a b d e := by
+  have aux (u v w : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) (eq : a+b+u+v+w=0) :
+      diffB [v,w] (stepD (dif 0 a) b 0) u = meetsD a b u v + meetsD a b u w := by
+    have h := con_two (stepD (stepD (dif 0 a) b 0) u (inv u)) v w
+    rw [two_out _ _ _ _ ha hb hu (by simp)]
+    rwa [fork_pos _ _ _ ha hb hu,Int.one_mul,diff_in _ _ _ _ _ ha hb hu hv (by simp),
+      diff_in _ _ _ _ _ ha hb hu hw (by simp),square_one _ _ _ _ _ hw eq,
+      square_one _ _ _ _ _ hv (by simpa only [assoc,comm,switch_fin] using eq)] at h
+  have h := con_three (stepD (dif 0 a) b 0) c d e
+  rw [out_lower _ _ ha hb,aux c d e hc hd he s,
+    aux d c e hd hc he (by simpa only [assoc,comm,switch_fin] using s),
+    aux e c d he hc hd (by simpa only [assoc,comm,switch_fin] using s),
+    meet_sym a b d c,meet_sym a b e c,meet_sym a b e d] at h
+  omega
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+theorem opp_sym (a b : Fin n) : opp a b = opp b a := by unfold opp; rw [comm]
+theorem balancing_pair (a b c d : Fin n) (eq : a+b+c+d=0) : a+b=0 ↔ c+d=0 := by
+  rw [assoc (a+b)] at eq
+  constructor
+  · intro h
+    rwa [h,Fin.zero_add] at eq
+  · intro h
+    rwa [h,Fin.add_zero] at eq
+theorem meet_four (a b c d : Fin n) (s : a+b+c+d=0) :
+    meetsD a b c d = opp b c + opp b d - opp b c * opp b d := by
+  have p := balancing_pair a c b d (by simpa only [assoc,comm,switch_fin] using s)
+  have q := balancing_pair a d b c (by simpa only [assoc,comm,switch_fin] using s)
+  unfold meetsD opp
+  simp only [p,q]
+  grind
+theorem bal_flat (b : Fin n) (bs : List (Fin n)) :
+    Bal (b::bs) (dif 0 0) = n * Bal bs (dif 0 b) := by
+  have u (x : Fin n) : Bal bs (stepD (dif 0 0) b x) = Bal bs (dif 0 b) := by
+    rw [← bal_rot bs _ x]
+    have p (i j : Fin n) : hit (i+x) (j+x) = hit i j := by
+      simp only [hit,move i x,cancel]
+    have q (v : Fin n) : hit x (v+x) = hit 0 v := by simpa using p 0 v
+    congr 1
+    funext v
+    simp only [rot,stepD,dif,Int.sub_self,Int.zero_add,comm x b,p,q]
+  rw [Bal]
+  simp only [u,scon]
+theorem glue_four (a b c d : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (s : a+b+c+d=0) :
+    Bal [c,d] (dif 0 (a+b)) = 2 + ((n:Int)-2) * opp c d := by
+  by_cases h : a+b=0
+  · have p := (balancing_pair _ _ _ _ s).mp h
+    rw [h,bal_flat,bal_one _ _ _ hd p,opp,ite_eq_left p]
+    omega
+  · have p : c+d ≠ 0 := mt (balancing_pair _ _ _ _ s).mpr h
+    rw [bal_three _ _ _ h hc hd s]
+    simp [opp,p]
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+theorem bal_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [b,c,d] (dif 0 a) = Q4 n (opp b c) (opp b d) (opp c d) := by
+  have h := con_three (dif 0 a) b c d
+  have aux (u v w : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) (e : a+u+v+w=0) :
+      diffB [v,w] (dif 0 a) u =
+      2+((n:Int)-2)*opp v w - (opp u v + opp u w - opp u v * opp u w) := by
+    rw [diffB,bal_in,glue_four _ _ _ _ hv hw e,fork_four _ _ _ _ ha hu hv hw e,meet_four _ _ _ _ e]
+  rw [dif_at ha,Int.one_mul,aux b c d hb hc hd s,
+    aux c b d hc hb hd (by simpa only [assoc,comm,switch_fin] using s),
+    aux d b c hd hb hc (by simpa only [assoc,comm,switch_fin] using s),
+    opp_sym c b,opp_sym d b,opp_sym d c] at h
+  rw [h,Q4]
+  grind
+theorem opp_idem (a b : Fin n) : opp a b * opp a b = opp a b := by
+  unfold opp
+  split <;> decide
+theorem disjointD (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    a+b=0 → c+d≠0 := by
+  intro h q
+  rw [assoc (a+b) c d,h,q,Fin.zero_add,Fin.zero_add] at s
+  contradiction
+theorem opp_disjoint (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    opp a b * opp c d = 0 := by
+  have p := disjointD a b c d e he s
+  unfold opp
+  grind
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+theorem meet_five (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    meetsD a b c d = Qcross (opp a c) (opp a d) (opp b c) (opp b d) := by
+  have p := disjointD a c b d e he (by simpa only [assoc,comm,switch_fin] using s)
+  have q := disjointD a d b c e he (by simpa only [assoc,comm,switch_fin] using s)
+  unfold Qcross meetsD opp
+  grind
+theorem glue_five (a b c d e : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (he : e ≠ 0)
+    (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (dif 0 (a+b)) =
+      (2*(n:Int)-6)*opp a b + Q4 n (opp c d) (opp c e) (opp d e) := by
+  by_cases h : a+b=0
+  · have p := disjointD a b c d e he s h
+    have q := disjointD a b c e d hd (by simpa only [assoc,comm,switch_fin] using s) h
+    have r := disjointD a b d e c hc (by simpa only [assoc,comm,switch_fin] using s) h
+    rw [h,Fin.zero_add] at s
+    rw [h,bal_flat,bal_three _ _ _ hc hd he s]
+    simp [Q4,opp,h,p,q,r]
+    omega
+  · rw [bal_four _ _ _ _ h hc hd he s]
+    simp [opp,h]
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+set_option maxHeartbeats 2000000 in
+theorem combine_five (n : Nat) (ab ac ad ae bc bd be cd ce de : Int)
+    (sab : ab*ab=ab)
+    (sac : ac*ac=ac)
+    (sad : ad*ad=ad)
+    (sae : ae*ae=ae)
+    (sbc : bc*bc=bc)
+    (sbd : bd*bd=bd)
+    (sbe : be*be=be)
+    (scd : cd*cd=cd)
+    (sce : ce*ce=ce)
+    (sde : de*de=de)
+    (zabcd : ab*cd=0)
+    (zabce : ab*ce=0)
+    (zabde : ab*de=0)
+    (zacbd : ac*bd=0)
+    (zacbe : ac*be=0)
+    (zacde : ac*de=0)
+    (zadbc : ad*bc=0)
+    (zadbe : ad*be=0)
+    (zadce : ad*ce=0)
+    (zaebc : ae*bc=0)
+    (zaebd : ae*bd=0)
+    (zaecd : ae*cd=0)
+    (zbcde : bc*de=0)
+    (zbdce : bd*ce=0)
+    (zbecd : be*cd=0) :
+    Qbranch n ab cd ce de ac ad ae bc bd be +
+    Qbranch n ac bd be de ab ad ae bc cd ce +
+    Qbranch n ad bc be ce ab ac ae bd cd de +
+    Qbranch n ae bc bd cd ab ac ad be ce de =
+      scoreD n (ab+ac+ad+ae+bc+bd+be+cd+ce+de) := by
+  unfold Qbranch Q4 Qcross scoreD
+  grind
+theorem branch_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    diffB [c,d,e] (dif 0 a) b = Qbranch n (opp a b) (opp c d) (opp c e) (opp d e)
+      (opp a c) (opp a d) (opp a e) (opp b c) (opp b d) (opp b e) := by
+  rw [diffB,bal_in,glue_five _ _ _ _ _ hc hd he s,fork_five _ _ _ _ _ ha hb hc hd he s,
+    meet_five _ _ _ _ _ he s,meet_five _ _ _ _ _ hd (by simpa only [assoc,comm,switch_fin] using s),
+    meet_five _ _ _ _ _ hc (by simpa only [assoc,comm,switch_fin] using s)]
+  rfl
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+set_option maxHeartbeats 2000000 in
+theorem bal_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [b,c,d,e] (dif 0 a) = scoreD n (P5 a b c d e) := by
+  have h := con_four (dif 0 a) b c d e
+  rw [dif_at ha,Int.one_mul,
+    branch_five _ _ _ _ _ ha hb hc hd he s,
+    branch_five _ _ _ _ _ ha hc hb hd he (by simpa only [assoc,comm,switch_fin] using s),
+    branch_five _ _ _ _ _ ha hd hb hc he (by simpa only [assoc,comm,switch_fin] using s),
+    branch_five _ _ _ _ _ ha he hb hc hd (by simpa only [assoc,comm,switch_fin] using s),
+    opp_sym c b,opp_sym d b,opp_sym e b,opp_sym d c,opp_sym e c,opp_sym e d] at h
+  rw [h,P5]
+  exact combine_five n (opp a b) (opp a c) (opp a d) (opp a e) (opp b c) (opp b d) (opp b e) (opp c d) (opp c e) (opp d e)
+    (opp_idem a b)
+    (opp_idem a c)
+    (opp_idem a d)
+    (opp_idem a e)
+    (opp_idem b c)
+    (opp_idem b d)
+    (opp_idem b e)
+    (opp_idem c d)
+    (opp_idem c e)
+    (opp_idem d e)
+    (opp_disjoint a b c d e he s)
+    (opp_disjoint a b c e d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a b d e c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c b d e he (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c b e d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c d e b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d b c e he (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d b e c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d c e b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e b c d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e b d c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e c d b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b c d e a ha (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b d c e a ha (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b e c d a ha (by simpa only [assoc,comm,switch_fin] using s))
+theorem flat_count (f : Profile n) (m : S f = 2*(n:Int)) :
+    exactTwo f = Bal [] (D f) := by
+  have h : (∀ x, f x = 2) ↔ ∀ x, D f x = 0 := by
+    constructor
+    · intro q x
+      rw [D,q,q,Int.sub_self]
+    · intro q x
+      have p : f = fun _ => f x := by
+        funext y
+        simpa only [← assoc,ai,Fin.zero_add] using flat f q x (inv x+y)
+      rw [p,scon,Int.mul_comm 2] at m
+      exact Int.eq_of_mul_eq_mul_left (by exact_mod_cast NeZero.ne n) m
+  simp only [two_spec,bal_nil,h]
+theorem cover_balance (as : List Nat) (f : Profile n)
+    (m : S f + (as.sum:Int) = 2*(n:Int)+1) :
+    placements as f = Bal (as.map (Fin.ofNat n) ++ [Fin.ofNat n (n-1)]) (D f) := by
+  induction as generalizing f with
+  | nil =>
+    simp at m
+    rw [placements,← completion _ m,C,List.map_nil,List.nil_append,Bal,
+      ← shift 1 (fun t => Bal [] (stepD (D f) (Fin.ofNat n (n-1)) t))]
+    congr 1
+    funext t
+    have u : D (put f none t) = stepD (D f) (Fin.ofNat n (n-1)) (t+1) := by
+      funext x
+      have v := darc (t+1) (n-1) x
+      rw [D,complement,complement] at v
+      simp only [stepD,D,put,tile]
+      omega
+    rw [C,flat_count,u]
+    rw [mass_put,sign,len,m]
+    omega
+  | cons a as ih =>
+    rw [placements,List.map_cons,List.cons_append,Bal]
+    congr 1
+    funext t
+    rw [ih]
+    · congr 1
+      funext v
+      have h := darc t a v
+      simp only [stepD,D] at *
+      omega
+    · rw [sadd,mass]
+      simp only [List.sum_cons,Int.natCast_add] at m
+      omega
+theorem mod_addD (a b : Nat) :
+    Fin.ofNat n a + Fin.ofNat n b = Fin.ofNat n (a+b) := by
+  exact Fin.ext (Nat.add_mod _ _ _).symm
+theorem nzD {a : Nat} (h : 0<a ∧ a<n) : Fin.ofNat n a ≠ 0 := by
+  intro q
+  have e : a%n=0 := congrArg Fin.val q
+  rw [Nat.mod_eq_of_lt h.2] at e
+  omega
+theorem opp_nat (a b : Nat) (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) :
+    opp (Fin.ofNat n a) (Fin.ofNat n b) = if a+b=n then 1 else 0 := by
+  rw [opp,mod_addD]
+  have eq : Fin.ofNat n (a+b) = 0 ↔ a+b=n := by
+    constructor
+    · intro h
+      have e : (a+b)%n=0 := congrArg Fin.val h
+      by_cases p : a+b<n
+      · rw [Nat.mod_eq_of_lt p] at e
+        omega
+      · rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)] at e
+        omega
+    · intro e
+      rw [e]
+      exact Fin.ext (Nat.mod_self _)
+  simp only [eq]
+theorem four_count (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    placements [b,c,d] (arc (0:Fin n) a) = score n (pairs n a b c d) := by
+  have he : 0<n-1 ∧ n-1<n := by omega
+  have e : D (arc (0:Fin n) a) = dif 0 (Fin.ofNat n a) := by
+    funext v
+    rw [darc,dif,Fin.zero_add]
+  have m : S (arc (0 : Fin n) a) + (([b,c,d].sum:Nat):Int) = 2*(n:Int)+1 := by
+    rw [mass]
+    simp only [List.sum_cons,List.sum_nil]
+    omega
+  have t : Fin.ofNat n a + Fin.ofNat n b + Fin.ofNat n c + Fin.ofNat n d +
+      Fin.ofNat n (n-1) = 0 := by
+    simp only [mod_addD,show a+b+c+d+(n-1)=3*n by omega]
+    exact Fin.ext (Nat.mul_mod_left _ _)
+  rw [cover_balance _ _ m,e]
+  simp only [List.map_cons,List.map_nil,List.cons_append,List.nil_append]
+  rw [bal_five _ _ _ _ _ (nzD ha) (nzD hb) (nzD hc) (nzD hd) (nzD he) t]
+  have one (x : Nat) (hx : 0<x ∧ x<n) :
+      opp (Fin.ofNat n x) (Fin.ofNat n (n-1)) = if x=1 then 1 else 0 := by
+    rw [opp_nat _ _ hx he]
+    split <;> split <;> omega
+  have p : P5 (Fin.ofNat n a) (Fin.ofNat n b) (Fin.ofNat n c) (Fin.ofNat n d)
+      (Fin.ofNat n (n-1)) = (pairs n a b c d:Int) := by
+    rw [P5,one _ ha,one _ hb,one _ hc,one _ hd,opp_nat _ _ ha hb,opp_nat _ _ ha hc,
+      opp_nat _ _ ha hd,opp_nat _ _ hb hc,opp_nat _ _ hb hd,opp_nat _ _ hc hd]
+    have u (P : Prop) [Decidable P] : ((if P then 1 else 0 : Nat):Int) =
+        (if P then 1 else 0) := by split <;> rfl
+    simp only [pairs,Int.natCast_add,u]
+    omega
+  rw [p]
+  rfl
+theorem four_extremes (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    let p := pairs n a b c d
+    let x := placements [b,c,d] (arc (0:Fin n) a)
+    (n=3 → x=12 ∧ p=4) ∧ (n=4 → x=18 ∧ p=3) ∧
+    (n=5 → (x=22 ∧ p=2) ∨ (x=24 ∧ p=3)) ∧
+    (n=6 → (x=24 ∧ p=1) ∨ (x=26 ∧ p=2) ∨ (x=30 ∧ p=3)) ∧
+    (7≤n → 24 ≤ x ∧ x ≤ 6*(n:Int)-6 ∧
+      (x=24 ↔ p=0) ∧ (x=6*(n:Int)-6 ↔ p=3)) := by
+  rw [four_count _ _ _ _ _ ha hb hc hd s]
+  obtain ⟨q,r,t⟩ := score_range n a b c d ha hb hc hd s
+  have u := pair_range n a b c d ha hb hc hd s
+  exact ⟨fun h => ⟨q h,by omega⟩,fun h => ⟨r h,by omega⟩,t⟩
+theorem four_witness (n : Nat) [NeZero n] :
+    placements [2,2,2] (arc (0 : Fin 3) 1) = 12 ∧
+    placements [2,3,4] (arc (0 : Fin 5) 2) = 22 ∧
+    placements [3,3,5] (arc (0 : Fin 6) 2) = 24 ∧
+    (4≤n → placements [2,n-1,n-1] (arc (0:Fin n) 1) = 6*(n:Int)-6) ∧
+    (7≤n → placements [3,n-4,n-1] (arc (0:Fin n) 3) = 24) := by
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · intro h
+    rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+      (score_witness n).1 h,score]
+    simp
+    omega
+  · intro h
+    rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+      (score_witness n).2.1 h,score]
+    simp
+theorem balance_moves (t : Nat) (h : 3 ≤ t) [NeZero (2*t)] :
+    placements [t,t,t+2] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t-1,t+1,t+2] (arc (0:Fin (2*t)) (t-1)) ∧
+    placements [t,t+1,t+1] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t,t,t+1] (arc (0:Fin (2*t)) t) := by
+  rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega)]
+  exact score_moves t h
+end Circle
