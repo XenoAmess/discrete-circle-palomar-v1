@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-Graph counts with a pinned origin, inclusion and exclusion, and dependence on short subset residues.
+Switching two labels, counting marked contacts and constructing witnesses for two distinct splits.
 
-This proof unit covers the named theorems of Sieve, Residue. The source includes
+This proof unit covers the named theorems of Splice, Crossing. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.
