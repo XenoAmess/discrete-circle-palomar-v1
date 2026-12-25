@@ -1385,6 +1385,599 @@ theorem mask_nodup (m : Nat) : (allMasks m).Nodup := by
     simp
 end Circle
 namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+omit [NeZero n] in
+theorem bal_nil (f : Profile n) :
+    Bal [] f = if (∀ x, f x=0) then 1 else 0 := by
+  simp [Bal,List.all_eq_true,List.mem_finRange]
+theorem bal_rot (as : List (Fin n)) (f : Profile n) (t : Fin n) :
+    Bal as (rot t f) = Bal as f := by
+  induction as generalizing f with
+  | nil =>
+    have e : (∀ x, rot t f x = 0) ↔ (∀ x, f x = 0) := by
+      constructor
+      · intro h x
+        simpa [rot] using h (x + inv t)
+      · exact fun h x => h (x+t)
+    simp only [bal_nil,e]
+  | cons a as ih =>
+    have he (s : Fin n) : stepD (rot t f) a s = rot t (stepD f a (s+t)) := by
+      funext x
+      have eq (i j : Fin n) : hit (i+t) (j+t) = hit i j := by
+        simp only [hit,move i t (j+t),cancel]
+      simp only [stepD,rot,eq]
+      rw [assoc,comm t a,← assoc,eq]
+    rw [Bal,Bal,← shift t (fun s => Bal as (stepD f a s))]
+    simp only [he,ih]
+omit [NeZero n] in
+theorem bal_zero (as : List (Fin n)) (f : Profile n) (x : Fin n)
+    (h : (as.length:Int) < f x) : Bal as f = 0 := by
+  induction as generalizing f with
+  | nil =>
+    rw [bal_nil,ite_eq_right]
+    intro a
+    simp at h
+    have := a x
+    omega
+  | cons a as ih =>
+    have e (s) : Bal as (stepD f a s) = 0 := by
+      apply ih
+      simp only [List.length_cons] at h
+      unfold stepD hit
+      split <;> split <;> omega
+    simp only [Bal,e,scon,Int.mul_zero]
+omit [NeZero n] in
+theorem step_comm (f : Profile n) (a b s t : Fin n) :
+    stepD (stepD f a s) b t = stepD (stepD f b t) a s := by
+  funext x
+  unfold stepD
+  omega
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+theorem bal_strip (a : Fin n) (as : List (Fin n)) (f : Profile n) :
+    f 0 * Bal (a::as) f =
+    diffB as f a + S (fun s => stepD f a s 0 * Bal as (stepD f a s)) := by
+  have e (s : Fin n) : hit (s+a) 0 = hit s (inv a) := by
+    simp only [hit,move,Fin.zero_add]
+  have z (s : Fin n) : stepD f a s 0 = f 0 + (hit s 0 - hit s (inv a)) := by
+    rw [stepD,e]
+  simp only [z,Int.add_mul,Int.sub_mul,sadd,smul,ssub,pick,Bal,diffB]
+  omega
+theorem diff_sum (as : List (Fin n)) (f : Profile n) (a b : Fin n) :
+    S (fun s => diffB as (stepD f a s) b) = diffB (a::as) f b := by
+  simp only [diffB,step_comm f a,ssub,Bal]
+theorem con_one (f : Profile n) (a : Fin n) :
+    f 0 * Bal [a] f = diffB [] f a := by
+  rw [bal_strip]
+  have e (s : Fin n) : stepD f a s 0 * Bal [] (stepD f a s) = 0 := by
+    rw [bal_nil]
+    split
+    · rename_i e
+      rw [e,Int.zero_mul]
+    · rw [Int.mul_zero]
+  simp only [e,scon,Int.mul_zero,Int.add_zero]
+theorem con_two (f : Profile n) (a b : Fin n) :
+    f 0 * Bal [a,b] f =
+    diffB [b] f a + diffB [a] f b := by
+  rw [bal_strip]
+  simp only [con_one,diff_sum]
+theorem con_three (f : Profile n) (a b c : Fin n) :
+    f 0 * Bal [a,b,c] f =
+    diffB [b,c] f a + diffB [a,c] f b + diffB [a,b] f c := by
+  rw [bal_strip]
+  simp only [con_two,sadd,diff_sum,Int.add_assoc]
+theorem con_four (f : Profile n) (a b c d : Fin n) :
+    f 0 * Bal [a,b,c,d] f =
+    diffB [b,c,d] f a + diffB [a,c,d] f b + diffB [a,b,d] f c + diffB [a,b,c] f d := by
+  rw [bal_strip]
+  simp only [con_three,sadd,diff_sum,Int.add_assoc]
+theorem inv_ne {a : Fin n} (ha : a ≠ 0) : inv a ≠ 0 := by
+  intro h
+  have := ai a
+  rw [h,Fin.add_zero] at this
+  contradiction
+theorem bal_in (as : List (Fin n)) (a b : Fin n) :
+    Bal as (stepD (dif 0 a) b (inv b)) = Bal as (dif 0 (a+b)) := by
+  rw [← bal_rot as (dif 0 (a+b)) b]
+  congr 1
+  funext v
+  have q : hit 0 (v+b) = hit (inv b) v := by
+    have p : 0=v+b ↔ inv b=v := by rw [eq_comm,move,Fin.zero_add,eq_comm]
+    simp only [hit,p]
+  have e : hit (a+b) (v+b) = hit a v := by simp only [hit,move a b,cancel]
+  simp only [stepD,dif,rot,comm (inv b) b,ai,q,e]
+  omega
+theorem dif_at {a : Fin n} (h : a ≠ 0) : dif 0 a 0 = 1 := by simp [dif,hit,h]
+theorem bal_one (x y e : Fin n) (he : e ≠ 0) (eq : y+e=x) :
+    Bal [e] (dif x y) = 1 := by
+  have ne : x ≠ y := by
+    intro h
+    have := (move _ _ _).mp ((comm _ _).trans (eq.trans h))
+    exact he (this.trans (ai _))
+  have q (s : Fin n) : Bal [] (stepD (dif x y) e s) = hit s y * 1 := by
+    rw [bal_nil]
+    by_cases h : s=y
+    · subst s
+      have z (i : Fin n) : stepD (dif x y) e y i = 0 := by unfold stepD dif; rw [eq]; omega
+      simp [z,hit]
+    · have z : ¬ ∀ i, stepD (dif x y) e s i = 0 := by
+        intro u
+        have v := u y
+        simp only [stepD,dif,hit,ne,h,ite_false,ite_true] at v
+        split at v <;> omega
+      simp [z,hit,h]
+  rw [Bal]
+  simp only [q]
+  exact pick y (fun _ => 1)
+theorem out_lower (a b : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) :
+    stepD (dif 0 a) b 0 0 = 2 := by simp [stepD,dif,hit,ha,hb]
+theorem bal_three (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (eq : a+b+c=0) : Bal [b,c] (dif 0 a) = 2 := by
+  have x := con_two (dif 0 a) b c
+  have eq' : a+c+b=0 := by rw [assoc,comm c,← assoc,eq]
+  have z (u v : Fin n) (hu : u ≠ 0) :
+      Bal [v] (stepD (dif 0 a) u 0) = 0 := by
+    apply bal_zero _ _ 0
+    rw [out_lower a u ha hu]
+    simp
+  rw [dif_at ha,Int.one_mul,diffB,diffB,bal_in,bal_in,bal_one _ _ _ hc eq,
+    bal_one _ _ _ hb eq',z _ _ hb,z _ _ hc] at x
+  omega
+omit [NeZero n] in
+theorem switch_fin (a b c : Fin n) : a+(b+c)=b+(a+c) := by rw [← assoc,comm a,assoc]
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+theorem oppositeD (a b : Fin n) : a+b=0 ↔ a=inv b := by rw [move,Fin.zero_add]
+theorem square_yes (a b c d e : Fin n) (s : a+b+c+d+e=0)
+    (h : a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0) :
+    ∃ x y, squareD a b c d = dif x y ∧ y+e=x := by
+  have aux (u v w z : Fin n) (q : u+v+w+z+e=0) (p : u+w=0) :
+      v+e=inv z := by
+    apply (oppositeD _ _).mp
+    have l : u+w+(v+e+z)=0 := by
+      rw [← q]
+      simp only [comm,switch_fin]
+    rwa [p,Fin.zero_add] at l
+  rcases h with h|h|h|h
+  · refine ⟨inv d,b,?_,aux a b c d s h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv c,b,?_,aux a b d c (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv d,a,?_,aux b a c d (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+  · refine ⟨inv c,a,?_,aux b a d c (by simpa only [assoc,comm,switch_fin] using s) h⟩
+    funext v
+    rw [squareD,dif,(oppositeD _ _).mp h]
+    omega
+theorem square_no (a b c d : Fin n) (h : ¬(a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0)) :
+    0 < squareD a b c d (inv c) ∧ 0 < squareD a b c d (inv d) ∧
+    (inv c=inv d → squareD a b c d (inv c)=2) := by
+  simp only [oppositeD,not_or] at h
+  simp only [squareD,hit,h.1,h.2.1,h.2.2.1,h.2.2.2,ite_false,ite_true]
+  grind
+theorem square_nil (a b c d : Fin n) (s : a+b+c+d=0) :
+    Bal [] (squareD a b c d) = meetsD a b c d := by
+  unfold meetsD
+  split
+  · rename_i h
+    obtain ⟨x,y,eq,e⟩ := square_yes a b c d 0 (by rwa [Fin.add_zero]) h
+    rw [Fin.add_zero] at e
+    rw [eq,bal_nil]
+    simp [dif,e]
+  · rename_i h
+    apply bal_zero _ _ (inv c)
+    simpa using (square_no _ _ _ _ h).1
+theorem square_one (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [e] (squareD a b c d) = meetsD a b c d := by
+  unfold meetsD
+  split
+  · rename_i h
+    obtain ⟨x,y,eq,p⟩ := square_yes a b c d e s h
+    rw [eq,bal_one _ _ _ he p]
+  · rename_i h
+    obtain ⟨hc,hd,hcd⟩ := square_no _ _ _ _ h
+    have u (x) : Bal [] (stepD (squareD a b c d) e x) = 0 := by
+      rw [bal_nil,ite_eq_right]
+      intro g
+      have l := g (inv c)
+      have r := g (inv d)
+      unfold stepD hit at l r
+      grind
+    rw [Bal]
+    simp only [u,scon,Int.mul_zero]
+theorem two_in (a b c d : Fin n) :
+    stepD (stepD (stepD (dif 0 a) b 0) c (inv c)) d (inv d) = squareD a b c d := by
+  funext v
+  simp only [stepD,dif,squareD,Fin.zero_add,comm (inv c) c,comm (inv d) d,ai]
+  omega
+theorem sub_nilD (x y : Int) : y=0 → x-y=x := by omega
+theorem diff_in (as : List (Fin n)) (a b c d : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0) (l : as.length ≤ 1) :
+    diffB as (stepD (stepD (dif 0 a) b 0) c (inv c)) d = Bal as (squareD a b c d) := by
+  rw [diffB,two_in]
+  apply sub_nilD
+  apply bal_zero _ _ 0
+  simp only [stepD,dif,Fin.zero_add,comm (inv c) c,ai,hit,ha,hb,hd,inv_ne hc,ite_false,ite_true]
+  omega
+theorem two_out (as : List (Fin n)) (a b c : Fin n)
+    (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (l : as.length ≤ 2) :
+    diffB as (stepD (dif 0 a) b 0) c = Bal as (stepD (stepD (dif 0 a) b 0) c (inv c)) := by
+  rw [diffB]
+  apply sub_nilD
+  apply bal_zero _ _ 0
+  simp only [stepD,dif,Fin.zero_add,hit,ha,hb,hc,ite_false,ite_true]
+  omega
+theorem fork_pos (a b c : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) :
+    stepD (stepD (dif 0 a) b 0) c (inv c) 0 = 1 := by
+  simp [stepD,dif,hit,ha,hb,inv_ne hc,comm (inv c) c]
+theorem meet_sym (a b c d : Fin n) : meetsD a b c d = meetsD a b d c := by
+  unfold meetsD
+  grind
+theorem fork_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [c,d] (stepD (dif 0 a) b 0) = meetsD a b c d := by
+  have aux (u v : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (e : a+b+u+v=0) :
+      diffB [v] (stepD (dif 0 a) b 0) u = meetsD a b u v := by
+    have h := con_one (stepD (stepD (dif 0 a) b 0) u (inv u)) v
+    rw [two_out _ _ _ _ ha hb hu (by simp)]
+    rwa [fork_pos _ _ _ ha hb hu,Int.one_mul,diff_in _ _ _ _ _ ha hb hu hv (by simp),
+      square_nil _ _ _ _ e] at h
+  have h := con_two (stepD (dif 0 a) b 0) c d
+  rw [out_lower _ _ ha hb,aux c d hc hd s,aux d c hd hc (by simpa only [assoc,comm,switch_fin] using s),
+    meet_sym a b d c] at h
+  omega
+theorem fork_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (stepD (dif 0 a) b 0) = meetsD a b c d + meetsD a b c e + meetsD a b d e := by
+  have aux (u v w : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) (eq : a+b+u+v+w=0) :
+      diffB [v,w] (stepD (dif 0 a) b 0) u = meetsD a b u v + meetsD a b u w := by
+    have h := con_two (stepD (stepD (dif 0 a) b 0) u (inv u)) v w
+    rw [two_out _ _ _ _ ha hb hu (by simp)]
+    rwa [fork_pos _ _ _ ha hb hu,Int.one_mul,diff_in _ _ _ _ _ ha hb hu hv (by simp),
+      diff_in _ _ _ _ _ ha hb hu hw (by simp),square_one _ _ _ _ _ hw eq,
+      square_one _ _ _ _ _ hv (by simpa only [assoc,comm,switch_fin] using eq)] at h
+  have h := con_three (stepD (dif 0 a) b 0) c d e
+  rw [out_lower _ _ ha hb,aux c d e hc hd he s,
+    aux d c e hd hc he (by simpa only [assoc,comm,switch_fin] using s),
+    aux e c d he hc hd (by simpa only [assoc,comm,switch_fin] using s),
+    meet_sym a b d c,meet_sym a b e c,meet_sym a b e d] at h
+  omega
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+theorem opp_sym (a b : Fin n) : opp a b = opp b a := by unfold opp; rw [comm]
+theorem balancing_pair (a b c d : Fin n) (eq : a+b+c+d=0) : a+b=0 ↔ c+d=0 := by
+  rw [assoc (a+b)] at eq
+  constructor
+  · intro h
+    rwa [h,Fin.zero_add] at eq
+  · intro h
+    rwa [h,Fin.add_zero] at eq
+theorem meet_four (a b c d : Fin n) (s : a+b+c+d=0) :
+    meetsD a b c d = opp b c + opp b d - opp b c * opp b d := by
+  have p := balancing_pair a c b d (by simpa only [assoc,comm,switch_fin] using s)
+  have q := balancing_pair a d b c (by simpa only [assoc,comm,switch_fin] using s)
+  unfold meetsD opp
+  simp only [p,q]
+  grind
+theorem bal_flat (b : Fin n) (bs : List (Fin n)) :
+    Bal (b::bs) (dif 0 0) = n * Bal bs (dif 0 b) := by
+  have u (x : Fin n) : Bal bs (stepD (dif 0 0) b x) = Bal bs (dif 0 b) := by
+    rw [← bal_rot bs _ x]
+    have p (i j : Fin n) : hit (i+x) (j+x) = hit i j := by
+      simp only [hit,move i x,cancel]
+    have q (v : Fin n) : hit x (v+x) = hit 0 v := by simpa using p 0 v
+    congr 1
+    funext v
+    simp only [rot,stepD,dif,Int.sub_self,Int.zero_add,comm x b,p,q]
+  rw [Bal]
+  simp only [u,scon]
+theorem glue_four (a b c d : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (s : a+b+c+d=0) :
+    Bal [c,d] (dif 0 (a+b)) = 2 + ((n:Int)-2) * opp c d := by
+  by_cases h : a+b=0
+  · have p := (balancing_pair _ _ _ _ s).mp h
+    rw [h,bal_flat,bal_one _ _ _ hd p,opp,ite_eq_left p]
+    omega
+  · have p : c+d ≠ 0 := mt (balancing_pair _ _ _ _ s).mpr h
+    rw [bal_three _ _ _ h hc hd s]
+    simp [opp,p]
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+theorem bal_four (a b c d : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0) (hd : d ≠ 0)
+    (s : a+b+c+d=0) :
+    Bal [b,c,d] (dif 0 a) = Q4 n (opp b c) (opp b d) (opp c d) := by
+  have h := con_three (dif 0 a) b c d
+  have aux (u v w : Fin n) (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0) (e : a+u+v+w=0) :
+      diffB [v,w] (dif 0 a) u =
+      2+((n:Int)-2)*opp v w - (opp u v + opp u w - opp u v * opp u w) := by
+    rw [diffB,bal_in,glue_four _ _ _ _ hv hw e,fork_four _ _ _ _ ha hu hv hw e,meet_four _ _ _ _ e]
+  rw [dif_at ha,Int.one_mul,aux b c d hb hc hd s,
+    aux c b d hc hb hd (by simpa only [assoc,comm,switch_fin] using s),
+    aux d b c hd hb hc (by simpa only [assoc,comm,switch_fin] using s),
+    opp_sym c b,opp_sym d b,opp_sym d c] at h
+  rw [h,Q4]
+  grind
+theorem opp_idem (a b : Fin n) : opp a b * opp a b = opp a b := by
+  unfold opp
+  split <;> decide
+theorem disjointD (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    a+b=0 → c+d≠0 := by
+  intro h q
+  rw [assoc (a+b) c d,h,q,Fin.zero_add,Fin.zero_add] at s
+  contradiction
+theorem opp_disjoint (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    opp a b * opp c d = 0 := by
+  have p := disjointD a b c d e he s
+  unfold opp
+  grind
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+theorem meet_five (a b c d e : Fin n) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    meetsD a b c d = Qcross (opp a c) (opp a d) (opp b c) (opp b d) := by
+  have p := disjointD a c b d e he (by simpa only [assoc,comm,switch_fin] using s)
+  have q := disjointD a d b c e he (by simpa only [assoc,comm,switch_fin] using s)
+  unfold Qcross meetsD opp
+  grind
+theorem glue_five (a b c d e : Fin n) (hc : c ≠ 0) (hd : d ≠ 0) (he : e ≠ 0)
+    (s : a+b+c+d+e=0) :
+    Bal [c,d,e] (dif 0 (a+b)) =
+      (2*(n:Int)-6)*opp a b + Q4 n (opp c d) (opp c e) (opp d e) := by
+  by_cases h : a+b=0
+  · have p := disjointD a b c d e he s h
+    have q := disjointD a b c e d hd (by simpa only [assoc,comm,switch_fin] using s) h
+    have r := disjointD a b d e c hc (by simpa only [assoc,comm,switch_fin] using s) h
+    rw [h,Fin.zero_add] at s
+    rw [h,bal_flat,bal_three _ _ _ hc hd he s]
+    simp [Q4,opp,h,p,q,r]
+    omega
+  · rw [bal_four _ _ _ _ h hc hd he s]
+    simp [opp,h]
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+set_option maxHeartbeats 2000000 in
+theorem combine_five (n : Nat) (ab ac ad ae bc bd be cd ce de : Int)
+    (sab : ab*ab=ab)
+    (sac : ac*ac=ac)
+    (sad : ad*ad=ad)
+    (sae : ae*ae=ae)
+    (sbc : bc*bc=bc)
+    (sbd : bd*bd=bd)
+    (sbe : be*be=be)
+    (scd : cd*cd=cd)
+    (sce : ce*ce=ce)
+    (sde : de*de=de)
+    (zabcd : ab*cd=0)
+    (zabce : ab*ce=0)
+    (zabde : ab*de=0)
+    (zacbd : ac*bd=0)
+    (zacbe : ac*be=0)
+    (zacde : ac*de=0)
+    (zadbc : ad*bc=0)
+    (zadbe : ad*be=0)
+    (zadce : ad*ce=0)
+    (zaebc : ae*bc=0)
+    (zaebd : ae*bd=0)
+    (zaecd : ae*cd=0)
+    (zbcde : bc*de=0)
+    (zbdce : bd*ce=0)
+    (zbecd : be*cd=0) :
+    Qbranch n ab cd ce de ac ad ae bc bd be +
+    Qbranch n ac bd be de ab ad ae bc cd ce +
+    Qbranch n ad bc be ce ab ac ae bd cd de +
+    Qbranch n ae bc bd cd ab ac ad be ce de =
+      scoreD n (ab+ac+ad+ae+bc+bd+be+cd+ce+de) := by
+  unfold Qbranch Q4 Qcross scoreD
+  grind
+theorem branch_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    diffB [c,d,e] (dif 0 a) b = Qbranch n (opp a b) (opp c d) (opp c e) (opp d e)
+      (opp a c) (opp a d) (opp a e) (opp b c) (opp b d) (opp b e) := by
+  rw [diffB,bal_in,glue_five _ _ _ _ _ hc hd he s,fork_five _ _ _ _ _ ha hb hc hd he s,
+    meet_five _ _ _ _ _ he s,meet_five _ _ _ _ _ hd (by simpa only [assoc,comm,switch_fin] using s),
+    meet_five _ _ _ _ _ hc (by simpa only [assoc,comm,switch_fin] using s)]
+  rfl
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+set_option maxHeartbeats 2000000 in
+theorem bal_five (a b c d e : Fin n) (ha : a ≠ 0) (hb : b ≠ 0) (hc : c ≠ 0)
+    (hd : d ≠ 0) (he : e ≠ 0) (s : a+b+c+d+e=0) :
+    Bal [b,c,d,e] (dif 0 a) = scoreD n (P5 a b c d e) := by
+  have h := con_four (dif 0 a) b c d e
+  rw [dif_at ha,Int.one_mul,
+    branch_five _ _ _ _ _ ha hb hc hd he s,
+    branch_five _ _ _ _ _ ha hc hb hd he (by simpa only [assoc,comm,switch_fin] using s),
+    branch_five _ _ _ _ _ ha hd hb hc he (by simpa only [assoc,comm,switch_fin] using s),
+    branch_five _ _ _ _ _ ha he hb hc hd (by simpa only [assoc,comm,switch_fin] using s),
+    opp_sym c b,opp_sym d b,opp_sym e b,opp_sym d c,opp_sym e c,opp_sym e d] at h
+  rw [h,P5]
+  exact combine_five n (opp a b) (opp a c) (opp a d) (opp a e) (opp b c) (opp b d) (opp b e) (opp c d) (opp c e) (opp d e)
+    (opp_idem a b)
+    (opp_idem a c)
+    (opp_idem a d)
+    (opp_idem a e)
+    (opp_idem b c)
+    (opp_idem b d)
+    (opp_idem b e)
+    (opp_idem c d)
+    (opp_idem c e)
+    (opp_idem d e)
+    (opp_disjoint a b c d e he s)
+    (opp_disjoint a b c e d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a b d e c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c b d e he (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c b e d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a c d e b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d b c e he (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d b e c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a d c e b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e b c d hd (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e b d c hc (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint a e c d b hb (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b c d e a ha (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b d c e a ha (by simpa only [assoc,comm,switch_fin] using s))
+    (opp_disjoint b e c d a ha (by simpa only [assoc,comm,switch_fin] using s))
+theorem flat_count (f : Profile n) (m : S f = 2*(n:Int)) :
+    exactTwo f = Bal [] (D f) := by
+  have h : (∀ x, f x = 2) ↔ ∀ x, D f x = 0 := by
+    constructor
+    · intro q x
+      rw [D,q,q,Int.sub_self]
+    · intro q x
+      have p : f = fun _ => f x := by
+        funext y
+        simpa only [← assoc,ai,Fin.zero_add] using flat f q x (inv x+y)
+      rw [p,scon,Int.mul_comm 2] at m
+      exact Int.eq_of_mul_eq_mul_left (by exact_mod_cast NeZero.ne n) m
+  simp only [two_spec,bal_nil,h]
+theorem cover_balance (as : List Nat) (f : Profile n)
+    (m : S f + (as.sum:Int) = 2*(n:Int)+1) :
+    placements as f = Bal (as.map (Fin.ofNat n) ++ [Fin.ofNat n (n-1)]) (D f) := by
+  induction as generalizing f with
+  | nil =>
+    simp at m
+    rw [placements,← completion _ m,C,List.map_nil,List.nil_append,Bal,
+      ← shift 1 (fun t => Bal [] (stepD (D f) (Fin.ofNat n (n-1)) t))]
+    congr 1
+    funext t
+    have u : D (put f none t) = stepD (D f) (Fin.ofNat n (n-1)) (t+1) := by
+      funext x
+      have v := darc (t+1) (n-1) x
+      rw [D,complement,complement] at v
+      simp only [stepD,D,put,tile]
+      omega
+    rw [C,flat_count,u]
+    rw [mass_put,sign,len,m]
+    omega
+  | cons a as ih =>
+    rw [placements,List.map_cons,List.cons_append,Bal]
+    congr 1
+    funext t
+    rw [ih]
+    · congr 1
+      funext v
+      have h := darc t a v
+      simp only [stepD,D] at *
+      omega
+    · rw [sadd,mass]
+      simp only [List.sum_cons,Int.natCast_add] at m
+      omega
+theorem mod_addD (a b : Nat) :
+    Fin.ofNat n a + Fin.ofNat n b = Fin.ofNat n (a+b) := by
+  exact Fin.ext (Nat.add_mod _ _ _).symm
+theorem nzD {a : Nat} (h : 0<a ∧ a<n) : Fin.ofNat n a ≠ 0 := by
+  intro q
+  have e : a%n=0 := congrArg Fin.val q
+  rw [Nat.mod_eq_of_lt h.2] at e
+  omega
+theorem opp_nat (a b : Nat) (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) :
+    opp (Fin.ofNat n a) (Fin.ofNat n b) = if a+b=n then 1 else 0 := by
+  rw [opp,mod_addD]
+  have eq : Fin.ofNat n (a+b) = 0 ↔ a+b=n := by
+    constructor
+    · intro h
+      have e : (a+b)%n=0 := congrArg Fin.val h
+      by_cases p : a+b<n
+      · rw [Nat.mod_eq_of_lt p] at e
+        omega
+      · rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)] at e
+        omega
+    · intro e
+      rw [e]
+      exact Fin.ext (Nat.mod_self _)
+  simp only [eq]
+theorem four_count (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    placements [b,c,d] (arc (0:Fin n) a) = score n (pairs n a b c d) := by
+  have he : 0<n-1 ∧ n-1<n := by omega
+  have e : D (arc (0:Fin n) a) = dif 0 (Fin.ofNat n a) := by
+    funext v
+    rw [darc,dif,Fin.zero_add]
+  have m : S (arc (0 : Fin n) a) + (([b,c,d].sum:Nat):Int) = 2*(n:Int)+1 := by
+    rw [mass]
+    simp only [List.sum_cons,List.sum_nil]
+    omega
+  have t : Fin.ofNat n a + Fin.ofNat n b + Fin.ofNat n c + Fin.ofNat n d +
+      Fin.ofNat n (n-1) = 0 := by
+    simp only [mod_addD,show a+b+c+d+(n-1)=3*n by omega]
+    exact Fin.ext (Nat.mul_mod_left _ _)
+  rw [cover_balance _ _ m,e]
+  simp only [List.map_cons,List.map_nil,List.cons_append,List.nil_append]
+  rw [bal_five _ _ _ _ _ (nzD ha) (nzD hb) (nzD hc) (nzD hd) (nzD he) t]
+  have one (x : Nat) (hx : 0<x ∧ x<n) :
+      opp (Fin.ofNat n x) (Fin.ofNat n (n-1)) = if x=1 then 1 else 0 := by
+    rw [opp_nat _ _ hx he]
+    split <;> split <;> omega
+  have p : P5 (Fin.ofNat n a) (Fin.ofNat n b) (Fin.ofNat n c) (Fin.ofNat n d)
+      (Fin.ofNat n (n-1)) = (pairs n a b c d:Int) := by
+    rw [P5,one _ ha,one _ hb,one _ hc,one _ hd,opp_nat _ _ ha hb,opp_nat _ _ ha hc,
+      opp_nat _ _ ha hd,opp_nat _ _ hb hc,opp_nat _ _ hb hd,opp_nat _ _ hc hd]
+    have u (P : Prop) [Decidable P] : ((if P then 1 else 0 : Nat):Int) =
+        (if P then 1 else 0) := by split <;> rfl
+    simp only [pairs,Int.natCast_add,u]
+    omega
+  rw [p]
+  rfl
+theorem four_extremes (n : Nat) [NeZero n] (a b c d : Nat)
+    (ha : 0<a ∧ a<n) (hb : 0<b ∧ b<n) (hc : 0<c ∧ c<n) (hd : 0<d ∧ d<n)
+    (s : a+b+c+d=2*n+1) :
+    let p := pairs n a b c d
+    let x := placements [b,c,d] (arc (0:Fin n) a)
+    (n=3 → x=12 ∧ p=4) ∧ (n=4 → x=18 ∧ p=3) ∧
+    (n=5 → (x=22 ∧ p=2) ∨ (x=24 ∧ p=3)) ∧
+    (n=6 → (x=24 ∧ p=1) ∨ (x=26 ∧ p=2) ∨ (x=30 ∧ p=3)) ∧
+    (7≤n → 24 ≤ x ∧ x ≤ 6*(n:Int)-6 ∧
+      (x=24 ↔ p=0) ∧ (x=6*(n:Int)-6 ↔ p=3)) := by
+  rw [four_count _ _ _ _ _ ha hb hc hd s]
+  obtain ⟨q,r,t⟩ := score_range n a b c d ha hb hc hd s
+  have u := pair_range n a b c d ha hb hc hd s
+  exact ⟨fun h => ⟨q h,by omega⟩,fun h => ⟨r h,by omega⟩,t⟩
+theorem four_witness (n : Nat) [NeZero n] :
+    placements [2,2,2] (arc (0 : Fin 3) 1) = 12 ∧
+    placements [2,3,4] (arc (0 : Fin 5) 2) = 22 ∧
+    placements [3,3,5] (arc (0 : Fin 6) 2) = 24 ∧
+    (4≤n → placements [2,n-1,n-1] (arc (0:Fin n) 1) = 6*(n:Int)-6) ∧
+    (7≤n → placements [3,n-4,n-1] (arc (0:Fin n) 3) = 24) := by
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · rw [four_count _ _ _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide)]
+    decide
+  · intro h
+    rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+      (score_witness n).1 h,score]
+    simp
+    omega
+  · intro h
+    rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+      (score_witness n).2.1 h,score]
+    simp
+theorem balance_moves (t : Nat) (h : 3 ≤ t) [NeZero (2*t)] :
+    placements [t,t,t+2] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t-1,t+1,t+2] (arc (0:Fin (2*t)) (t-1)) ∧
+    placements [t,t+1,t+1] (arc (0:Fin (2*t)) (t-1)) <
+      placements [t,t,t+1] (arc (0:Fin (2*t)) t) := by
+  rw [four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega),
+    four_count _ _ _ _ _ (by omega) (by omega) (by omega) (by omega) (by omega)]
+  exact score_moves t h
+end Circle
+namespace Circle
 abbrev Times := Nat → Nat
 def readyD (a : Times) (xs : List Nat) (t : Nat) :=
   xs.filter (fun x => decide (a x ≤ t))
@@ -3945,4 +4538,1336 @@ theorem example_statsDrp (r : Nat) (hr : 3 ≤ r) :
     repeat split <;> try omega
   unfold dropsDrp
   rw [congDrp _ _ _ e,addDrp,pointDrp _ _ (by omega),pointDrp _ _ (by omega)]
+end Circle
+namespace Circle
+def readSep (a : Block) (i : Nat) := a[i]?.getD 0
+theorem read_mapSep {r i : Nat} (f : Times) (h : i < r) :
+    readSep ((List.range r).map f) i = f i := by
+  simp only [readSep,List.getElem?_map,List.getElem?_eq_getElem (show i < (List.range r).length by simpa),
+    List.getElem_range,Option.map_some,Option.getD_some]
+theorem rebuildSep {r : Nat} {a : Block} (ha : a.length = r) :
+    (List.range r).map (readSep a) = a := by
+  apply List.ext_getElem (by simp [ha])
+  intro i hi hj
+  simp only [List.getElem_map,List.getElem_range,readSep,List.getElem?_eq_getElem hj,Option.getD_some]
+theorem read_sumSep {r : Nat} {a : Block} (ha : a.length = r) :
+    sigma (List.range r) (readSep a) = a.sum := by rw [sigma,rebuildSep ha]
+theorem eq_readSep {r : Nat} {a b : Block} (ha : a.length = r) (hb : b.length = r)
+    (e : ∀ i, i < r → readSep a i = readSep b i) : a=b := by
+  exact (rebuildSep ha).symm.trans ((List.map_congr_left fun i hi =>
+    e i (List.mem_range.mp hi)).trans (rebuildSep hb))
+theorem perm_readSep {r : Nat} {a : Block} (ha : a.Perm (List.range r)) :
+    ∃ p, permDrp r p ∧ (List.range r).map p = a := by
+  let p : Times := fun i => if i < r then readSep a i else i
+  have e : (List.range r).map p = a := by
+    have t : a.length = r := by simpa using ha.length_eq
+    exact (List.map_congr_left fun i hi => ite_eq_left (List.mem_range.mp hi)).trans (rebuildSep t)
+  have u (i : Nat) (hi : i<r) : p i < r := by
+    apply List.mem_range.mp
+    rw [← ha.mem_iff,← e]
+    exact List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩
+  have b (i : Nat) (hi : r ≤ i) : p i = i := ite_eq_right (by omega)
+  have g (i j : Nat) (hj : j < r) (ij : i < j) : p i ≠ p j := by
+    have nd := ha.nodup_iff.mpr List.nodup_range
+    rw [← e] at nd
+    have ne := List.pairwise_iff_getElem.mp nd i j (by simp; omega) (by simpa) ij
+    simpa only [List.getElem_map,List.getElem_range] using ne
+  refine ⟨p,⟨b,?_,?_⟩,e⟩
+  · intro i j eq
+    by_cases hi : i < r
+    · by_cases hj : j < r
+      · have := g i j hj
+        have := g j i hi
+        omega
+      · have := u i hi
+        have := b j (by omega)
+        omega
+    · have := b i (by omega)
+      by_cases hj : j < r
+      · have := u j hj
+        omega
+      · have := b j (by omega)
+        omega
+  · intro j
+    by_cases hj : j < r
+    · have h := ha.mem_iff.mpr (List.mem_range.mpr hj)
+      rw [← e] at h
+      obtain ⟨i,_,w⟩ := List.mem_map.mp h
+      exact ⟨i,w⟩
+    · exact ⟨j,b j (by omega)⟩
+variable {n r s : Nat} [NeZero n]
+def startsSep (n : Nat) [NeZero n] (a : Block) (i : Nat) := Fin.ofNat n (readSep a i)
+def walksSep (r : Nat) (x : Nat → Fin n) (a : Times) : Walks n :=
+  (List.range r).map fun i => (x i,a i)
+def endSep (x : Nat → Fin n) (a : Times) (i : Nat) := x i + Fin.ofNat n (a i)
+omit [NeZero n] in
+theorem spanSep (x : Nat → Fin n) (a : Times) : span (walksSep r x a) = sigma (List.range r) a := by
+  simp [span,walksSep,sigma,Function.comp_def]
+omit [NeZero n] in
+theorem initSep (x : Nat → Fin n) (a : Times) :
+    (walksSep r x a).map Prod.fst = (List.range r).map x := by
+  simp [walksSep,Function.comp_def]
+theorem endsSep (x : Nat → Fin n) (a : Times) :
+    ends (walksSep r x a) = (List.range r).map (endSep x a) := by
+  simp [walksSep,ends,Function.comp_def,endSep]
+omit [NeZero n] in
+theorem rebuild_walksSep (x : Nat → Fin n) (w : Walks n)
+    (h : (List.range r).map x = w.map Prod.fst) :
+    walksSep r x (readSep (w.map Prod.snd)) = w := by
+  have z : (w.map Prod.snd).length = r := by
+    have := congrArg List.length h
+    simp at *
+    omega
+  have t := rebuildSep z
+  generalize readSep (w.map Prod.snd) = a at *
+  apply List.ext_getElem (by simp [walksSep]; simpa using congrArg List.length h)
+  intro i hi hj
+  simp only [walksSep,List.getElem_map,List.getElem_range]
+  have p := congrArg (fun l : List (Fin n) => l[i]?) h
+  have q := congrArg (fun l : Block => l[i]?) t
+  have v : i < (List.range r).length := by simpa [walksSep] using hi
+  simp only [List.getElem?_map,List.getElem?_eq_getElem v,List.getElem_range,
+    List.getElem?_eq_getElem hj,Option.map_some,Option.some.injEq] at p q
+  rw [p,q]
+theorem matchingSep (x : Nat → Fin n) (a : Times)
+    (massEq : sigma (List.range r) a = 2*n+s) (hs : s<n) :
+    (∀ v, 2 ≤ visits (walksSep r x a) v) ↔
+      ∃ p g : Times, permDrp r p ∧ sigma (List.range r) g = s ∧
+        ∀ i, i < r → endSep x a i = endSep (x ∘ p) g i := by
+  rw [slack_matching _ s (by rw [spanSep,massEq]) hs]
+  constructor
+  · rintro ⟨w,h,q,b⟩
+    obtain ⟨v,l,e⟩ := perm_liftD (fun y : Fin n × Nat => y.1 + Fin.ofNat n y.2) w _ q
+    rw [initSep] at h
+    obtain ⟨ys,j,t⟩ := perm_liftD x (List.range r) (v.map Prod.fst)
+      (h ▸ (l.symm.map Prod.fst))
+    obtain ⟨p,hp,ep⟩ := perm_readSep j
+    rw [← ep,List.map_map] at t
+    have u := rebuild_walksSep _ _ t
+    refine ⟨p,readSep (v.map Prod.snd),hp,?_,?_⟩
+    · rw [← spanSep (x ∘ p),u,span_permD _ _ l,b]
+    · change ends v = ends (walksSep r x a) at e
+      have z := (congrArg ends u).trans e
+      rw [endsSep,endsSep] at z
+      exact fun i hi => List.map_inj_left.mp z.symm _ (List.mem_range.mpr hi)
+  · rintro ⟨p,g,hp,b,e⟩
+    let w := walksSep r (x ∘ p) g
+    have h : (w.map Prod.fst).Perm ((walksSep r x a).map Prod.fst) := by
+      rw [initSep,initSep,← List.map_map]
+      exact (listDrp hp).map x
+    obtain ⟨v,l,t⟩ := perm_liftD Prod.fst w _ h
+    refine ⟨v,t,?_,by rw [span_permD _ _ l,spanSep,b]⟩
+    have u : ends w = ends (walksSep r x a) := by
+      rw [endsSep,endsSep]
+      exact List.map_congr_left fun i hi => (e i (List.mem_range.mp hi)).symm
+    rw [← u]
+    exact l.map _
+def winsSep (r s : Nat) (x : Nat → Fin n) :=
+  (weakSpc r (2*n+s)).filter fun a =>
+    (a.all fun t => decide (0<t ∧ t<n)) &&
+    (List.finRange n).all fun v => decide (2 ≤ visits (walksSep r x (readSep a)) v)
+theorem win_iffSep (x : Nat → Fin n) (a : Block) :
+    a ∈ winsSep r s x ↔ a.length = r ∧ a.sum = 2*n+s ∧
+      (∀ i, i<r → 0 < readSep a i ∧ readSep a i < n) ∧
+      (∀ v, 2 ≤ visits (walksSep r x (readSep a)) v) := by
+  simp only [winsSep,List.mem_filter,mem_weakSpc,Bool.and_eq_true,List.all_eq_true,
+    decide_eq_true_eq,List.mem_finRange,true_implies,and_assoc]
+  constructor
+  · rintro ⟨ha,b,h,t⟩
+    refine ⟨ha,b,fun i hi => h _ ?_,t⟩
+    rw [← rebuildSep ha]
+    rw [read_mapSep _ hi]
+    exact List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩
+  · rintro ⟨ha,b,h,t⟩
+    refine ⟨ha,b,?_,t⟩
+    intro y hy
+    rw [← rebuildSep ha] at hy
+    obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hy
+    exact h i (List.mem_range.mp hi)
+theorem win_ndSep (r s : Nat) (x : Nat → Fin n) : (winsSep r s x).Nodup := by
+  exact (nodup_weakSpc r _).sublist List.filter_sublist
+def recoverSep (r : Nat) (x : Nat → Fin n) (p g : Times) :=
+  (List.range r).map fun i => (endSep (x ∘ p) g i + inv (x i)).val
+theorem recover_eqSep (x : Nat → Fin n) (p a g : Times)
+    (b : ∀ i, i<r → a i<n)
+    (e : ∀ i, i<r → endSep x a i = endSep (x ∘ p) g i) :
+    (List.range r).map a = recoverSep r x p g := by
+  apply List.map_congr_left
+  intro i hi
+  have t := List.mem_range.mp hi
+  rw [← e i t,endSep,comm (x i),cancel,Fin.val_ofNat,Nat.mod_eq_of_lt (b i t)]
+theorem general_upperSep (x : Nat → Fin n) (hr : 0<r) (hs : s<n) :
+    (winsSep r s x).length ≤ factorial r * chooseSpc (s+r-1) (r-1) := by
+  let F := fun p => (weakSpc r s).map (fun l => recoverSep r x p (readSep l))
+  have size (ps : List Times) :
+      (ps.flatMap F).length = ps.length * chooseSpc (s+r-1) (r-1) := by
+    induction ps with
+    | nil => simp
+    | cons p ps ih =>
+      rw [List.flatMap_cons,List.length_append,ih,List.length_cons,Nat.succ_mul]
+      simp [F,count_weakSpc r s hr,Nat.add_comm]
+  rw [← lengthDrp,← size]
+  apply subsetSpc (win_ndSep _ _ _)
+  intro a ha
+  obtain ⟨sz,m,b,k⟩ := (win_iffSep _ _).mp ha
+  obtain ⟨p,g,hp,gap,e⟩ := (matchingSep _ _ ((read_sumSep sz).trans m) hs).mp k
+  apply List.mem_flatMap.mpr
+  refine ⟨p,(perms_iffDrp _ _).mpr hp,List.mem_map.mpr
+    ⟨(List.range r).map g,(mem_weakSpc _ _ _).mpr ⟨by simp,gap⟩,?_⟩⟩
+  symm
+  refine (rebuildSep sz).symm.trans (recover_eqSep _ _ _ _ (fun i hi => (b i hi).2) ?_)
+  intro i hi
+  rw [e i hi]
+  simp only [endSep,read_mapSep _ hi]
+def sortedSep (r s : Nat) (x : Nat → Fin n) :=
+  (∀ i, i<r → (x i).val + s < n) ∧
+  (∀ i j, i<j → j<r → (x i).val + s < (x j).val)
+theorem bounded_gapSep {g : Times} (e : sigma (List.range r) g = s) {i : Nat} (hi : i<r) :
+    g i ≤ s := by
+  rw [← e]
+  exact unit_le_mass _ _ (List.mem_map.mpr ⟨i,List.mem_range.mpr hi,rfl⟩)
+theorem end_valSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (i : Nat) (hi : i<r) :
+    (endSep (x ∘ p) g i).val = (x (p i)).val + g i := by
+  have z := h.1 (p i) ((rangeDrp hp i).mpr hi)
+  have b := bounded_gapSep eg hi
+  rw [endSep,Function.comp_apply,Fin.val_add,Fin.val_ofNat,Nat.add_mod_mod,Nat.mod_eq_of_lt (by omega)]
+theorem recover_endSep (x : Nat → Fin n) (p g : Times) (i : Nat) (hi : i < r) :
+    endSep x (readSep (recoverSep r x p g)) i = endSep (x ∘ p) g i := by
+  have e (y : Fin n) : Fin.ofNat n y.val = y :=
+    Fin.ext (by rw [Fin.val_ofNat,Nat.mod_eq_of_lt y.isLt])
+  rw [endSep,recoverSep,read_mapSep _ hi,e,comm,cancel']
+theorem recover_partSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (i : Nat) (hi : i<r) :
+    let a := readSep (recoverSep r x p g) i
+    a < n ∧ a + (x i).val = (x (p i)).val + g i + n*(if p i < i then 1 else 0) ∧
+    (0<a ↔ (if p i = i then 1 else 0) ≤ g i) := by
+  have u := (rangeDrp hp i).mpr hi
+  have z := h.1 (p i) u
+  have b := bounded_gapSep eg hi
+  dsimp only
+  rw [recoverSep,read_mapSep _ hi,Fin.val_add,end_valSep x p g h hp eg i hi,inv,
+    Fin.val_ofNat,Nat.add_mod_mod]
+  by_cases lt : p i < i
+  · have t := h.2 _ _ lt hi
+    rw [ite_eq_left lt,ite_eq_right (show p i ≠ i by omega),Nat.mul_one,
+      Nat.mod_eq_of_lt (by omega)]
+    omega
+  · have w : (x i).val ≤ (x (p i)).val := by
+      by_cases v : p i=i
+      · rw [v]
+        exact Nat.le_refl _
+      · have := h.2 i (p i) (by omega) u
+        omega
+    rw [ite_eq_right lt,Nat.mul_zero,
+      show (x (p i)).val + g i + (n-(x i).val) = ((x (p i)).val + g i - (x i).val)+n by omega,
+      Nat.add_mod_right,Nat.mod_eq_of_lt (by omega)]
+    by_cases v : p i=i
+    · rw [ite_eq_left v,v]
+      omega
+    · have := h.2 i (p i) (by omega) u
+      rw [ite_eq_right v]
+      omega
+theorem sigma_addSep (l : Block) (a b : Times) :
+    sigma l (fun i => a i + b i) = sigma l a + sigma l b := by
+  induction l with
+  | nil => simp [sigma]
+  | cons i l ih =>
+    simp only [sigma,List.map_cons,List.sum_cons] at ih ⊢
+    omega
+theorem recover_sumSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) :
+    (recoverSep r x p g).sum = n*dropsDrp r p+s := by
+  let a := readSep (recoverSep r x p g)
+  let y : Times := fun i => (x i).val
+  have t := time_weight y _ _ (listDrp hp)
+  rw [List.map_map] at t
+  change sigma (List.range r) (y ∘ p) = sigma (List.range r) y at t
+  have b : sigma (List.range r) a = (recoverSep r x p g).sum :=
+    read_sumSep (by simp [recoverSep])
+  have e : sigma (List.range r) (fun i => a i + y i) =
+      sigma (List.range r) (fun i => ((y ∘ p) i + g i) + n*(if p i < i then 1 else 0)) :=
+    congrArg List.sum (List.map_congr_left fun i hi =>
+      (recover_partSep x p g h hp eg i (List.mem_range.mp hi)).2.1)
+  rw [sigma_addSep,sigma_addSep,sigma_addSep,sigma_mul,b,t,eg] at e
+  unfold dropsDrp
+  omega
+theorem recover_winSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (hs : s<n) :
+    recoverSep r x p g ∈ winsSep r s x ↔
+      dropsDrp r p = 2 ∧ ∀ i, i<r → (if p i = i then 1 else 0) ≤ g i := by
+  rw [win_iffSep,recover_sumSep x p g h hp eg]
+  have sz : (recoverSep r x p g).length = r := by simp [recoverSep]
+  have z := recover_partSep x p g h hp eg
+  constructor
+  · rintro ⟨_,m,b,_⟩
+    have v := Nat.add_right_cancel m
+    rw [Nat.mul_comm 2] at v
+    exact ⟨Nat.eq_of_mul_eq_mul_left (by omega) v,fun i hi =>
+      (z i hi).2.2.mp (b i hi).1⟩
+  · rintro ⟨e,b⟩
+    have u : n*dropsDrp r p+s = 2*n+s := by rw [e,Nat.mul_comm]
+    refine ⟨sz,u,fun i hi => ⟨(z i hi).2.2.mpr (b i hi),(z i hi).1⟩,?_⟩
+    exact (matchingSep _ _ ((read_sumSep sz).trans ((recover_sumSep x p g h hp eg).trans u)) hs).mpr
+      ⟨p,g,hp,eg,recover_endSep x p g⟩
+theorem recover_injSep (x : Nat → Fin n) (h : sortedSep r s x)
+    {p q g t : Times} (hp : permDrp r p) (hq : permDrp r q)
+    (eg : sigma (List.range r) g = s) (et : sigma (List.range r) t = s)
+    (e : recoverSep r x p g = recoverSep r x q t) :
+    p = q ∧ ∀ i, i<r → g i = t i := by
+  have eq (i) (hi : i<r) : p i = q i ∧ g i = t i := by
+    have b := recover_endSep x p g i hi
+    rw [e,recover_endSep x q t i hi] at b
+    have c := congrArg Fin.val b
+    rw [end_valSep x p g h hp eg i hi,end_valSep x q t h hq et i hi] at c
+    have f := bounded_gapSep eg hi
+    have u := bounded_gapSep et hi
+    have l : p i = q i := by
+      have := fun k : p i < q i => h.2 _ _ k ((rangeDrp hq i).mpr hi)
+      have := fun k : q i < p i => h.2 _ _ k ((rangeDrp hp i).mpr hi)
+      omega
+    rw [l] at c
+    exact ⟨l,by omega⟩
+  refine ⟨?_,fun i hi => (eq i hi).2⟩
+  funext i
+  by_cases hi : i<r
+  · exact (eq i hi).1
+  · rw [hp.1 i (by omega),hq.1 i (by omega)]
+def addFixSep (p : Times) (a : Block) (i : Nat) :=
+  readSep a i + (if p i = i then 1 else 0)
+theorem addFix_sumSep (p : Times) {a : Block} (m : a ∈ weakSpc r (s-fixDrp r p))
+    (b : fixDrp r p ≤ s) : sigma (List.range r) (addFixSep p a) = s := by
+  obtain ⟨sz,u⟩ := (mem_weakSpc _ _ _).mp m
+  unfold addFixSep
+  rw [sigma_addSep,read_sumSep sz,u]
+  exact Nat.sub_add_cancel b
+theorem subFixSep (p g : Times) (e : sigma (List.range r) g = s)
+    (b : ∀ i, i<r → (if p i = i then 1 else 0) ≤ g i) :
+    fixDrp r p ≤ s ∧ ∃ a ∈ weakSpc r (s-fixDrp r p), ∀ i, i<r → addFixSep p a i = g i := by
+  let f : Times := fun i => if p i = i then 1 else 0
+  let t : Times := fun i => g i - f i
+  have q (i) (hi : i<r) : t i + f i = g i := Nat.sub_add_cancel (b i hi)
+  have z : sigma (List.range r) t + fixDrp r p = s := by
+    change sigma (List.range r) t + sigma (List.range r) f = s
+    rw [← sigma_addSep,← e]
+    exact congrArg List.sum (List.map_congr_left fun i hi => q i (List.mem_range.mp hi))
+  refine ⟨by omega,(List.range r).map t,(mem_weakSpc _ _ _).mpr ⟨by simp,?_⟩,?_⟩
+  · change sigma (List.range r) t = _
+    omega
+  · intro i hi
+    rw [addFixSep,read_mapSep _ hi]
+    exact q i hi
+def fiberSep (r s : Nat) (x : Nat → Fin n) (p : Times) : List Block :=
+  if dropsDrp r p = 2 ∧ fixDrp r p ≤ s then
+    (weakSpc r (s-fixDrp r p)).map (fun a => recoverSep r x p (addFixSep p a))
+  else []
+theorem mem_fiberSep (x : Nat → Fin n) (p : Times) (a : Block) :
+    a ∈ fiberSep r s x p ↔
+      (dropsDrp r p = 2 ∧ fixDrp r p ≤ s) ∧
+      ∃ b ∈ weakSpc r (s-fixDrp r p), recoverSep r x p (addFixSep p b) = a := by
+  unfold fiberSep
+  split
+  · rename_i e
+    rw [List.mem_map,and_iff_right e]
+  · rename_i e
+    simp only [List.not_mem_nil,e,false_and]
+theorem fibers_winSep (x : Nat → Fin n) (h : sortedSep r s x) (hs : s<n) (a : Block) :
+    a ∈ (permsDrp r).flatMap (fiberSep r s x) ↔ a ∈ winsSep r s x := by
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨p,hp,j⟩
+    obtain ⟨⟨d,b⟩,t,m,rfl⟩ := (mem_fiberSep _ _ _).mp j
+    apply (recover_winSep _ _ _ h ((perms_iffDrp _ _).mp hp) (addFix_sumSep p m b) hs).mpr
+    exact ⟨d,fun i _ => Nat.le_add_left _ _⟩
+  · intro ha
+    obtain ⟨sz,m,b,k⟩ := (win_iffSep _ _).mp ha
+    obtain ⟨p,g,hp,gap,e⟩ := (matchingSep _ _ ((read_sumSep sz).trans m) hs).mp k
+    have u := (rebuildSep sz).symm.trans (recover_eqSep x p _ g (fun i hi => (b i hi).2) e)
+    have w := (recover_winSep _ _ _ h hp gap hs).mp (u ▸ ha)
+    obtain ⟨z,t,mt,et⟩ := subFixSep p g gap w.2
+    refine ⟨p,(perms_iffDrp _ _).mpr hp,(mem_fiberSep _ _ _).mpr ⟨⟨w.1,z⟩,t,mt,?_⟩⟩
+    refine Eq.trans ?_ u.symm
+    apply List.map_congr_left
+    intro i hi
+    simp only [endSep,et i (List.mem_range.mp hi)]
+theorem fibers_ndSep (x : Nat → Fin n) (h : sortedSep r s x) :
+    ((permsDrp r).flatMap (fiberSep r s x)).Nodup := by
+  apply List.pairwise_flatMap.mpr
+  constructor
+  · intro p hp
+    have q := (perms_iffDrp _ _).mp hp
+    unfold fiberSep
+    split
+    · rename_i b
+      apply nodupMapSpc _ (nodup_weakSpc _ _)
+      intro a ha c hc e
+      have u := recover_injSep x h q q (addFix_sumSep p ha b.2) (addFix_sumSep p hc b.2) e
+      apply eq_readSep ((mem_weakSpc _ _ _).mp ha).1 ((mem_weakSpc _ _ _).mp hc).1
+      exact fun i hi => Nat.add_right_cancel (u.2 i hi)
+    · exact List.nodup_nil
+  · apply List.Pairwise.imp_of_mem _ (nodupDrp r)
+    intro p q hp hq ne a ha b hb eq
+    obtain ⟨u,t,mt,rfl⟩ := (mem_fiberSep _ _ _).mp ha
+    obtain ⟨v,l,ml,rfl⟩ := (mem_fiberSep _ _ _).mp hb
+    exact ne (recover_injSep x h ((perms_iffDrp _ _).mp hp) ((perms_iffDrp _ _).mp hq)
+      (addFix_sumSep p mt u.2) (addFix_sumSep q ml v.2) eq).1
+theorem sorted_countSep (x : Nat → Fin n) (hr : 0<r) (hs : s<n) (h : sortedSep r s x) :
+    (winsSep r s x).length = sumDrp chooseSpc r s := by
+  have u := (List.perm_ext_iff_of_nodup (fibers_ndSep x h) (win_ndSep r s x)).mpr
+    (fibers_winSep x h hs)
+  rw [← u.length_eq,List.length_flatMap,sumDrp,sigma]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro p _
+  unfold fiberSep
+  split <;> simp [count_weakSpc r _ hr]
+theorem visits_relabelSep (w v : Walks n) (q : w.Perm v) : visits w = visits v := by
+  apply same_flow _ _ (by rw [visits_mass,visits_mass,span_permD _ _ q])
+  intro y
+  rw [visits_flow,visits_flow,ticks_perm (q.map Prod.fst)]
+  unfold ends
+  rw [ticks_perm (q.map _)]
+def relabelSep (r : Nat) (p : Times) (a : Block) := (List.range r).map (readSep a ∘ p)
+theorem relabel_injSep {p : Times} (hp : permDrp r p) {a b : Block}
+    (ha : a.length = r) (hb : b.length = r) (e : relabelSep r p a = relabelSep r p b) :
+    a = b := by
+  apply eq_readSep ha hb
+  intro i hi
+  obtain ⟨j,rfl⟩ := hp.2.2 i
+  exact List.map_inj_left.mp e _ (List.mem_range.mpr ((rangeDrp hp j).mp hi))
+theorem relabel_winSep (x y : Nat → Fin n) {p : Times} (hp : permDrp r p)
+    (u : (List.range r).map (x ∘ p) = (List.range r).map y)
+    {a : Block} (ha : a ∈ winsSep r s x) : relabelSep r p a ∈ winsSep r s y := by
+  obtain ⟨sz,b,m,k⟩ := (win_iffSep _ _).mp ha
+  have g : (relabelSep r p a).Perm a := by
+    have q := (listDrp hp).map (readSep a)
+    rw [List.map_map,rebuildSep sz] at q
+    exact q
+  rw [win_iffSep]
+  refine ⟨g.length_eq.trans sz,?_,?_,?_⟩
+  · have e := time_weight id _ _ g
+    simpa only [List.map_id,b] using e
+  · intro i hi
+    rw [relabelSep,read_mapSep _ hi]
+    exact m _ ((rangeDrp hp i).mpr hi)
+  · have q : (walksSep r y (readSep (relabelSep r p a))).Perm (walksSep r x (readSep a)) := by
+      have t := (listDrp hp).map (fun i => (x i,readSep a i))
+      rw [List.map_map] at t
+      refine List.Perm.trans (List.Perm.of_eq ?_) t
+      apply List.map_congr_left
+      intro i hi
+      simp only [Function.comp_apply,relabelSep,read_mapSep _ (List.mem_range.mp hi),
+        ← List.map_inj_left.mp u i hi]
+    rw [visits_relabelSep _ _ q]
+    exact k
+theorem perm_leSep (x y : Nat → Fin n)
+    (h : ((List.range r).map x).Perm ((List.range r).map y)) :
+    (winsSep r s x).length ≤ (winsSep r s y).length := by
+  obtain ⟨l,q,t⟩ := perm_liftD x _ _ h
+  obtain ⟨p,hp,e⟩ := perm_readSep q
+  rw [← e,List.map_map] at t
+  have nd : ((winsSep r s x).map (relabelSep r p)).Nodup := by
+    apply nodupMapSpc _ (win_ndSep _ _ _)
+    exact fun _ h₁ _ h₂ => relabel_injSep hp ((win_iffSep _ _).mp h₁).1 ((win_iffSep _ _).mp h₂).1
+  rw [← List.length_map (relabelSep r p) (as:=winsSep r s x)]
+  apply subsetSpc nd
+  intro b hb
+  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp hb
+  exact relabel_winSep x y hp t ha
+theorem perm_countSep (x y : Nat → Fin n)
+    (h : ((List.range r).map x).Perm ((List.range r).map y)) :
+    (winsSep r s x).length = (winsSep r s y).length := by
+  exact Nat.le_antisymm (perm_leSep x y h) (perm_leSep y x h.symm)
+theorem sorted_of_pairwiseSep (a : Block) (sz : a.length = r)
+    (b : ∀ x ∈ a, x+s < n) (p : a.Pairwise (fun x y => x+s<y)) :
+    sortedSep r s (startsSep n a) := by
+  have t (i : Nat) (hi : i<r) : (startsSep n a i).val = a[i]'(by omega) := by
+    have z := b _ (List.getElem_mem (l:=a) (n:=i) (by omega))
+    simp only [startsSep,readSep,List.getElem?_eq_getElem (show i<a.length by omega),
+      Option.getD_some,Fin.val_ofNat,Nat.mod_eq_of_lt (show a[i]'(by omega)<n by omega)]
+  constructor
+  · intro i hi
+    rw [t i hi]
+    exact b _ (List.getElem_mem _)
+  · intro i j lt hj
+    rw [t i (by omega),t j hj]
+    exact List.pairwise_iff_getElem.mp p i j _ _ lt
+theorem ordered_countSep (a b : Block) (hr : 0<r) (hs : s<n)
+    (q : a.Perm b) (sz : b.length = r) (z : ∀ x ∈ b, x+s<n)
+    (p : b.Pairwise (fun x y => x+s<y)) :
+    (winsSep r s (startsSep n a)).length = sumDrp chooseSpc r s := by
+  have f := q.map (Fin.ofNat n)
+  have h (l : Block) (hl : l.length = r) :
+      (List.range r).map (startsSep n l) = l.map (Fin.ofNat n) := by
+    have t := congrArg (List.map (Fin.ofNat n)) (rebuildSep hl)
+    rw [List.map_map] at t
+    exact t
+  rw [← h _ (q.length_eq.trans sz),← h _ sz] at f
+  exact (perm_countSep _ _ f).trans (sorted_countSep _ hr hs (sorted_of_pairwiseSep b sz z p))
+theorem exact_countSep (a : Block) (hr : 0<r) (hs : s<n) (ha : a ∈ startsSpc n r s) :
+    (winsSep r s (startsSep n a)).length = sumDrp chooseSpc r s := by
+  obtain ⟨u,v,rfl,q,sz,z,p⟩ := (mem_startsSpc n r s a hr).mp ha
+  exact ordered_countSep _ _ hr hs (q.cons 0) sz z p
+end Circle
+namespace Circle
+def binomialAvg (bin : Nat → Nat → Nat) :=
+  ∀ n k, factorial k * bin n k = fallSpc n k
+def closeAvg (x y e : Nat) := x ≤ y+e ∧ y ≤ x+e
+theorem enlargeAvg {x y e f : Nat} (h : closeAvg x y e) (m : e ≤ f) : closeAvg x y f := by
+  unfold closeAvg at *
+  omega
+theorem scaleAvg {x y e : Nat} (h : closeAvg x y e) (k : Nat) :
+    closeAvg (k*x) (k*y) (k*e) := by
+  simp only [closeAvg, ← Nat.mul_add]
+  exact ⟨Nat.mul_le_mul_left k h.1,Nat.mul_le_mul_left k h.2⟩
+theorem chainAvg {x y z e f : Nat} (h : closeAvg x y e) (g : closeAvg y z f) :
+    closeAvg x z (e+f) := by
+  unfold closeAvg at *
+  omega
+theorem factorial_posAvg (k : Nat) : 0 < factorial k := by
+  induction k with
+  | zero => exact Nat.succ_pos _
+  | succ k ih => rw [factorial]; exact Nat.mul_pos (Nat.succ_pos _) ih
+theorem fall_posAvg (n k : Nat) (le : k ≤ n) : 0 < fallSpc n k := by
+  induction k with
+  | zero => exact Nat.succ_pos _
+  | succ k ih => rw [fallSpc]; exact Nat.mul_pos (by omega) (ih (by omega))
+theorem bin_posAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (n k : Nat) (le : k ≤ n) :
+    0 < bin n k := by
+  have u := fall_posAvg n k le
+  rw [← h] at u
+  exact Nat.pos_of_mul_pos_left u
+theorem fall_stepAvg (n k : Nat) : fallSpc (n+1) (k+1) = (n+1)*fallSpc n k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [fallSpc,ih,fallSpc,Nat.succ_sub_succ_eq_sub]
+    ac_rfl
+theorem bin_oneAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (r : Nat) (hr : 0 < r) :
+    bin (1+r-1) (r-1) = r := by
+  have diag (k) : fallSpc k k = factorial k := by
+    induction k with
+    | zero => rfl
+    | succ k ih => rw [fall_stepAvg,ih,factorial]
+  cases r with
+  | zero => contradiction
+  | succ k =>
+    apply Nat.eq_of_mul_eq_mul_left (factorial_posAvg _)
+    rw [h, show 1+(k+1)-1=k+1 by omega, Nat.add_sub_cancel]
+    have e := diag (k+1)
+    rw [fallSpc,show k+1-k=1 by omega,Nat.one_mul,factorial,Nat.mul_comm] at e
+    exact e
+theorem near_fallAvg (x y m D k : Nat) (u : x ≤ m) (v : y ≤ m)
+    (t : ∀ i, i < k → closeAvg (x-i) y D) :
+    closeAvg (m*fallSpc x k) (m*y^k) (k*D*m^k) := by
+  induction k with
+  | zero => simp [fallSpc, closeAvg]
+  | succ k ih =>
+    have a := scaleAvg (ih (fun i h => t i (by omega))) (x-k)
+    have b := scaleAvg (t k (by omega)) (m*y^k)
+    have p := Nat.mul_le_mul_right (k*D*m^k) (show x-k ≤ m by omega)
+    have q := Nat.mul_le_mul_right D (Nat.mul_le_mul_left m (Nat.pow_le_pow_left v k))
+    rw [fallSpc, Nat.pow_succ, Nat.pow_succ]
+    unfold closeAvg at *
+    grind
+def densityAvg (r : Nat) := 2^(r-1)-r
+theorem density_posAvg (r : Nat) (hr : 3 ≤ r) : 0 < densityAvg r := by
+  have e (k : Nat) : k+3 < 2^(k+2) := by
+    induction k with
+    | zero => decide
+    | succ k ih => rw [show k.succ+2=k+2+1 by omega,Nat.pow_succ]; omega
+  have z := e (r-3)
+  rw [show r-3+2=r-1 by omega] at z
+  unfold densityAvg
+  omega
+def coeffAvg (r : Nat) := (r-1)*r*3^(r-1)
+def errorAvg (r n s : Nat) := coeffAvg r*(s+1)*n^(r-1)
+theorem near_binAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (r n s x y : Nat)
+    (u : x ≤ 3*n) (v : y ≤ 3*n)
+    (t : ∀ i, i < r-1 → closeAvg (x-i) y (r*(s+1))) :
+    closeAvg (n*(factorial (r-1)*bin x (r-1))) (n*y^(r-1)) (errorAvg r n s) := by
+  rw [h]
+  have a := near_fallAvg x y (3*n) (r*(s+1)) (r-1) u v t
+  rw [Nat.mul_pow, show (r-1)*(r*(s+1))*(3^(r-1)*n^(r-1)) = errorAvg r n s by
+    unfold errorAvg coeffAvg; ac_rfl] at a
+  simp only [Nat.mul_assoc,closeAvg] at a
+  unfold closeAvg
+  omega
+def listsCoeffAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  (1 + r + bin r 2) * coeffAvg r
+theorem list_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s L : Nat) (hr : 3 ≤ r) (hs : s < n)
+    (count : L + r*bin (n+s) (r-1) =
+      bin (2*n+s-1) (r-1) + bin r 2 * bin (s+1) (r-1)) :
+    closeAvg (n*(factorial (r-1)*L)) (n*(densityAvg r*n^(r-1)))
+      (listsCoeffAvg bin r * (s+1) * n^(r-1)) := by
+  have d := Nat.le_mul_of_pos_left s (show 0 < r by omega)
+  have z : r*(s+1) = r*s+r := by grind
+  have a := near_binAvg h r n s (2*n+s-1) (2*n) (by omega) (by omega)
+    (by intro i hi; unfold closeAvg; omega)
+  have b := scaleAvg (near_binAvg h r n s (n+s) n (by omega) (by omega)
+    (by intro i hi; unfold closeAvg; omega)) r
+  have c := scaleAvg (near_binAvg h r n s (s+1) 0 (by omega) (by omega)
+    (by intro i hi; unfold closeAvg; omega)) (bin r 2)
+  rw [Nat.mul_pow] at a
+  rw [Nat.zero_pow (show 0 < r-1 by omega), Nat.mul_zero, Nat.mul_zero] at c
+  have l := density_posAvg r hr
+  have eq : 2^(r-1) = densityAvg r+r := by unfold densityAvg at *; omega
+  rw [eq] at a
+  have u := congrArg (fun t => n*(factorial (r-1)*t)) count
+  rw [show listsCoeffAvg bin r * (s+1) * n^(r-1) =
+      (1+r+bin r 2)*errorAvg r n s by unfold errorAvg listsCoeffAvg; ac_rfl]
+  unfold closeAvg at *
+  grind
+def spacedAvg (bin : Nat → Nat → Nat) (r n s : Nat) :=
+  factorial (r-1)*bin (n-r*s-1) (r-1)
+theorem spaced_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s : Nat) (hr : 3 ≤ r) :
+    spacedAvg bin r n s ≤ n^(r-1) ∧
+    closeAvg (n*spacedAvg bin r n s) (n*n^(r-1)) (errorAvg r n s) := by
+  constructor
+  · unfold spacedAvg
+    rw [h]
+    have b (k : Nat) : fallSpc (n-r*s-1) k ≤ n^k := by
+      induction k with
+      | zero => exact Nat.le_refl _
+      | succ k ih =>
+        rw [fallSpc,Nat.pow_succ,Nat.mul_comm (n^k)]
+        exact Nat.mul_le_mul (by omega) ih
+    exact b _
+  · exact near_binAvg h r n s (n-r*s-1) n (by omega) (by omega) (by
+      intro i hi
+      rw [Nat.mul_add,Nat.mul_one]
+      unfold closeAvg
+      omega)
+theorem clearAvg {x y k n r s : Nat} (hr : 2 ≤ r) (hn : 0 < n)
+    (h : closeAvg (n*x) (n*y) (k*(s+1)*n^(r-1))) :
+    closeAvg x y (k*(s+1)*n^(r-2)) := by
+  rw [show r-1=r-2+1 by omega,Nat.pow_succ,← Nat.mul_assoc,
+    Nat.mul_comm _ n] at h
+  unfold closeAvg at h
+  rw [← Nat.mul_add,← Nat.mul_add] at h
+  exact ⟨Nat.le_of_mul_le_mul_left h.1 hn,Nat.le_of_mul_le_mul_left h.2 hn⟩
+theorem spaced_zeroAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s : Nat) (hr : 3 ≤ r) (low : n < r*(s+1)) : spacedAvg bin r n s = 0 := by
+  unfold spacedAvg
+  rw [h,show r-1=r-2+1 by omega,fallSpc]
+  rw [Nat.mul_add,Nat.mul_one] at low
+  rw [show n-r*s-1-(r-2)=0 by omega,Nat.zero_mul]
+theorem sum_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s A C T : Nat) (hr : 3 ≤ r) (ub : A ≤ factorial r*C)
+    (lo : spacedAvg bin r n s * A ≤ T)
+    (hi : T ≤ spacedAvg bin r n s * A +
+      (n^(r-1)-spacedAvg bin r n s)*factorial r*C) :
+    closeAvg (n*T) (n*(A*n^(r-1))) (factorial r*coeffAvg r*(s+1)*C*n^(r-1)) := by
+  obtain ⟨le,e⟩ := spaced_estimateAvg h r n s hr
+  have u := Nat.mul_le_mul_left n lo
+  have v := Nat.mul_le_mul_left n hi
+  have w := Nat.mul_le_mul_left n (Nat.mul_le_mul_left A le)
+  have a := scaleAvg e A
+  have b := Nat.mul_le_mul_right (errorAvg r n s) ub
+  have g : n*(n^(r-1)-spacedAvg bin r n s) ≤ errorAvg r n s := by
+    rw [Nat.mul_sub]
+    unfold closeAvg at e
+    omega
+  have c := Nat.mul_le_mul_right (factorial r*C) g
+  rw [show factorial r*coeffAvg r*(s+1)*C*n^(r-1) = factorial r*C*errorAvg r n s by
+    unfold errorAvg; ac_rfl]
+  unfold closeAvg at *
+  grind
+def rareCoeffAvg (r : Nat) := factorial (r-1)*2^r*3
+theorem rare_estimateAvg (r n s L D C : Nat) (hr : 3 ≤ r) (e : D ≤ L)
+    (rare : D ≤ 2^r * (3*(s+1)) * n^(r-2)) :
+    closeAvg (n*((L-D)*(factorial (r-1)*C))) (n*(L*(factorial (r-1)*C)))
+      (rareCoeffAvg r*(s+1)*C*n^(r-1)) := by
+  have a := Nat.mul_le_mul_left n (Nat.mul_le_mul_right (factorial (r-1)*C) rare)
+  have b := congrArg (fun x => n*(x*(factorial (r-1)*C))) (Nat.sub_add_cancel e)
+  rw [show n^(r-1)=n^(r-2)*n by rw [← Nat.pow_succ,show (r-2).succ=r-1 by omega]]
+  unfold rareCoeffAvg closeAvg
+  grind
+def rateAvg (n s K x y a b : Nat) :=
+  0 < n ∧ 0 < y ∧ 0 < b ∧ closeAvg (n*(x*b)) (n*(y*a)) (K*(s+1)*y*b)
+def leadingAvg (n s C V E x a : Nat) :=
+  closeAvg (n*x) (n*(a*V)) (E*(s+1)*C*V)
+theorem weakenAvg {n s C V E F x a : Nat} (h : leadingAvg n s C V E x a) (k : E ≤ F) :
+    leadingAvg n s C V F x a :=
+  enlargeAvg h (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ k)))
+theorem divisorAvg {n s C V E y b : Nat} (hn : 2*E*(s+1) < n)
+    (hc : 0 < C) (hv : 0 < V) (hb : C ≤ b) (g : leadingAvg n s C V E y b) :
+    0 < y ∧ C*V ≤ 2*y := by
+  have cd := Nat.mul_pos hc hv
+  have u := Nat.mul_lt_mul_of_pos_right hn cd
+  have v := Nat.mul_le_mul_left n (Nat.mul_le_mul_right V hb)
+  have gate : n*(C*V) ≤ n*(2*y) := by
+    unfold leadingAvg closeAvg at g
+    grind
+  have q := Nat.le_of_mul_le_mul_left gate (by omega)
+  omega
+theorem divideAvg {n s C V E x y a b J : Nat} (hn : 2*E*(s+1) < n)
+    (hc : 0 < C) (hv : 0 < V) (hb : C ≤ b) (ha : a ≤ J*C)
+    (f : leadingAvg n s C V E x a) (g : leadingAvg n s C V E y b) :
+    rateAvg n s (2*(1+J)*E) x y a b := by
+  obtain ⟨hy,d⟩ := divisorAvg hn hc hv hb g
+  refine ⟨by omega,hy,by omega,?_⟩
+  have u := scaleAvg f b
+  have v := scaleAvg g a
+  have bound := Nat.mul_le_mul_left (E*(s+1))
+    (Nat.mul_le_mul d (Nat.add_le_add_left (Nat.le_trans ha (Nat.mul_le_mul_left J hb)) b))
+  unfold closeAvg at *
+  grind
+def compositionAvg (bin : Nat → Nat → Nat) (r s : Nat) := bin (s+r-1) (r-1)
+def typicalAvg (bin : Nat → Nat → Nat) (r s : Nat) :=
+  factorial (r-1)*compositionAvg bin r s
+def commonAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  listsCoeffAvg bin r + rareCoeffAvg r + factorial r * coeffAvg r
+def factorAvg (r : Nat) := factorial r + densityAvg r + 1
+def constantAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  2*(1+factorAvg r)*commonAvg bin r
+def finiteAvg (bin : Nat → Nat → Nat) (r n s L D A T : Nat) :=
+  L + r*bin (n+s) (r-1) = bin (2*n+s-1) (r-1) + bin r 2 * bin (s+1) (r-1) ∧
+  D ≤ L ∧ D ≤ 2^r * (3*(s+1)) * n^(r-2) ∧
+  compositionAvg bin r s ≤ A ∧ A ≤ factorial r*compositionAvg bin r s ∧
+  spacedAvg bin r n s * A ≤ T ∧
+  T ≤ spacedAvg bin r n s * A +
+    (n^(r-1)-spacedAvg bin r n s)*factorial r*compositionAvg bin r s
+theorem finite_estimatesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s L D A T : Nat} (hr : 3 ≤ r) (hs : s < n) (f : finiteAvg bin r n s L D A T) :
+    let C := compositionAvg bin r s
+    let N := typicalAvg bin r s
+    let R := leadingAvg n s C (n^(r-1)) (commonAvg bin r)
+    R (L*N) (densityAvg r*C) ∧ R ((L-D)*N) (densityAvg r*C) ∧ R T A := by
+  obtain ⟨count,le,rare,_,ub,lo,hi⟩ := f
+  let C := compositionAvg bin r s
+  let N := typicalAvg bin r s
+  have a : leadingAvg n s C (n^(r-1)) (listsCoeffAvg bin r) (L*N) (densityAvg r*C) := by
+    have g := scaleAvg (list_estimateAvg h r n s L hr hs count) C
+    unfold leadingAvg
+    rw [show n*(L*N) = C*(n*(factorial (r-1)*L)) by unfold N typicalAvg C; ac_rfl,
+      show n*(densityAvg r*C*n^(r-1)) = C*(n*(densityAvg r*n^(r-1))) by ac_rfl,
+      show listsCoeffAvg bin r * (s+1) * C * n^(r-1) =
+         C*(listsCoeffAvg bin r * (s+1) * n^(r-1)) by ac_rfl]
+    exact g
+  have b : leadingAvg n s C (n^(r-1)) (listsCoeffAvg bin r+rareCoeffAvg r)
+      ((L-D)*N) (densityAvg r*C) := by
+    have g := rare_estimateAvg r n s L D C hr le rare
+    unfold leadingAvg
+    rw [Nat.add_comm (listsCoeffAvg bin r),Nat.add_mul,Nat.add_mul,Nat.add_mul]
+    exact chainAvg g a
+  have c : leadingAvg n s C (n^(r-1)) (factorial r*coeffAvg r) T A :=
+    sum_estimateAvg h r n s A C T hr ub lo hi
+  exact ⟨weakenAvg a (by unfold commonAvg; omega),weakenAvg b (by unfold commonAvg; omega),
+    weakenAvg c (by unfold commonAvg; omega)⟩
+theorem cancelAvg {n s K x y a b m : Nat} (p : rateAvg n s K (x*m) (y*m) a b) :
+    rateAvg n s K x y a b := by
+  obtain ⟨hn,hy,hb,h⟩ := p
+  have hm := Nat.pos_of_mul_pos_left hy
+  refine ⟨hn,Nat.pos_of_mul_pos_right hy,hb,?_⟩
+  unfold closeAvg at h ⊢
+  constructor <;> apply Nat.le_of_mul_le_mul_right _ hm <;> grind
+def ratesAvg (bin : Nat → Nat → Nat) (r n s L D A T : Nat) :=
+  let N := typicalAvg bin r s
+  let HC := densityAvg r*compositionAvg bin r s
+  let R := rateAvg n s (constantAvg bin r)
+  R (L-D) L 1 1 ∧ R T (L*N) A HC ∧ R ((L-D)*N) T HC A
+theorem finite_ratesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s L D A T : Nat} (hr : 3 ≤ r) (hs : s < n) (f : finiteAvg bin r n s L D A T)
+    (hn : 2*commonAvg bin r*(s+1) < n) :
+    ratesAvg bin r n s L D A T := by
+  have hc := bin_posAvg h (s+r-1) (r-1) (by omega)
+  have hv := Nat.pow_pos (n:=r-1) (show 0 < n by omega)
+  have hh := density_posAvg r hr
+  obtain ⟨a,b,c⟩ := finite_estimatesAvg h hr hs f
+  obtain ⟨_,_,_,lower,upper,_⟩ := f
+  let C := compositionAvg bin r s
+  have d : C ≤ densityAvg r*C := Nat.le_mul_of_pos_left _ hh
+  have u : densityAvg r*C ≤ factorAvg r*C :=
+    Nat.mul_le_mul_right _ (by unfold factorAvg; omega)
+  have v : A ≤ factorAvg r*C :=
+    Nat.le_trans upper (Nat.mul_le_mul_right _ (by unfold factorAvg; omega))
+  have q := divideAvg hn hc hv d u b a
+  have z : 0 < densityAvg r*C := Nat.mul_pos hh hc
+  have p : rateAvg n s (constantAvg bin r) ((L-D)*typicalAvg bin r s)
+      (L*typicalAvg bin r s) 1 1 := by
+    obtain ⟨x,y,_,w⟩ := q
+    refine ⟨x,y,by decide,?_⟩
+    unfold closeAvg at w ⊢
+    unfold constantAvg
+    unfold C at z
+    constructor <;> apply Nat.le_of_mul_le_mul_right _ z <;> grind
+  exact ⟨cancelAvg p,divideAvg hn hc hv d v c a,divideAvg hn hc hv lower u b c⟩
+def eventuallyAvg (P : Nat → Prop) := ∃ i : Nat, ∀ n, i ≤ n → P n
+def smallAvg (s : Nat → Nat) := ∀ M : Nat, eventuallyAvg (fun n => M*s n < n)
+theorem thresholdAvg {s : Nat → Nat} (sm : smallAvg s) (M : Nat) :
+    eventuallyAvg (fun n => M*(s n+1) < n) := by
+  obtain ⟨i,h⟩ := sm (2*M)
+  refine ⟨i+2*M+1,?_⟩
+  intro n hn
+  have a : 2*M*s n < n := h n (by omega)
+  rw [Nat.mul_assoc] at a
+  rw [Nat.mul_add,Nat.mul_one]
+  omega
+theorem at_infinityAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 3 ≤ r)
+    (s L D A T : Nat → Nat) (sm : smallAvg s)
+    (f : eventuallyAvg (fun n => finiteAvg bin r n (s n) (L n) (D n) (A n) (T n))) :
+    eventuallyAvg (fun n => ratesAvg bin r n (s n) (L n) (D n) (A n) (T n)) := by
+  obtain ⟨i,hi⟩ := f
+  obtain ⟨j,hj⟩ := thresholdAvg sm (2*commonAvg bin r)
+  obtain ⟨k,hk⟩ := sm 1
+  refine ⟨i+j+k,?_⟩
+  intro n hn
+  have u : 1*s n < n := hk n (by omega)
+  rw [Nat.one_mul] at u
+  exact finite_ratesAvg h hr u (hi n (by omega)) (hj n (by omega))
+def tendsAvg (x y a b : Nat → Nat) :=
+  ∀ M : Nat, eventuallyAvg fun n => 0 < y n ∧ 0 < b n ∧
+    M*(x n*b n) < M*(y n*a n)+y n*b n ∧
+    M*(y n*a n) < M*(x n*b n)+y n*b n
+theorem tends_rateAvg {s x y a b : Nat → Nat} {K : Nat} (sm : smallAvg s)
+    (p : eventuallyAvg (fun n => rateAvg n (s n) K (x n) (y n) (a n) (b n))) :
+    tendsAvg x y a b := by
+  intro M
+  obtain ⟨i,hi⟩ := p
+  obtain ⟨j,hj⟩ := thresholdAvg sm (M*K)
+  refine ⟨i+j,?_⟩
+  intro n hn
+  obtain ⟨_,y0,b0,d⟩ := hi n (by omega)
+  have u := scaleAvg d M
+  have v := Nat.mul_lt_mul_of_pos_right (hj n (by omega)) (Nat.mul_pos y0 b0)
+  refine ⟨y0,b0,?_⟩
+  unfold closeAvg at u
+  constructor <;> apply Nat.lt_of_mul_lt_mul_left (a:=n) <;> grind
+theorem constant_smallAvg (s : Nat) : smallAvg (fun _ => s) :=
+  fun M => ⟨M*s+1,fun _ h => h⟩
+theorem target_cancelAvg {n s K x y a b m : Nat}
+    (p : rateAvg n s K x y (a*m) (b*m)) : rateAvg n s K x y a b := by
+  obtain ⟨hn,hy,hb,h⟩ := p
+  have hm := Nat.pos_of_mul_pos_left hb
+  refine ⟨hn,hy,Nat.pos_of_mul_pos_right hb,?_⟩
+  unfold closeAvg at h ⊢
+  constructor <;> apply Nat.le_of_mul_le_mul_right _ hm <;> grind
+theorem one_ratesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 4 ≤ r)
+    {L D T : Nat → Nat}
+    (f : eventuallyAvg (fun n => finiteAvg bin r n 1 (L n) (D n) (r*(3*densityAvg r-r)) (T n))) :
+    eventuallyAvg fun n =>
+      rateAvg n 1 (constantAvg bin r) (T n) (L n*typicalAvg bin r 1)
+        (3*densityAvg r-r) (densityAvg r) ∧
+      rateAvg n 1 (constantAvg bin r) ((L n-D n)*typicalAvg bin r 1) (T n)
+        (densityAvg r) (3*densityAvg r-r) := by
+  obtain ⟨i,hi⟩ := at_infinityAvg h (show 3 ≤ r by omega) _ L D
+    (fun _ => r*(3*densityAvg r-r)) T (constant_smallAvg 1) f
+  refine ⟨i,?_⟩
+  intro n hn
+  obtain ⟨_,u,v⟩ := hi n hn
+  have q : compositionAvg bin r 1 = r := bin_oneAvg h r (by omega)
+  rw [q,Nat.mul_comm r] at u v
+  exact ⟨target_cancelAvg u,target_cancelAvg v⟩
+theorem mean_oneAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 4 ≤ r)
+    (L D T : Nat → Nat)
+    (f : eventuallyAvg (fun n => finiteAvg bin r n 1 (L n) (D n) (r*(3*densityAvg r-r)) (T n))) :
+    tendsAvg T (fun n => L n*typicalAvg bin r 1) (fun _ => 3*densityAvg r-r)
+      (fun _ => densityAvg r) := by
+  obtain ⟨i,hi⟩ := one_ratesAvg h hr f
+  exact tends_rateAvg (K:=constantAvg bin r) (constant_smallAvg 1) ⟨i,fun n hn => (hi n hn).1⟩
+theorem half_complementAvg {n s K x y : Nat} (p : rateAvg n s K x y 1 2)
+    (le : x ≤ y) : rateAvg n s K (y-x) y 1 2 := by
+  obtain ⟨hn,hy,hb,g⟩ := p
+  refine ⟨hn,hy,hb,?_⟩
+  have e := congrArg (fun a => n*(a*2)) (Nat.sub_add_cancel le)
+  unfold closeAvg at g ⊢
+  grind
+theorem half_fourAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (L D T : Nat → Nat)
+    (f : eventuallyAvg (fun n => finiteAvg bin 4 n 1 (L n) (D n) 32 (T n)))
+    (le : eventuallyAvg (fun n => (L n-D n)*typicalAvg bin 4 1 ≤ T n)) :
+    tendsAvg (fun n => T n-(L n-D n)*typicalAvg bin 4 1) T (fun _ => 1) (fun _ => 2) := by
+  obtain ⟨i,hi⟩ := one_ratesAvg h (r:=4) (L:=L) (D:=D) (T:=T) (by decide) f
+  obtain ⟨j,hj⟩ := le
+  apply tends_rateAvg (K:=constantAvg bin 4) (constant_smallAvg 1)
+  refine ⟨i+j,?_⟩
+  intro n hn
+  have p := (hi n (by omega)).2
+  exact half_complementAvg (target_cancelAvg (m:=4) p) (hj n (by omega))
+def noSplitAvg {α : Type} (q : α → Bool) (l : List α) := l.filter (fun x => !(q x))
+def ordinaryAvg {α : Type} (N : α → Nat) (k : Nat) (l : List α) :=
+  (l.filter (fun x => N x == k)).length
+theorem complementAvg {α : Type} (q : α → Bool) (N : α → Nat) (l : List α) :
+    (l.filter q).length + (noSplitAvg q l).length = l.length ∧
+    sigma (l.filter q) N + sigma (noSplitAvg q l) N = sigma l N := by
+  induction l with
+  | nil => simp [sigma,noSplitAvg]
+  | cons x l ih =>
+    cases h : q x <;> simp [sigma,noSplitAvg,h] at * <;> omega
+theorem weightAvg {α : Type} (q : α → Bool) (N : α → Nat) (l : List α) (k : Nat)
+    (p : ∀ x ∈ l, q x = false → N x = k) :
+    sigma (noSplitAvg q l) N = (l.length-(l.filter q).length)*k ∧
+    l.length-(l.filter q).length ≤ ordinaryAvg N k l ∧ ordinaryAvg N k l ≤ l.length := by
+  have e := (complementAvg q N l).1
+  rw [show l.length-(l.filter q).length=(noSplitAvg q l).length by omega]
+  clear e
+  induction l with
+  | nil => simp [sigma,noSplitAvg,ordinaryAvg]
+  | cons x l ih =>
+    have z := ih (fun y hy => p y (List.mem_cons_of_mem _ hy))
+    cases h : q x with
+    | false =>
+      have a := p x List.mem_cons_self h
+      simp [sigma,noSplitAvg,ordinaryAvg,h,a,Nat.succ_mul] at z ⊢
+      omega
+    | true =>
+      by_cases a : N x = k <;> simp [sigma,noSplitAvg,ordinaryAvg,h,a] at z ⊢ <;> omega
+def eventsAvg {α : Type} (bin : Nat → Nat → Nat) (r n s A : Nat)
+    (q : α → Bool) (N : α → Nat) (l : List α) :=
+  let k := typicalAvg bin r s
+  let HC := densityAvg r*compositionAvg bin r s
+  let R := rateAvg n s (constantAvg bin r)
+  R (ordinaryAvg N k l) l.length 1 1 ∧
+  R (sigma l N) (l.length*k) A HC ∧
+  R (sigma (noSplitAvg q l) N) (sigma l N) HC A
+theorem weighted_ratesAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s A : Nat} (hr : 3 ≤ r) (hs : s < n) (hn : 2*commonAvg bin r*(s+1) < n)
+    (q : α → Bool) (N : α → Nat) (l : List α)
+    (p : ∀ x ∈ l, q x = false → N x = typicalAvg bin r s)
+    (f : finiteAvg bin r n s l.length (l.filter q).length A (sigma l N)) :
+    eventsAvg bin r n s A q N l := by
+  obtain ⟨a,b,c⟩ := finite_ratesAvg h hr hs f hn
+  obtain ⟨w,v,u⟩ := weightAvg q N l _ p
+  refine ⟨?_,b,?_⟩
+  · obtain ⟨g,e,d,z⟩ := a
+    refine ⟨g,e,d,?_⟩
+    have i := Nat.mul_le_mul_left n v
+    have j := Nat.mul_le_mul_left n u
+    simp only [closeAvg,Nat.mul_one] at z ⊢
+    omega
+  · rw [w]
+    exact c
+theorem random_lengthsAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r : Nat} (hr : 3 ≤ r) (s A : Nat → Nat) (sm : smallAvg s)
+    (q : Nat → α → Bool) (N : Nat → α → Nat) (l : Nat → List α)
+    (data : eventuallyAvg fun n =>
+      (∀ x ∈ l n, q n x = false → N n x = typicalAvg bin r (s n)) ∧
+      finiteAvg bin r n (s n) (l n).length ((l n).filter (q n)).length (A n) (sigma (l n) (N n))) :
+    eventuallyAvg (fun n => eventsAvg bin r n (s n) (A n) (q n) (N n) (l n)) := by
+  obtain ⟨i,hi⟩ := data
+  obtain ⟨j,hj⟩ := thresholdAvg sm (2*commonAvg bin r)
+  obtain ⟨k,hk⟩ := sm 1
+  refine ⟨i+j+k,?_⟩
+  intro n hn
+  have u : 1*s n < n := hk n (by omega)
+  rw [Nat.one_mul] at u
+  obtain ⟨p,f⟩ := hi n (by omega)
+  exact weighted_ratesAvg h hr u (hj n (by omega)) (q n) (N n) (l n) p f
+theorem split_fourAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (q : Nat → α → Bool) (N : Nat → α → Nat) (l : Nat → List α)
+    (data : eventuallyAvg fun n =>
+      (∀ x ∈ l n, q n x = false → N n x = typicalAvg bin 4 1) ∧
+      finiteAvg bin 4 n 1 (l n).length ((l n).filter (q n)).length 32 (sigma (l n) (N n))) :
+    tendsAvg (fun n => sigma ((l n).filter (q n)) (N n))
+      (fun n => sigma (l n) (N n)) (fun _ => 1) (fun _ => 2) := by
+  obtain ⟨i,hi⟩ := data
+  have eq (n) (hn : i ≤ n) : sigma ((l n).filter (q n)) (N n) +
+      ((l n).length-((l n).filter (q n)).length)*typicalAvg bin 4 1 = sigma (l n) (N n) := by
+    rw [← (weightAvg (q n) (N n) (l n) _ (hi n hn).1).1]
+    exact (complementAvg (q n) (N n) (l n)).2
+  have z := half_fourAvg h (fun n => (l n).length) (fun n => ((l n).filter (q n)).length)
+    (fun n => sigma (l n) (N n)) ⟨i,fun n hn => (hi n hn).2⟩
+    ⟨i,fun n hn => by have := eq n hn; omega⟩
+  intro M
+  obtain ⟨j,hj⟩ := z M
+  refine ⟨i+j,?_⟩
+  intro n hn
+  have a := hj n (by omega)
+  have b := eq n (by omega)
+  dsimp only at a ⊢
+  rw [show sigma (l n) (N n)-((l n).length-((l n).filter (q n)).length)*typicalAvg bin 4 1 =
+    sigma ((l n).filter (q n)) (N n) by omega] at a
+  exact a
+theorem chooseAvg : binomialAvg chooseSpc := chooseSpc_fall
+theorem site_listAvg (n : Nat) [NeZero n] :
+    (List.range n).map (Fin.ofNat n) = List.finRange n := by
+  apply List.ext_getElem (by simp)
+  intro i hi hj
+  have k : i < n := by simpa using hj
+  apply Fin.ext
+  simp [List.getElem_finRange,Fin.val_ofNat,Nat.mod_eq_of_lt k]
+theorem sum_sitesAvg {n : Nat} [NeZero n] (f : Nat → Nat) (g : Fin n → Int)
+    (e : ∀ i, g (Fin.ofNat n i) = f i) : S g = sigma (List.range n) f := by
+  rw [S,tot,← site_listAvg,List.map_map]
+  simp only [Function.comp_def,e]
+  induction List.range n with
+  | nil => simp [sigma]
+  | cons a t ih => simp only [sigma,List.map_cons,List.sum_cons,Int.natCast_add] at *; rw [ih]
+theorem sum_flatAvg {α β : Type} (l : List α) (f : α → List β) (g : β → Nat) :
+    sigma (l.flatMap f) g = sigma l (fun x => sigma (f x) g) := by
+  induction l <;> simp_all [sigma,List.sum_append]
+def zipsAvg (n : Nat) [NeZero n] : Block → Block → Walks n
+  | x::xs, a::as => (Fin.ofNat n x,a)::zipsAvg n xs as
+  | _,_ => []
+def indicatorAvg {n : Nat} [NeZero n] (f : Profile n) (a x : Block) :=
+  (covered (fun v => f v + visits (zipsAvg n x a) v)).toNat
+theorem enumeratedAvg {n : Nat} [NeZero n] (f : Profile n) (a : Block) :
+    placements a f = (sigma (wordsSpc n a.length) (indicatorAvg f a) : Int) := by
+  induction a generalizing f with
+  | nil =>
+    simp only [placements,wordsSpc,List.length_nil,sigma,List.map_cons,List.map_nil,
+      List.sum_cons,List.sum_nil,Nat.add_zero,indicatorAvg,zipsAvg,visits,Int.add_zero]
+    unfold covered
+    split <;> rfl
+  | cons a as ih =>
+    rw [placements,List.length_cons,wordsSpc,sum_flatAvg]
+    apply sum_sitesAvg
+    intro i
+    rw [ih]
+    unfold indicatorAvg
+    simp only [sigma,List.map_map,Function.comp_def,zipsAvg,visits,Int.add_assoc]
+def placementsAvg (n : Nat) [NeZero n] : Block → Int
+  | [] => 0
+  | a::as => placements as (arc 0 a : Profile n)
+def actualAvg : Nat → Block → Nat
+  | 0, _ => 0
+  | n+1, a => (placementsAvg (n+1) a).toNat
+theorem anchored_sumAvg (n : Nat) [NeZero n] (a : Block) (ha : 0 < a.length) :
+    placementsAvg n a =
+      (sigma (anchorSpc n a.length) (indicatorAvg (fun _ : Fin n => 0) a) : Int) := by
+  cases a with
+  | nil => contradiction
+  | cons a as =>
+    rw [placementsAvg,enumeratedAvg]
+    unfold indicatorAvg
+    simp only [anchorSpc,List.length_cons,Nat.add_sub_cancel,sigma,List.map_map,
+      Function.comp_def,zipsAvg,visits,Int.zero_add,Fin.ofNat_zero]
+theorem actual_eqAvg (n : Nat) [NeZero n] (a : Block) (ha : 0 < a.length) :
+    (actualAvg n a : Int) = placementsAvg n a := by
+  cases n with
+  | zero => exact False.elim (NeZero.ne 0 rfl)
+  | succ n =>
+    rw [actualAvg,anchored_sumAvg _ _ ha,Int.toNat_natCast]
+theorem zip_walksAvg (n : Nat) [NeZero n] (x a : Block) (e : x.length=a.length) :
+    zipsAvg n x a = walksSep a.length (startsSep n x) (readSep a) := by
+  induction a generalizing x with
+  | nil => cases x <;> simp_all [zipsAvg,walksSep]
+  | cons b a ih =>
+    cases x with
+    | nil => contradiction
+    | cons y x =>
+      simp only [List.length_cons,Nat.succ.injEq] at e
+      rw [zipsAvg,ih x e]
+      simp only [walksSep,List.length_cons,List.range_succ_eq_map,List.map_cons,List.map_map,
+        Function.comp_def,startsSep,readSep,List.getElem?_cons_zero,
+        List.getElem?_cons_succ,Option.getD_some]
+def successfulAvg (n : Nat) [NeZero n] (x a : Block) :=
+  (List.finRange n).all fun v => decide (2 ≤ visits (zipsAvg n x a) v)
+theorem filter_winAvg (n : Nat) [NeZero n] (r s : Nat) (x a : Block) (e : x.length=r) :
+    a ∈ (admSpc n r s).filter (successfulAvg n x) ↔ a ∈ winsSep r s (startsSep n x) := by
+  simp only [List.mem_filter,admSpc_iff,successfulAvg,List.all_eq_true,List.mem_finRange,
+    decide_eq_true_eq,true_implies,win_iffSep]
+  by_cases ha : a.length = r
+  · have q := zip_walksAvg n x a (e.trans ha.symm)
+    rw [ha] at q
+    rw [q]
+    have z : (∀ t ∈ a, 0<t ∧ t<n) ↔
+        ∀ i, i<r → 0<readSep a i ∧ readSep a i<n := by
+      constructor
+      · intro u i hi
+        apply u
+        exact List.mem_of_getElem? (i:=i) (by simp [readSep,List.getElem?_eq_getElem
+          (show i<a.length by omega)])
+      · intro u t ht
+        rw [← rebuildSep ha] at ht
+        obtain ⟨i,hi,rfl⟩ := List.mem_map.mp ht
+        exact u i (List.mem_range.mp hi)
+    rw [z]
+    simp only [and_assoc]
+  · simp [ha]
+theorem filter_countAvg (n : Nat) [NeZero n] (r s : Nat) (x : Block) (e : x.length=r) :
+    ((admSpc n r s).filter (successfulAvg n x)).length =
+      (winsSep r s (startsSep n x)).length := by
+  exact Nat.le_antisymm
+    (subsetSpc ((boundedSpc_nodup _ _ _ _).filter _) (fun a => (filter_winAvg n r s x a e).mp))
+    (subsetSpc (win_ndSep _ _ _) (fun a => (filter_winAvg n r s x a e).mpr))
+theorem indicator_countAvg (n : Nat) [NeZero n] (l : List Block) (x : Block) :
+    sigma l (fun a => indicatorAvg (fun _ : Fin n => 0) a x) =
+      (l.filter (successfulAvg n x)).length := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    change indicatorAvg (fun _ : Fin n => 0) a x + sigma l _ = _
+    rw [ih]
+    have e : indicatorAvg (fun _ : Fin n => 0) a x =
+        (if successfulAvg n x a then 1 else 0) := by
+      simp only [indicatorAvg,covered,Int.zero_add,successfulAvg]
+      split <;> simp_all
+    rw [e]
+    cases h : successfulAvg n x a <;> simp [h,Nat.add_comm]
+theorem words_sizeAvg (n r : Nat) (hr : 0 < r) (x : Block) (hx : x ∈ anchorSpc n r) :
+    x.length = r := by
+  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp hx
+  rw [List.length_cons,((words_memSpc n _ a).mp ha).1]
+  omega
+def startsCountAvg (n : Nat) [NeZero n] (r s : Nat) (x : Block) :=
+  (winsSep r s (startsSep n x)).length
+theorem starts_firstAvg (n : Nat) [NeZero n] (r s : Nat) (hr : 0 < r) :
+    sigma (admSpc n r s) (actualAvg n) =
+      sigma (anchorSpc n r) (startsCountAvg n r s) := by
+  let F := fun a => indicatorAvg (fun _ : Fin n => 0) a
+  have q : sigma (admSpc n r s) (actualAvg n) =
+      sigma (admSpc n r s) (fun a => sigma (anchorSpc n r) (F a)) := by
+    apply congDrp
+    intro a ha
+    have u := ((admSpc_iff _ _ _ _).mp ha).1
+    have e := actual_eqAvg n a (by omega)
+    rw [anchored_sumAvg n a (by omega),u] at e
+    exact Int.ofNat_inj.mp e
+  rw [q,commuteDrp]
+  apply congDrp
+  intro x hx
+  rw [startsCountAvg,← filter_countAvg n r s x (words_sizeAvg n r hr x hx)]
+  exact indicator_countAvg n _ x
+theorem aggregateAvg (l k : List Block) (w : Block → Nat) (A U : Nat)
+    (dl : l.Nodup) (dk : k.Nodup) (sub : k ⊆ l)
+    (ex : ∀ a ∈ k, w a = A) (ub : ∀ a ∈ l, w a ≤ U) :
+    k.length*A ≤ sigma l w ∧ sigma l w ≤ k.length*A+(l.length-k.length)*U := by
+  let p := fun a => decide (a ∈ k)
+  have le : (l.filter p).length = k.length := by
+    apply Nat.le_antisymm
+    · apply subsetSpc (dl.filter _)
+      intro a ha
+      exact of_decide_eq_true (List.mem_filter.mp ha).2
+    · apply subsetSpc dk
+      intro a ha
+      exact List.mem_filter.mpr ⟨sub ha,decide_eq_true ha⟩
+  have a : sigma (l.filter p) w = k.length*A := by
+    rw [congDrp _ w (fun _ => A) (fun x hx => ex _ (of_decide_eq_true (List.mem_filter.mp hx).2)),
+      constDrp,le,Nat.mul_comm]
+  have b := monotoneDrp (noSplitAvg p l) w (fun _ => U)
+    (fun x hx => ub _ (List.mem_filter.mp hx).1)
+  obtain ⟨d,e⟩ := complementAvg p w l
+  rw [le] at d
+  rw [constDrp,show (noSplitAvg p l).length=l.length-k.length by omega,Nat.mul_comm] at b
+  omega
+theorem all_finiteAvg (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
+    finiteAvg chooseSpc r n s (admSpc n r s).length
+      ((admSpc n r s).filter (splitSpc n s)).length (sumDrp chooseSpc r s)
+      (sigma (admSpc n r s) (actualAvg n)) := by
+  have hn : 0 < n := by omega
+  letI : NeZero n := ⟨by omega⟩
+  obtain ⟨u,v⟩ := sum_boundsDrp r s hr
+  refine ⟨count_admSpc n r s hr hs,List.length_filter_le _ _,split_boundSpc n r s hs,u,v,?_⟩
+  rw [starts_firstAvg n r s (by omega)]
+  have z := aggregateAvg (anchorSpc n r) (startsSpc n r s) (startsCountAvg n r s)
+    (sumDrp chooseSpc r s) (factorial r*compositionAvg chooseSpc r s)
+    (nodup_anchorSpc _ _) (nodup_startsSpc _ _ _ (by omega)) (subset_startsSpc _ _ _ (by omega))
+    (fun a ha => exact_countSep a (by omega) hs ha)
+    (fun a _ => general_upperSep (startsSep n a) (by omega) hs)
+  rw [count_anchorSpc,count_startsSpc _ _ _ (by omega)] at z
+  unfold spacedAvg
+  rw [Nat.mul_assoc (n^(r-1)-_)]
+  exact z
+theorem expansionsAvg (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
+    closeAvg (factorial (r-1)*(admSpc n r s).length) (densityAvg r*n^(r-1))
+      (listsCoeffAvg chooseSpc r*(s+1)*n^(r-2)) ∧
+    closeAvg (startsSpc n r s).length (n^(r-1)) (coeffAvg r*(s+1)*n^(r-2)) := by
+  constructor
+  · exact clearAvg (by omega) (by omega)
+      (list_estimateAvg chooseAvg r n s _ hr hs (count_admSpc n r s hr hs))
+  · rw [count_startsSpc _ _ _ (by omega)]
+    exact clearAvg (by omega) (show 0<n by omega)
+      (spaced_estimateAvg chooseAvg r n s hr).2
+def totalAvg (n r s : Nat) := sigma (admSpc n r s) (actualAvg n)
+def scaleTotalAvg (n r s : Nat) := (admSpc n r s).length * typicalAvg chooseSpc r s
+theorem valid_rangeAvg {s : Nat → Nat} (sm : smallAvg s) :
+    eventuallyAvg (fun n => s n < n) := by
+  simpa only [Nat.one_mul] using sm 1
+theorem first_formulaAvg (r : Nat) (hr : 3 ≤ r) (s : Nat → Nat) (sm : smallAvg s) :
+    eventuallyAvg fun n => rateAvg n (s n) (constantAvg chooseSpc r)
+      (totalAvg n r (s n)) (scaleTotalAvg n r (s n)) (sumDrp chooseSpc r (s n))
+      (densityAvg r*compositionAvg chooseSpc r (s n)) := by
+  obtain ⟨i,hi⟩ := valid_rangeAvg sm
+  obtain ⟨j,hj⟩ := thresholdAvg sm (2*commonAvg chooseSpc r)
+  exact ⟨i+j,fun n hn => (finite_ratesAvg chooseAvg hr (hi n (by omega))
+    (all_finiteAvg n r (s n) hr (hi n (by omega))) (hj n (by omega))).2.1⟩
+theorem first_limitAvg (r : Nat) (hr : 4 ≤ r) :
+    0 < densityAvg r ∧ (3*densityAvg r-r)+r=3*densityAvg r ∧
+    tendsAvg (fun n => totalAvg n r 1) (fun n => scaleTotalAvg n r 1)
+      (fun _ => 3*densityAvg r-r) (fun _ => densityAvg r) := by
+  have id := sum_ratioDrp r hr
+  rw [(sum_oneDrp r hr).2,bin_oneAvg chooseAvg r (by omega),
+    Nat.mul_comm (3*HDrp r),← Nat.mul_add] at id
+  refine ⟨density_posAvg r (by omega),Nat.eq_of_mul_eq_mul_left (by omega) id,?_⟩
+  apply mean_oneAvg chooseAvg hr (fun n => (admSpc n r 1).length)
+    (fun n => ((admSpc n r 1).filter (splitSpc n 1)).length) (fun n => totalAvg n r 1)
+  refine ⟨2,?_⟩
+  intro n hn
+  have a := all_finiteAvg n r 1 (by omega) (by omega)
+  rw [(sum_oneDrp r hr).2] at a
+  exact a
+def baselineAvg (r : Nat) :=
+  ∀ (n s : Nat) [NeZero n], s<n → ∀ (a : Nat) (as : Block), a::as ∈ admSpc n r s →
+    splitSpc n s (a::as) = false →
+    placements as (arc (0 : Fin n) a) = (↑(factorial (r-1)*chooseSpc (s+r-1) (r-1)) : Int)
+theorem no_splitAvg {r : Nat} (base : baselineAvg r) (n s : Nat) (hr : 3 ≤ r) (hs : s<n)
+    (a : Block) (mem : a ∈ admSpc n r s) (no : splitSpc n s a = false) :
+    actualAvg n a = typicalAvg chooseSpc r s := by
+  letI : NeZero n := ⟨by omega⟩
+  have z := ((admSpc_iff _ _ _ _).mp mem).1
+  apply Int.ofNat_inj.mp
+  rw [actual_eqAvg n a (by omega)]
+  cases a with
+  | nil => simp at z; omega
+  | cons b bs => exact base n s hs b bs mem no
+theorem theorem_threeAvg (r : Nat) (hr : 3 ≤ r) (base : baselineAvg r)
+    (s : Nat → Nat) (sm : smallAvg s) :
+    eventuallyAvg fun n => eventsAvg chooseSpc r n (s n) (sumDrp chooseSpc r (s n))
+      (splitSpc n (s n)) (actualAvg n) (admSpc n r (s n)) := by
+  apply random_lengthsAvg chooseAvg hr s (fun n => sumDrp chooseSpc r (s n)) sm
+    (fun n => splitSpc n (s n)) actualAvg (fun n => admSpc n r (s n))
+  obtain ⟨i,hi⟩ := valid_rangeAvg sm
+  exact ⟨i,fun n hn => ⟨no_splitAvg base n _ hr (hi n hn),all_finiteAvg n r _ hr (hi n hn)⟩⟩
+theorem joint_countAvg (n : Nat) [NeZero n] (l : List Block) (ne : ∀ a ∈ l, 0 < a.length) :
+    tot l (fun a => placements a (fun _ : Fin n => 0)) =
+      (↑(n*sigma l (actualAvg n)) : Int) := by
+  induction l with
+  | nil => simp [sigma]
+  | cons a l ih =>
+    have pos := ne a List.mem_cons_self
+    have k := ih (fun b hb => ne b (List.mem_cons_of_mem _ hb))
+    rw [tc,k]
+    change _ = (↑(n*(actualAvg n a + sigma l (actualAvg n))) : Int)
+    rw [Nat.mul_add,Int.natCast_add,Int.natCast_mul n (actualAvg n a),actual_eqAvg n a pos]
+    cases a with
+    | nil => contradiction
+    | cons x xs => rw [any_total,placementsAvg]
+def turnsAvg (n : Nat) (a : Block) :=
+  (cuts a).any fun p =>
+    !p.1.isEmpty && !p.2.isEmpty && decide (p.1.sum=n ∨ p.1.sum=2*n)
+theorem turns_iffAvg (n : Nat) (a : Block) :
+    turnsAvg n a ↔ ∃ x y, (x,y) ∈ cuts a ∧ x ≠ [] ∧ y ≠ [] ∧ (x.sum=n ∨ x.sum=2*n) := by
+  simp only [turnsAvg,List.any_eq_true,Bool.and_eq_true,Bool.not_eq_true',
+    List.isEmpty_eq_false_iff,decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨u,v⟩,h,⟨i,j⟩,p⟩; exact ⟨u,v,h,i,j,p⟩
+  · rintro ⟨u,v,h,i,j,p⟩; exact ⟨(u,v),h,⟨i,j⟩,p⟩
+theorem turns_splitAvg (n r : Nat) (a : Block) (hn : 1<n) (m : a ∈ admSpc n r 1) :
+    turnsAvg n a = splitSpc n 1 a := by
+  apply Bool.eq_iff_iff.mpr
+  rw [turns_iffAvg,split_iffSpc]
+  constructor
+  · rintro ⟨x,y,h,i,j,e⟩
+    refine ⟨x,y,h,i,j,?_⟩
+    rcases e with u|u
+    · rw [u,Nat.mod_self]; decide
+    · rw [u,Nat.mul_mod_left]; decide
+  · rintro ⟨x,y,h,i,j,e⟩
+    obtain ⟨_,mass,b⟩ := (admSpc_iff _ _ _ _).mp m
+    have positive (u v : Block) (uv : (u,v) ∈ cuts a) (ne : u ≠ []) : 0<u.sum := by
+      cases u with
+      | nil => contradiction
+      | cons z l =>
+        have u := (b z (cuts_memSpc a _ _ uv z (Or.inl List.mem_cons_self))).1
+        rw [List.sum_cons]
+        omega
+    have flip := flip_cutSpc _ _ _ h
+    have px := positive x y h i
+    have py := positive y x flip j
+    have q := (split_data _ _ h).1
+    change x.sum+y.sum=a.sum at q
+    have p := sums_coverSpc n 1 x.sum hn (by omega) e
+    obtain ⟨k,hk,mem⟩ := List.mem_flatMap.mp p
+    obtain ⟨d,hd,g⟩ := List.mem_map.mp mem
+    have z : x.sum=n ∨ x.sum=2*n ∨ y.sum=n ∨ y.sum=2*n := by
+      have h1 := List.mem_range.mp hk
+      have h2 := List.mem_range.mp hd
+      have k0 : k=0 ∨ k=1 ∨ k=2 := by omega
+      rcases k0 with rfl|rfl|rfl <;> omega
+    rcases z with u|u|u
+    · exact ⟨x,y,h,i,j,Or.inl u⟩
+    · exact ⟨x,y,h,i,j,Or.inr u⟩
+    · exact ⟨y,x,flip,j,i,u⟩
+theorem no_split_fourAvg (n : Nat) (hn : 1<n) (xs : Block) (m : xs ∈ admSpc n 4 1)
+    (no : splitSpc n 1 xs = false) : actualAvg n xs = typicalAvg chooseSpc 4 1 := by
+  letI : NeZero n := ⟨by omega⟩
+  obtain ⟨len,mass,bounds⟩ := (admSpc_iff _ _ _ _).mp m
+  cases xs with
+  | nil => simp at len
+  | cons a xs =>
+    cases xs with
+    | nil => simp at len
+    | cons b xs =>
+      cases xs with
+      | nil => simp at len
+      | cons c xs =>
+        cases xs with
+        | nil => simp at len
+        | cons d xs =>
+          have empty : xs=[] := by simpa using len
+          subst xs
+          have cut (u v : Block) (h : (u,v) ∈ cuts [a,b,c,d]) (i : u≠[]) (j : v≠[]) :
+              ¬ u.sum%n≤1 := by
+            intro e
+            have z := (split_iffSpc _ _ _).mpr ⟨u,v,h,i,j,e⟩
+            simp [no] at z
+          have one (x : Nat) (u : Block) (h : ([x],u) ∈ cuts [a,b,c,d]) (ne : u≠[]) :
+              x ≠ 1 := by
+            intro he
+            apply cut _ _ h (by simp) ne
+            simp [he,Nat.mod_eq_of_lt hn]
+          have two (x y : Nat) (u : Block) (h : ([x,y],u) ∈ cuts [a,b,c,d]) (ne : u≠[]) :
+              x+y ≠ n := by
+            intro he
+            apply cut _ _ h (by simp) ne
+            simp [he]
+          have p : pairs n a b c d = 0 := by
+            simp only [pairs,ite_eq_right (one a [b,c,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (one b [a,c,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (one c [a,b,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (one d [a,b,c] (by simp [cuts]) (by simp)),
+              ite_eq_right (two a b [c,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (two a c [b,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (two a d [b,c] (by simp [cuts]) (by simp)),
+              ite_eq_right (two b c [a,d] (by simp [cuts]) (by simp)),
+              ite_eq_right (two b d [a,c] (by simp [cuts]) (by simp)),
+              ite_eq_right (two c d [a,b] (by simp [cuts]) (by simp))]
+          simp only [List.sum_cons,List.sum_nil] at mass
+          apply Int.ofNat_inj.mp
+          rw [actual_eqAvg n _ (by simp),placementsAvg,
+            four_count n a b c d (bounds a (by simp)) (bounds b (by simp))
+              (bounds c (by simp)) (bounds d (by simp)) (by omega),p]
+          rw [show typicalAvg chooseSpc 4 1 = 24 by rfl]
+          simp [score]
+theorem second_limitAvg :
+    tendsAvg (fun n => sigma ((admSpc n 4 1).filter (splitSpc n 1)) (actualAvg n))
+      (fun n => totalAvg n 4 1) (fun _ => 1) (fun _ => 2) := by
+  apply split_fourAvg chooseAvg (fun n => splitSpc n 1) actualAvg (fun n => admSpc n 4 1)
+  refine ⟨2,?_⟩
+  intro n hn
+  have u := all_finiteAvg n 4 1 (by omega) (by omega)
+  rw [(sum_oneDrp 4 (by omega)).2] at u
+  exact ⟨no_split_fourAvg n (by omega),u⟩
+theorem abstractAvg :
+    tendsAvg (fun n => ((admSpc n 4 1).filter (turnsAvg n)).length)
+      (fun n => (admSpc n 4 1).length) (fun _ => 0) (fun _ => 1) ∧
+    tendsAvg (fun n => sigma ((admSpc n 4 1).filter (turnsAvg n)) (actualAvg n))
+      (fun n => totalAvg n 4 1) (fun _ => 1) (fun _ => 2) := by
+  have e (n : Nat) (hn : 1<n) :
+      (admSpc n 4 1).filter (turnsAvg n) = (admSpc n 4 1).filter (splitSpc n 1) :=
+    List.filter_congr fun a m => turns_splitAvg n 4 a hn m
+  constructor
+  · apply tends_rateAvg (K:=constantAvg chooseSpc 4) (constant_smallAvg 1)
+    refine ⟨2*commonAvg chooseSpc 4*(1+1)+2,?_⟩
+    intro n hn
+    have u := (finite_ratesAvg chooseAvg (by decide) (show 1<n by omega)
+      (all_finiteAvg n 4 1 (by decide) (by omega)) (by omega)).1
+    obtain ⟨p,q,b,h⟩ := u
+    rw [e n (by omega)]
+    refine ⟨p,q,b,?_⟩
+    have z := List.length_filter_le (splitSpc n 1) (admSpc n 4 1)
+    have w := congrArg (fun x => n*x) (Nat.sub_add_cancel z)
+    simp only [closeAvg,Nat.mul_one,Nat.mul_zero,Nat.mul_add] at h w ⊢
+    omega
+  · intro M
+    obtain ⟨i,hi⟩ := second_limitAvg M
+    refine ⟨i+2,?_⟩
+    intro n hn
+    dsimp only
+    rw [e n (by omega)]
+    exact hi n (by omega)
 end Circle

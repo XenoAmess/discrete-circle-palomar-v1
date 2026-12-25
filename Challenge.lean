@@ -186,6 +186,30 @@ def allMasks : Nat → List (List Bool)
   | k+1 => (allMasks k).map (true::·) ++ (allMasks k).map (false::·)
 end Circle
 namespace Circle
+variable {n : Nat} [NeZero n]
+def dif (x y : Fin n) : Profile n := fun v => hit x v - hit y v
+def stepD (f : Profile n) (a x : Fin n) : Profile n :=
+  fun v => f v + (hit x v - hit (x+a) v)
+def Bal : List (Fin n) → Profile n → Int
+  | [], f => if (List.finRange n).all (fun v => f v == 0) then 1 else 0
+  | a::as, f => S (fun x => Bal as (stepD f a x))
+def diffB (as : List (Fin n)) (f : Profile n) (a : Fin n) :=
+  Bal as (stepD f a (inv a)) - Bal as (stepD f a 0)
+def squareD (a b c d : Fin n) : Profile n :=
+  fun v => (hit (inv c) v + hit (inv d) v) - (hit a v + hit b v)
+def meetsD (a b c d : Fin n) : Int :=
+  if a+c=0 ∨ a+d=0 ∨ b+c=0 ∨ b+d=0 then 1 else 0
+def opp (x y : Fin n) : Int := if x+y=0 then 1 else 0
+def Q4 (n : Nat) (x y z : Int) := 6 + ((n:Int)-4)*(x+y+z) + x*y + x*z + y*z
+def Qcross (x y z w : Int) := x+y+z+w - x*y - x*z - y*w - z*w
+def Qbranch (n : Nat) (ab cd ce de ac ad ae bc bd be : Int) :=
+  (2*(n:Int)-6)*ab + Q4 n cd ce de -
+    (Qcross ac ad bc bd + Qcross ac ae bc be + Qcross ad ae bd be)
+def scoreD (n : Nat) (p : Int) : Int := 24 + (2*(n:Int)-12)*p + p*(p-1)
+def P5 (a b c d e : Fin n) :=
+  opp a b+opp a c+opp a d+opp a e+opp b c+opp b d+opp b e+opp c d+opp c e+opp d e
+end Circle
+namespace Circle
 abbrev Times := Nat → Nat
 def readyD (a : Times) (xs : List Nat) (t : Nat) :=
   xs.filter (fun x => decide (a x ≤ t))
@@ -236,24 +260,13 @@ def chooseSpc : Nat → Nat → Nat
   | _, 0 => 1
   | 0, _+1 => 0
   | n+1, k+1 => chooseSpc n k + chooseSpc n (k+1)
-theorem chooseSpc_zero {n k : Nat} (e : n < k) : chooseSpc n k = 0 := by sorry
-theorem chooseSpc_self (n : Nat) : chooseSpc n n = 1 := by sorry
-theorem chooseSpc_next (n : Nat) : chooseSpc (n+1) n = n+1 := by sorry
 def fallSpc (n : Nat) : Nat → Nat
   | 0 => 1
   | k+1 => (n-k) * fallSpc n k
-theorem chooseSpc_fall (n k : Nat) : factorial k * chooseSpc n k = fallSpc n k := by sorry
-theorem nodupMapSpc {α β : Type} {L : List α} (f : α → β)
-    (nd : L.Nodup) (inj : ∀ a ∈ L, ∀ b ∈ L, f a = f b → a=b) :
-    (L.map f).Nodup := by sorry
-theorem subsetSpc {α : Type} {L R : List α} (nd : L.Nodup) (sub : ∀ a ∈ L, a ∈ R) :
-    L.length ≤ R.length := by sorry
 def addSpc : Nat → Nat → Block → Block
   | _, _, [] => []
   | 0, b, x::xs => (x+b)::xs
   | k+1, b, x::xs => x :: addSpc k b xs
-theorem addSpc_inj (k b : Nat) (xs ys : Block) :
-    addSpc k b xs = addSpc k b ys → xs=ys := by sorry
 def posSpc (xs : Block) := ∀ a ∈ xs, 0 < a
 def compsSpc : Nat → Nat → List Block
   | 0, 0 => [[]]
@@ -261,88 +274,23 @@ def compsSpc : Nat → Nat → List Block
   | _+1, 0 => []
   | r+1, t+1 => (compsSpc r t).map (1 :: ·) ++
       (compsSpc (r+1) t).map (addSpc 0 1)
-theorem mem_compsSpc (r t : Nat) (xs : Block) :
-    xs ∈ compsSpc r t ↔ xs.length = r ∧ xs.sum = t ∧ posSpc xs := by sorry
-theorem nodup_compsSpc (r t : Nat) : (compsSpc r t).Nodup := by sorry
-theorem count_compsSpc (r t : Nat) (h : 0<r) (ht : 0<t) :
-    (compsSpc r t).length = chooseSpc (t-1) (r-1) := by sorry
 def weakSpc (r t : Nat) := (compsSpc r (t+r)).map (List.map Nat.pred)
-theorem shiftSumSpc (xs : Block) (b : Nat) :
-    (xs.map (· + b)).sum = xs.sum + xs.length*b := by sorry
-theorem shiftPosSpc (xs : Block) (h : posSpc xs) :
-    (xs.map Nat.pred).map (· + 1) = xs := by sorry
-theorem mem_weakSpc (r t : Nat) (xs : Block) :
-    xs ∈ weakSpc r t ↔ xs.length = r ∧ xs.sum = t := by sorry
-theorem nodup_weakSpc (r t : Nat) : (weakSpc r t).Nodup := by sorry
-theorem count_weakSpc (r t : Nat) (h : 0 < r) :
-    (weakSpc r t).length = chooseSpc (t+r-1) (r-1) := by sorry
 def capSpc (n : Nat) : Nat → Block → Bool
   | 0, _ => true
   | _+1, [] => true
   | k+1, x::xs => decide (x < n) && capSpc n k xs
 def boundedSpc (n k r t : Nat) := (compsSpc r t).filter (capSpc n k)
 def admSpc (n r s : Nat) := boundedSpc n r r (2*n+s)
-theorem capSpc_all (n : Nat) (xs : Block) :
-    capSpc n xs.length xs ↔ ∀ x ∈ xs, x < n := by sorry
-theorem admSpc_iff (n r s : Nat) (xs : Block) :
-    xs ∈ admSpc n r s ↔ xs.length = r ∧ xs.sum = 2*n+s ∧
-      ∀ a ∈ xs, 0 < a ∧ a < n := by sorry
-theorem boundedSpc_nodup (n k r t : Nat) : (boundedSpc n k r t).Nodup := by sorry
-theorem capSpc_push (n k : Nat) (xs : Block) (h : k < xs.length)
-    (p : posSpc xs) (c : capSpc n k xs) :
-    (addSpc k (n-1) xs).length = xs.length ∧
-    (addSpc k (n-1) xs).sum = xs.sum + (n-1) ∧
-    posSpc (addSpc k (n-1) xs) ∧
-    capSpc n k (addSpc k (n-1) xs) ∧ ¬capSpc n (k+1) (addSpc k (n-1) xs) := by sorry
-theorem capSpc_pull (n k : Nat) (xs : Block) (p : posSpc xs) (c : capSpc n k xs) :
-    capSpc n (k+1) xs ∨
-    ∃ ys, ys.length = xs.length ∧ ys.sum + (n-1) = xs.sum ∧ posSpc ys ∧
-      capSpc n k ys ∧ addSpc k (n-1) ys = xs := by sorry
-theorem capSpc_down (n k : Nat) (xs : Block) (e : capSpc n (k+1) xs) :
-    capSpc n k xs := by sorry
-theorem boundedSpc_step (n k r t : Nat) (h : k<r) :
-    (boundedSpc n (k+1) r (t+(n-1))).length + (boundedSpc n k r t).length =
-      (boundedSpc n k r (t+(n-1))).length := by sorry
-theorem capSpc_early (n k : Nat) (xs : Block) (p : posSpc xs)
-    (h : xs.sum+1 < n + xs.length) : capSpc n k xs := by sorry
-theorem boundedSpc_base (n k r t : Nat) (hr : 0<r) (ht : 0<t)
-    (h : k=0 ∨ t+1<n+r) :
-    (boundedSpc n k r t).length = chooseSpc (t-1) (r-1) := by sorry
-theorem chooseSpc_one (k : Nat) : chooseSpc k 1 = k := by sorry
-theorem boundedSpc_low (n k r s : Nat) (h : k ≤ r) (hr : 3 ≤ r) (hs : s<n) :
-    (boundedSpc n k r (n+s+1)).length + k*chooseSpc (s+1) (r-1) =
-      chooseSpc (n+s) (r-1) := by sorry
-theorem boundedSpc_high (n k r s : Nat) (h : k ≤ r) (hr : 3 ≤ r) (hs : s<n) :
-    (boundedSpc n k r (2*n+s)).length + k*chooseSpc (n+s) (r-1) =
-      chooseSpc (2*n+s-1) (r-1) + chooseSpc k 2 * chooseSpc (s+1) (r-1) := by sorry
-theorem count_admSpc (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
-    (admSpc n r s).length + r*chooseSpc (n+s) (r-1) =
-      chooseSpc (2*n+s-1) (r-1) + chooseSpc r 2 * chooseSpc (s+1) (r-1) := by sorry
 def masksSpc := allMasks
 def weaveSpc : List Bool → Block → Block → Block
   | true::l, x::xs, ys => x::weaveSpc l xs ys
   | false::l, xs, y::ys => y::weaveSpc l xs ys
   | _, _, _ => []
-theorem mask_weaveSpc (a : Block) (m : List Bool) (h : m.length=a.length) :
-    m.count true = (splitMask a m).1.length ∧
-    weaveSpc m (splitMask a m).1 (splitMask a m).2 = a := by sorry
-theorem mask_cutsSpc (a x y : Block) (p : (x,y) ∈ cuts a) :
-    ∃ m ∈ masksSpc a.length, m.count true = x.length ∧ weaveSpc m x y = a := by sorry
-theorem masks_lengthSpc (r : Nat) : (masksSpc r).length = 2^r := by sorry
-theorem flat_sizeSpc {α β : Type} (l : List α) (f : α → List β) (m : Nat)
-    (h : ∀ x ∈ l, (f x).length = m) :
-    (l.flatMap f).length = l.length * m := by sorry
 def wordsSpc (n : Nat) : Nat → List Block
   | 0 => [[]]
   | k+1 => (List.range n).flatMap fun x => (wordsSpc n k).map (x :: ·)
-theorem words_lengthSpc (n k : Nat) : (wordsSpc n k).length = n^k := by sorry
-theorem words_memSpc (n k : Nat) (xs : Block) :
-    xs ∈ wordsSpc n k ↔ xs.length = k ∧ ∀ x ∈ xs, x < n := by sorry
 def sumsSpc (n s : Nat) : Block :=
   (List.range 3).flatMap fun j => (List.range (s+1)).map (fun b => j*n+b)
-theorem sums_countSpc (n s : Nat) : (sumsSpc n s).length = 3*(s+1) := by sorry
-theorem sums_coverSpc (n s t : Nat) (hs : s<n) (u : t ≤ 2*n+s) (p : t%n ≤ s) :
-    t ∈ sumsSpc n s := by sorry
 def decodeSpc (n s : Nat) (m : List Bool) (t : Nat) (w : Block) : Block :=
   let u := w.take (m.count true - 1)
   let v := w.drop (m.count true - 1)
@@ -350,26 +298,8 @@ def decodeSpc (n s : Nat) (m : List Bool) (t : Nat) (w : Block) : Block :=
 def overSpc (n r s : Nat) :=
   (masksSpc r).flatMap fun m =>
     (sumsSpc n s).flatMap fun t => (wordsSpc n (r-2)).map (decodeSpc n s m t)
-theorem over_countSpc (n r s : Nat) :
-    (overSpc n r s).length = 2^r * (3*(s+1)) * n^(r-2) := by sorry
-theorem cuts_memSpc (a x y : Block) (p : (x,y) ∈ cuts a) (z : Nat) (h : z ∈ x ∨ z ∈ y) :
-    z ∈ a := by sorry
 def splitSpc (n s : Nat) (a : Block) : Bool :=
   (cuts a).any fun p => !p.1.isEmpty && !p.2.isEmpty && decide (res n p.1 ≤ s)
-theorem split_iffSpc (n s : Nat) (a : Block) :
-    splitSpc n s a ↔ ∃ x y, (x,y) ∈ cuts a ∧ x ≠ [] ∧ y ≠ [] ∧ x.sum % n ≤ s := by sorry
-theorem cut_decodeSpc (n r s : Nat) (a x y : Block) (b : List Bool)
-    (p : a ∈ admSpc n r s) (m : (x,y) ∈ cuts a) (u : x ≠ []) (v : y ≠ [])
-    (c : b.count true = x.length) (w : weaveSpc b x y = a) :
-    a ∈ (wordsSpc n (r-2)).map (decodeSpc n s b x.sum) := by sorry
-theorem fixed_boundSpc (n r s t : Nat) (b : List Bool) (l : b.length=r) :
-    ((admSpc n r s).filter (fun a =>
-      let p := splitMask a b
-      !p.1.isEmpty && !p.2.isEmpty && (p.1.sum == t))).length ≤ n^(r-2) := by sorry
-theorem over_allSpc (n r s : Nat) (hs : s<n) (a : Block)
-    (p : a ∈ admSpc n r s) (h : splitSpc n s a) : a ∈ overSpc n r s := by sorry
-theorem split_boundSpc (n r s : Nat) (hs : s<n) :
-    ((admSpc n r s).filter (splitSpc n s)).length ≤ 2^r * (3*(s+1)) * n^(r-2) := by sorry
 def legsSpc (n s : Nat) : Nat → Block → Prop
   | x, [] => x+s<n
   | x, y::ys => x+s<y ∧ legsSpc n s y ys
@@ -380,63 +310,11 @@ def sitesSpc (s : Nat) : Nat → Block → Block
   | _, [] => []
   | _, [_] => []
   | x, a::b::l => (x+s+a)::sitesSpc s (x+s+a) (b::l)
-theorem legs_lowerSpc (n s x : Nat) (ys : Block) (h : legsSpc n s x ys) :
-    x+s<n ∧ ∀ y ∈ ys, x+s<y := by sorry
-theorem legs_orderSpc (n s x : Nat) (ys : Block) :
-    legsSpc n s x ys ↔ (∀ y ∈ x::ys, y+s<n) ∧
-      (x::ys).Pairwise (fun u v => u+s<v) := by sorry
-theorem legs_buildSpc (n s x : Nat) (ys : Block) (h : legsSpc n s x ys) :
-    (distSpc n s x ys).length = ys.length+1 ∧ posSpc (distSpc n s x ys) ∧
-    x+(ys.length+1)*s+(distSpc n s x ys).sum=n ∧ sitesSpc s x (distSpc n s x ys)=ys := by sorry
-theorem legs_distSpc (n s x : Nat) (as : Block) (p : posSpc as)
-    (q : as ≠ []) (e : x+as.length*s+as.sum=n) :
-    (sitesSpc s x as).length+1 = as.length ∧ legsSpc n s x (sitesSpc s x as) ∧
-      distSpc n s x (sitesSpc s x as)=as := by sorry
 def rowsSpc (n r s : Nat) := (compsSpc r (n-r*s)).map (sitesSpc s 0)
-theorem gap_dataSpc (n r s : Nat) (hr : 0<r) (a : Block) (h : a ∈ compsSpc r (n-r*s)) :
-    (sitesSpc s 0 a).length+1=r ∧ legsSpc n s 0 (sitesSpc s 0 a) ∧
-      distSpc n s 0 (sitesSpc s 0 a)=a := by sorry
-theorem rows_nodupSpc (n r s : Nat) (hr : 0<r) : (rowsSpc n r s).Nodup := by sorry
-theorem rows_memSpc (n r s : Nat) (hr : 0<r) (ys : Block) :
-    ys ∈ rowsSpc n r s ↔ ys.length+1=r ∧ legsSpc n s 0 ys := by sorry
-theorem rows_countSpc (n r s : Nat) (hr : 2 ≤ r) :
-    (rowsSpc n r s).length = chooseSpc (n-r*s-1) (r-1) := by sorry
-theorem nodupFlatSpc {α β : Type} (l : List α) (f : α → List β) (q : l.Nodup)
-    (nd : ∀ x ∈ l, (f x).Nodup)
-    (dis : ∀ x ∈ l, ∀ y ∈ l, ∀ z ∈ f x, z ∈ f y → x=y) : (l.flatMap f).Nodup := by sorry
 def anchorSpc (n r : Nat) := (wordsSpc n (r-1)).map (0 :: ·)
-theorem nodup_wordsSpc (n k : Nat) : (wordsSpc n k).Nodup := by sorry
-theorem nodup_anchorSpc (n r : Nat) : (anchorSpc n r).Nodup := by sorry
-theorem count_anchorSpc (n r : Nat) : (anchorSpc n r).length = n^(r-1) := by sorry
 def shuffleSpc (ys : Block) :=
   (schedules (fun _ => 0) ys (List.replicate ys.length 0)).map (0 :: ·)
-theorem shuffle_memSpc (a ys : Block) :
-    a ∈ shuffleSpc ys ↔ ∃ xs, a=0::xs ∧ xs.Perm ys := by sorry
-theorem shuffle_sizeSpc (ys : Block) : (shuffleSpc ys).length = factorial ys.length := by sorry
 def startsSpc (n r s : Nat) := (rowsSpc n r s).flatMap shuffleSpc
-theorem mem_startsSpc (n r s : Nat) (a : Block) (hr : 0<r) :
-    a ∈ startsSpc n r s ↔ ∃ u v : Block, a=0::u ∧ u.Perm v ∧ (0::v).length=r ∧
-      (∀ x ∈ 0::v, x+s<n) ∧ (0::v).Pairwise (fun x y => x+s<y) := by sorry
-theorem subset_startsSpc (n r s : Nat) (hr : 0<r) : startsSpc n r s ⊆ anchorSpc n r := by sorry
-theorem nodup_startsSpc (n r s : Nat) (hr : 0<r) : (startsSpc n r s).Nodup := by sorry
-theorem count_startsSpc (n r s : Nat) (hr : 2 ≤ r) :
-    (startsSpc n r s).length = factorial (r-1) * chooseSpc (n-r*s-1) (r-1) := by sorry
-theorem empty_startsSpc (n r s : Nat) (hr : 2 ≤ r) (e : n<r*(s+1)) :
-    startsSpc n r s = [] := by sorry
-theorem split_resSpc (n s u v : Nat) (hs : s<n) (e : u+v=2*n+s) :
-    u%n ≤ s ↔ u%n + v%n = s := by sorry
-theorem flip_cutSpc (a u v : Block) (h : (u,v) ∈ cuts a) : (v,u) ∈ cuts a := by sorry
-theorem unit_cutSpc (a : Block) :
-    (cuts a).filter (fun p => p.2.isEmpty) = [(a,[])] := by sorry
-theorem unit_partSpc (k : Nat) (a : Block) (h : a ≠ []) : [a] ∈ partitions (k+1) a := by sorry
-theorem split_existsSpc (n s : Nat) (a : Block) (hs : s<n) (mass : a.sum=2*n+s) :
-    splitSpc n s a ↔ ∃ bs ∈ partitions a.length a, bs.length=2 ∧ sigma bs (res n)=s := by sorry
-theorem nosplit_filterSpc (n s : Nat) (a : Block) (hs : s<n)
-    (mass : a.sum=2*n+s) (h : splitSpc n s a = false) :
-    (partitions a.length a).filter (fun bs => sigma bs (res n) == s) = [[a]] := by sorry
-theorem nosplit_sumSpc (n s : Nat) (a : Block) (w : Block → Nat) (hs : s<n)
-    (mass : a.sum=2*n+s) (h : splitSpc n s a = false) :
-    sumPairs (partitions a.length a) (unscaled n w s) = (w a,0) := by sorry
 end Circle
 namespace Circle
 def permDrp (n : Nat) (p : Times) : Prop :=
@@ -450,127 +328,16 @@ def dropsDrp (n : Nat) (p : Times) := sigma (List.range n) (fun i => if p i < i 
 def fixDrp (n : Nat) (p : Times) := sigma (List.range n) (fun i => if p i = i then 1 else 0)
 def sumDrp (C : Nat → Nat → Nat) (r s : Nat) := sigma (permsDrp r) (fun p =>
   if dropsDrp r p = 2 ∧ fixDrp r p ≤ s then C (s-fixDrp r p+r-1) (r-1) else 0)
-theorem rangeDrp {n : Nat} {p : Times} (h : permDrp n p) (i : Nat) :
-    p i < n ↔ i < n := by sorry
-theorem swap_twiceDrp (n i j : Nat) : swapDrp n i (swapDrp n i j) = j := by sorry
-theorem swap_bijDrp {m n : Nat} {p : Times} (h : permDrp m p) (i : Nat) :
-    (∀ a b, insDrp n p i a = insDrp n p i b → a = b) ∧
-    (∀ j, ∃ k, insDrp n p i k = j) := by sorry
-theorem ins_permDrp {n : Nat} {p : Times} (h : permDrp n p) (i : Nat) (hi : i ≤ n) :
-    permDrp (n+1) (insDrp n p i) := by sorry
-theorem perms_iffDrp (n : Nat) (p : Times) : p ∈ permsDrp n ↔ permDrp n p := by sorry
-theorem listDrp {n : Nat} {p : Times} (h : permDrp n p) :
-    ((List.range n).map p).Perm (List.range n) := by sorry
-theorem ins_injDrp {n i j : Nat} {p q : Times} (h : permDrp n p) (g : permDrp n q)
-    (e : insDrp n p i = insDrp n q j) : p = q ∧ i = j := by sorry
-theorem nodupDrp (n : Nat) : (permsDrp n).Nodup := by sorry
-theorem lengthDrp (n : Nat) : (permsDrp n).length = factorial n := by sorry
-theorem addDrp {α : Type} (l : List α) (f g : α → Nat) :
-    sigma l (fun i => f i + g i) = sigma l f + sigma l g := by sorry
-theorem constDrp {α : Type} (l : List α) (a : Nat) :
-    sigma l (fun _ => a) = a * l.length := by sorry
-theorem perm_weightDrp {α : Type} {l k : List α} (h : l.Perm k) (f : α → Nat) :
-    sigma l f = sigma k f := by sorry
-theorem congDrp {α : Type} (l : List α) (f g : α → Nat) (h : ∀ i ∈ l, f i = g i) :
-    sigma l f = sigma l g := by sorry
-theorem commuteDrp {α β : Type} (l : List α) (k : List β) (f : α → β → Nat) :
-    sigma l (fun x => sigma k (f x)) = sigma k (fun y => sigma l (fun x => f x y)) := by sorry
-theorem lastDrp (n : Nat) (f : Times) :
-    sigma (List.range (n+1)) f = sigma (List.range n) f + f n := by sorry
-theorem pointDrp (n i : Nat) (h : i<n) (a : Nat) :
-    sigma (List.range n) (fun j => if j=i then a else 0) = a := by sorry
-theorem exceptDrp (n i : Nat) (h : i<n) (f g : Times)
-    (e : ∀ j, j<n → j ≠ i → f j = g j) :
-    sigma (List.range n) f + g i = sigma (List.range n) g + f i := by sorry
-theorem ins_statsDrp {n : Nat} {p : Times} (h : permDrp n p) (i : Nat) (hi : i<n) :
-    dropsDrp (n+1) (insDrp n p i) + (if p i < i then 1 else 0) = dropsDrp n p + 1 ∧
-    fixDrp (n+1) (insDrp n p i) + (if p i = i then 1 else 0) = fixDrp n p := by sorry
-theorem end_statsDrp {n : Nat} {p : Times} (h : permDrp n p) :
-    dropsDrp (n+1) (insDrp n p n) = dropsDrp n p ∧
-    fixDrp (n+1) (insDrp n p n) = fixDrp n p + 1 := by sorry
 def skipDrp (a j : Nat) := if j<a then j else j+1
 def backDrp (a j : Nat) := if j<a then j else j-1
 def liftDrp (a : Nat) (p : Times) : Times := fun j =>
   if j = a then a else skipDrp a (p (backDrp a j))
 def eraseDrp (a : Nat) (p : Times) : Times := fun j => backDrp a (p (skipDrp a j))
-theorem skip_neDrp (a j : Nat) : skipDrp a j ≠ a := by sorry
-theorem back_skipDrp (a j : Nat) : backDrp a (skipDrp a j) = j := by sorry
-theorem skip_backDrp {a j : Nat} (h : j ≠ a) : skipDrp a (backDrp a j) = j := by sorry
-theorem skip_eqDrp (a i j : Nat) : skipDrp a i = skipDrp a j ↔ i = j := by sorry
-theorem skip_ltDrp (a i j : Nat) : skipDrp a i < skipDrp a j ↔ i < j := by sorry
-theorem skip_casesDrp (a j : Nat) : j = a ∨ ∃ i, j = skipDrp a i := by sorry
-theorem lift_skipDrp (a : Nat) (p : Times) (j : Nat) :
-    liftDrp a p (skipDrp a j) = skipDrp a (p j) := by sorry
-theorem lift_permDrp {n : Nat} {p : Times} (h : permDrp n p) (a : Nat) (ha : a ≤ n) :
-    permDrp (n+1) (liftDrp a p) := by sorry
-theorem erase_liftDrp (a : Nat) (p : Times) : eraseDrp a (liftDrp a p) = p := by sorry
-theorem lift_eraseDrp {n : Nat} {p : Times} (h : permDrp (n+1) p)
-    (a : Nat) (ha : a ≤ n) (e : p a = a) :
-    liftDrp a (eraseDrp a p) = p ∧ permDrp n (eraseDrp a p) := by sorry
-theorem skip_rangeDrp (n a : Nat) (ha : a ≤ n) :
-    (a :: (List.range n).map (skipDrp a)).Perm (List.range (n+1)) := by sorry
-theorem lift_statsDrp (n a : Nat) (ha : a ≤ n) (p : Times) :
-    dropsDrp (n+1) (liftDrp a p) = dropsDrp n p ∧
-    fixDrp (n+1) (liftDrp a p) = fixDrp n p + 1 := by sorry
-theorem erase_statsDrp {n : Nat} {p : Times} (h : permDrp (n+1) p)
-    (a : Nat) (ha : a ≤ n) (e : p a = a) :
-    dropsDrp n (eraseDrp a p) = dropsDrp (n+1) p ∧
-    fixDrp n (eraseDrp a p) + 1 = fixDrp (n+1) p := by sorry
 def hitsDrp (n d f : Nat) (p : Times) :=
   if dropsDrp n p = d ∧ fixDrp n p = f then 1 else 0
 def numDrp (n d f : Nat) := sigma (permsDrp n) (hitsDrp n d f)
 def derDrp (n d : Nat) := numDrp n d 0
-theorem filteredDrp {α : Type} (l : List α) (q : α → Bool) (f : α → Nat) :
-    sigma (l.filter q) f = sigma l (fun x => if q x then f x else 0) := by sorry
-theorem fixed_listDrp (n a : Nat) (ha : a ≤ n) :
-    ((permsDrp n).map (liftDrp a)).Perm
-      ((permsDrp (n+1)).filter (fun p => decide (p a = a))) := by sorry
-theorem specifiedDrp (n a : Nat) (ha : a ≤ n) (d f : Nat) :
-    sigma (permsDrp (n+1)) (fun p => if p a = a then hitsDrp (n+1) d (f+1) p else 0) =
-      numDrp n d f := by sorry
-theorem fixed_countDrp (n d f : Nat) :
-    (f+1) * numDrp (n+1) d (f+1) = (n+1) * numDrp n d f := by sorry
-theorem one_fixedDrp (n d : Nat) :
-    numDrp (n+1) d 1 = (n+1) * derDrp n d := by sorry
-theorem sigma_expandDrp (n : Nat) (f : Times → Nat) :
-    sigma (permsDrp (n+1)) f = sigma (permsDrp n)
-      (fun p => sigma (List.range (n+1)) (fun i => f (insDrp n p i))) := by sorry
-theorem der_rowDrp {n : Nat} {p : Times} (h : permDrp n p) (k : Nat) :
-    sigma (List.range (n+1)) (fun i => hitsDrp (n+1) (k+1) 0 (insDrp n p i)) =
-      (k+1) * hitsDrp n (k+1) 0 p + (n-k) * hitsDrp n k 0 p + hitsDrp n k 1 p := by sorry
-theorem der_recDrp (n k : Nat) :
-    derDrp (n+1) (k+1) = (k+1) * derDrp n (k+1) + (n-k) * derDrp n k + numDrp n k 1 := by sorry
-theorem der_zeroDrp (n : Nat) : derDrp (n+1) 0 = 0 := by sorry
-theorem der_oneDrp (n : Nat) (h : 2 ≤ n) : derDrp n 1 = 1 := by sorry
-theorem der_two_stepDrp (n : Nat) (h : 3 ≤ n) :
-    derDrp (n+1) 2 = 2 * derDrp n 2 + (n-1) + n := by sorry
 def HDrp (n : Nat) := 2^(n-1) - n
-theorem der_two_exactDrp (n : Nat) (h : 3 ≤ n) :
-    derDrp n 2 + 2*n + 1 = 2^n := by sorry
-theorem H_exactDrp (n : Nat) (h : 3 ≤ n) : HDrp n + n = 2^(n-1) ∧ 1 ≤ HDrp n := by sorry
-theorem der_twoDrp (n : Nat) (h : 3 ≤ n) : derDrp n 2 = 2*HDrp n-1 := by sorry
-theorem sum_one_partsDrp (n : Nat) :
-    sumDrp chooseSpc (n+1) 1 = (n+1) * derDrp (n+1) 2 + numDrp (n+1) 2 1 := by sorry
-theorem H_stepDrp (n : Nat) (h : 3 ≤ n) :
-    HDrp (n+1) = 2*HDrp n + n-1 := by sorry
-theorem sum_oneDrp (r : Nat) (h : 4 ≤ r) :
-    sumDrp chooseSpc r 1 = r * (2*HDrp r-1) + r * (2*HDrp (r-1)-1) ∧
-    sumDrp chooseSpc r 1 = r * (3*HDrp r-r) := by sorry
-theorem monotoneDrp {α : Type} (l : List α) (f g : α → Nat)
-    (h : ∀ i ∈ l, f i ≤ g i) : sigma l f ≤ sigma l g := by sorry
-theorem sum_lowerDrp (C : Nat → Nat → Nat) (r s : Nat) (h : 3 ≤ r) :
-    C (s+r-1) (r-1) ≤ sumDrp C r s := by sorry
-theorem four_halfDrp :
-    sumDrp chooseSpc 4 1 = 2 * (HDrp 4 * chooseSpc (1+4-1) (4-1)) := by sorry
-theorem choose_monoDrp (n m k : Nat) (h : n ≤ m) : chooseSpc n k ≤ chooseSpc m k := by sorry
-theorem sum_upperDrp (r s : Nat) :
-    sumDrp chooseSpc r s ≤ factorial r * chooseSpc (s+r-1) (r-1) := by sorry
-theorem sum_boundsDrp (r s : Nat) (h : 3 ≤ r) :
-    chooseSpc (s+r-1) (r-1) ≤ sumDrp chooseSpc r s ∧
-    sumDrp chooseSpc r s ≤ factorial r * chooseSpc (s+r-1) (r-1) := by sorry
-theorem sum_ratioDrp (r : Nat) (h : 4 ≤ r) :
-    sumDrp chooseSpc r 1 + r * chooseSpc (1+r-1) (r-1) =
-    3 * HDrp r * chooseSpc (1+r-1) (r-1) := by sorry
 def stableDrp (n : Nat) (p c : Times) := ∀ i, i < n → c (p i) = c i
 def sameDrp (n : Nat) (p : Times) (i j : Nat) := ∀ c, stableDrp n p c → c i = c j
 def singleDrp (n : Nat) (p : Times) := ∀ i, i < n → ∀ j, j < n → sameDrp n p i j
@@ -578,48 +345,419 @@ noncomputable def markDrp (n : Nat) (p : Times) : Nat :=
   @ite Nat (singleDrp n p) (Classical.propDecidable _) 1 0
 noncomputable def cycDrp (n d : Nat) :=
   sigma (permsDrp n) (fun p => markDrp n p * hitsDrp n d 0 p)
-theorem single_insertDrp {n : Nat} {p : Times} (h : permDrp n p) (i : Nat) (hi : i<n) :
-    singleDrp (n+1) (insDrp n p i) ↔ singleDrp n p := by sorry
-theorem single_nofixDrp {n : Nat} {p : Times} (h : permDrp n p) (hn : 2 ≤ n)
-    (q : singleDrp n p) : fixDrp n p = 0 := by sorry
-theorem cycle_rowDrp {n : Nat} {p : Times} (h : permDrp n p) (hn : 2 ≤ n) (k : Nat) :
-    sigma (List.range (n+1)) (fun i =>
-      markDrp (n+1) (insDrp n p i) * hitsDrp (n+1) (k+1) 0 (insDrp n p i)) =
-    (k+1)*(markDrp n p * hitsDrp n (k+1) 0 p) + (n-k)*(markDrp n p * hitsDrp n k 0 p) := by sorry
-theorem cyc_recDrp (n k : Nat) (hn : 2 ≤ n) :
-    cycDrp (n+1) (k+1) = (k+1)*cycDrp n (k+1) + (n-k)*cycDrp n k := by sorry
-theorem cyc_zeroDrp (n : Nat) (hn : 1 ≤ n) : cycDrp n 0 = 0 := by sorry
-theorem cyc_one_baseDrp : cycDrp 2 1 = 1 := by sorry
-theorem cyc_oneDrp (n : Nat) (h : 2 ≤ n) : cycDrp n 1 = 1 := by sorry
-theorem cyc_twoDrp (n : Nat) (h : 2 ≤ n) : cycDrp n 2 + n = 2^(n-1) := by sorry
 def sourcesDrp (n : Nat) (p : Times) := (List.range n).filter (fun i => decide (p i < i))
-theorem sources_lengthDrp (n : Nat) (p : Times) : (sourcesDrp n p).length = dropsDrp n p := by sorry
-theorem zero_fix_iffDrp (n : Nat) (p : Times) : fixDrp n p = 0 ↔ ∀ i, i<n → p i ≠ i := by sorry
-theorem cycle_sourceDrp {n : Nat} {p : Times} (h : permDrp n p) (z : fixDrp n p = 0)
-    (i : Nat) (hi : i<n) : ∃ j ∈ sourcesDrp n p, sameDrp n p i j := by sorry
 def pairDrp (n : Nat) (p : Times) := ∃ a b,
   sourcesDrp n p = [a,b] ∧ ¬sameDrp n p a b ∧
   ∀ i, i<n → sameDrp n p i a ∨ sameDrp n p i b
-theorem pair_iffDrp {n : Nat} {p : Times} (h : permDrp n p)
-    (d : dropsDrp n p = 2) (z : fixDrp n p = 0) : pairDrp n p ↔ ¬ singleDrp n p := by sorry
 noncomputable def doubleMarkDrp (n : Nat) (p : Times) : Nat :=
   @ite Nat (pairDrp n p) (Classical.propDecidable _) 1 0
 noncomputable def twinsDrp (n : Nat) :=
   sigma (permsDrp n) (fun p => doubleMarkDrp n p * hitsDrp n 2 0 p)
-theorem split_countDrp (n : Nat) : cycDrp n 2 + twinsDrp n = derDrp n 2 := by sorry
-theorem single_doubleDrp (n : Nat) (hn : 3 ≤ n) :
-    cycDrp n 2 = 2^(n-1) - n ∧ twinsDrp n = 2^(n-1) - 1 - n := by sorry
 def iterateDrp (p : Times) (i : Nat) : Nat → Nat
   | 0 => i
   | k+1 => p (iterateDrp p i k)
-theorem pointwiseDrp (l : List Nat) (f g : Times) (u : ∀ i ∈ l, f i ≤ g i)
-    (e : sigma l f = sigma l g) : ∀ i ∈ l, f i = g i := by sorry
-theorem same_orbitDrp {n : Nat} {p : Times} (h : permDrp n p) (i j : Nat) (hi : i<n) :
-    sameDrp n p i j ↔ ∃ k, iterateDrp p i k = j := by sorry
 def exampleDrp (r : Nat) : Times := fun i =>
   if r ≤ i then i else if i = 0 then 2 else if i = 1 then 0 else if i+1 = r then 1 else i+1
-theorem example_permDrp (r : Nat) (hr : 3 ≤ r) : permDrp r (exampleDrp r) := by sorry
-theorem example_singleDrp (r : Nat) (hr : 3 ≤ r) : singleDrp r (exampleDrp r) := by sorry
-theorem example_statsDrp (r : Nat) (hr : 3 ≤ r) :
-    exampleDrp r ∈ permsDrp r ∧ dropsDrp r (exampleDrp r) = 2 ∧ fixDrp r (exampleDrp r) = 0 := by sorry
+end Circle
+namespace Circle
+def readSep (a : Block) (i : Nat) := a[i]?.getD 0
+theorem read_mapSep {r i : Nat} (f : Times) (h : i < r) :
+    readSep ((List.range r).map f) i = f i := by sorry
+theorem rebuildSep {r : Nat} {a : Block} (ha : a.length = r) :
+    (List.range r).map (readSep a) = a := by sorry
+theorem read_sumSep {r : Nat} {a : Block} (ha : a.length = r) :
+    sigma (List.range r) (readSep a) = a.sum := by sorry
+theorem eq_readSep {r : Nat} {a b : Block} (ha : a.length = r) (hb : b.length = r)
+    (e : ∀ i, i < r → readSep a i = readSep b i) : a=b := by sorry
+theorem perm_readSep {r : Nat} {a : Block} (ha : a.Perm (List.range r)) :
+    ∃ p, permDrp r p ∧ (List.range r).map p = a := by sorry
+variable {n r s : Nat} [NeZero n]
+def startsSep (n : Nat) [NeZero n] (a : Block) (i : Nat) := Fin.ofNat n (readSep a i)
+def walksSep (r : Nat) (x : Nat → Fin n) (a : Times) : Walks n :=
+  (List.range r).map fun i => (x i,a i)
+def endSep (x : Nat → Fin n) (a : Times) (i : Nat) := x i + Fin.ofNat n (a i)
+omit [NeZero n] in
+theorem spanSep (x : Nat → Fin n) (a : Times) : span (walksSep r x a) = sigma (List.range r) a := by sorry
+omit [NeZero n] in
+theorem initSep (x : Nat → Fin n) (a : Times) :
+    (walksSep r x a).map Prod.fst = (List.range r).map x := by sorry
+theorem endsSep (x : Nat → Fin n) (a : Times) :
+    ends (walksSep r x a) = (List.range r).map (endSep x a) := by sorry
+omit [NeZero n] in
+theorem rebuild_walksSep (x : Nat → Fin n) (w : Walks n)
+    (h : (List.range r).map x = w.map Prod.fst) :
+    walksSep r x (readSep (w.map Prod.snd)) = w := by sorry
+theorem matchingSep (x : Nat → Fin n) (a : Times)
+    (massEq : sigma (List.range r) a = 2*n+s) (hs : s<n) :
+    (∀ v, 2 ≤ visits (walksSep r x a) v) ↔
+      ∃ p g : Times, permDrp r p ∧ sigma (List.range r) g = s ∧
+        ∀ i, i < r → endSep x a i = endSep (x ∘ p) g i := by sorry
+def winsSep (r s : Nat) (x : Nat → Fin n) :=
+  (weakSpc r (2*n+s)).filter fun a =>
+    (a.all fun t => decide (0<t ∧ t<n)) &&
+    (List.finRange n).all fun v => decide (2 ≤ visits (walksSep r x (readSep a)) v)
+theorem win_iffSep (x : Nat → Fin n) (a : Block) :
+    a ∈ winsSep r s x ↔ a.length = r ∧ a.sum = 2*n+s ∧
+      (∀ i, i<r → 0 < readSep a i ∧ readSep a i < n) ∧
+      (∀ v, 2 ≤ visits (walksSep r x (readSep a)) v) := by sorry
+theorem win_ndSep (r s : Nat) (x : Nat → Fin n) : (winsSep r s x).Nodup := by sorry
+def recoverSep (r : Nat) (x : Nat → Fin n) (p g : Times) :=
+  (List.range r).map fun i => (endSep (x ∘ p) g i + inv (x i)).val
+theorem recover_eqSep (x : Nat → Fin n) (p a g : Times)
+    (b : ∀ i, i<r → a i<n)
+    (e : ∀ i, i<r → endSep x a i = endSep (x ∘ p) g i) :
+    (List.range r).map a = recoverSep r x p g := by sorry
+theorem general_upperSep (x : Nat → Fin n) (hr : 0<r) (hs : s<n) :
+    (winsSep r s x).length ≤ factorial r * chooseSpc (s+r-1) (r-1) := by sorry
+def sortedSep (r s : Nat) (x : Nat → Fin n) :=
+  (∀ i, i<r → (x i).val + s < n) ∧
+  (∀ i j, i<j → j<r → (x i).val + s < (x j).val)
+theorem bounded_gapSep {g : Times} (e : sigma (List.range r) g = s) {i : Nat} (hi : i<r) :
+    g i ≤ s := by sorry
+theorem end_valSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (i : Nat) (hi : i<r) :
+    (endSep (x ∘ p) g i).val = (x (p i)).val + g i := by sorry
+theorem recover_endSep (x : Nat → Fin n) (p g : Times) (i : Nat) (hi : i < r) :
+    endSep x (readSep (recoverSep r x p g)) i = endSep (x ∘ p) g i := by sorry
+theorem recover_partSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (i : Nat) (hi : i<r) :
+    let a := readSep (recoverSep r x p g) i
+    a < n ∧ a + (x i).val = (x (p i)).val + g i + n*(if p i < i then 1 else 0) ∧
+    (0<a ↔ (if p i = i then 1 else 0) ≤ g i) := by sorry
+theorem sigma_addSep (l : Block) (a b : Times) :
+    sigma l (fun i => a i + b i) = sigma l a + sigma l b := by sorry
+theorem recover_sumSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) :
+    (recoverSep r x p g).sum = n*dropsDrp r p+s := by sorry
+theorem recover_winSep (x : Nat → Fin n) (p g : Times) (h : sortedSep r s x)
+    (hp : permDrp r p) (eg : sigma (List.range r) g = s) (hs : s<n) :
+    recoverSep r x p g ∈ winsSep r s x ↔
+      dropsDrp r p = 2 ∧ ∀ i, i<r → (if p i = i then 1 else 0) ≤ g i := by sorry
+theorem recover_injSep (x : Nat → Fin n) (h : sortedSep r s x)
+    {p q g t : Times} (hp : permDrp r p) (hq : permDrp r q)
+    (eg : sigma (List.range r) g = s) (et : sigma (List.range r) t = s)
+    (e : recoverSep r x p g = recoverSep r x q t) :
+    p = q ∧ ∀ i, i<r → g i = t i := by sorry
+def addFixSep (p : Times) (a : Block) (i : Nat) :=
+  readSep a i + (if p i = i then 1 else 0)
+theorem addFix_sumSep (p : Times) {a : Block} (m : a ∈ weakSpc r (s-fixDrp r p))
+    (b : fixDrp r p ≤ s) : sigma (List.range r) (addFixSep p a) = s := by sorry
+theorem subFixSep (p g : Times) (e : sigma (List.range r) g = s)
+    (b : ∀ i, i<r → (if p i = i then 1 else 0) ≤ g i) :
+    fixDrp r p ≤ s ∧ ∃ a ∈ weakSpc r (s-fixDrp r p), ∀ i, i<r → addFixSep p a i = g i := by sorry
+def fiberSep (r s : Nat) (x : Nat → Fin n) (p : Times) : List Block :=
+  if dropsDrp r p = 2 ∧ fixDrp r p ≤ s then
+    (weakSpc r (s-fixDrp r p)).map (fun a => recoverSep r x p (addFixSep p a))
+  else []
+theorem mem_fiberSep (x : Nat → Fin n) (p : Times) (a : Block) :
+    a ∈ fiberSep r s x p ↔
+      (dropsDrp r p = 2 ∧ fixDrp r p ≤ s) ∧
+      ∃ b ∈ weakSpc r (s-fixDrp r p), recoverSep r x p (addFixSep p b) = a := by sorry
+theorem fibers_winSep (x : Nat → Fin n) (h : sortedSep r s x) (hs : s<n) (a : Block) :
+    a ∈ (permsDrp r).flatMap (fiberSep r s x) ↔ a ∈ winsSep r s x := by sorry
+theorem fibers_ndSep (x : Nat → Fin n) (h : sortedSep r s x) :
+    ((permsDrp r).flatMap (fiberSep r s x)).Nodup := by sorry
+theorem sorted_countSep (x : Nat → Fin n) (hr : 0<r) (hs : s<n) (h : sortedSep r s x) :
+    (winsSep r s x).length = sumDrp chooseSpc r s := by sorry
+theorem visits_relabelSep (w v : Walks n) (q : w.Perm v) : visits w = visits v := by sorry
+def relabelSep (r : Nat) (p : Times) (a : Block) := (List.range r).map (readSep a ∘ p)
+theorem relabel_injSep {p : Times} (hp : permDrp r p) {a b : Block}
+    (ha : a.length = r) (hb : b.length = r) (e : relabelSep r p a = relabelSep r p b) :
+    a = b := by sorry
+theorem relabel_winSep (x y : Nat → Fin n) {p : Times} (hp : permDrp r p)
+    (u : (List.range r).map (x ∘ p) = (List.range r).map y)
+    {a : Block} (ha : a ∈ winsSep r s x) : relabelSep r p a ∈ winsSep r s y := by sorry
+theorem perm_leSep (x y : Nat → Fin n)
+    (h : ((List.range r).map x).Perm ((List.range r).map y)) :
+    (winsSep r s x).length ≤ (winsSep r s y).length := by sorry
+theorem perm_countSep (x y : Nat → Fin n)
+    (h : ((List.range r).map x).Perm ((List.range r).map y)) :
+    (winsSep r s x).length = (winsSep r s y).length := by sorry
+theorem sorted_of_pairwiseSep (a : Block) (sz : a.length = r)
+    (b : ∀ x ∈ a, x+s < n) (p : a.Pairwise (fun x y => x+s<y)) :
+    sortedSep r s (startsSep n a) := by sorry
+theorem ordered_countSep (a b : Block) (hr : 0<r) (hs : s<n)
+    (q : a.Perm b) (sz : b.length = r) (z : ∀ x ∈ b, x+s<n)
+    (p : b.Pairwise (fun x y => x+s<y)) :
+    (winsSep r s (startsSep n a)).length = sumDrp chooseSpc r s := by sorry
+theorem exact_countSep (a : Block) (hr : 0<r) (hs : s<n) (ha : a ∈ startsSpc n r s) :
+    (winsSep r s (startsSep n a)).length = sumDrp chooseSpc r s := by sorry
+end Circle
+namespace Circle
+def binomialAvg (bin : Nat → Nat → Nat) :=
+  ∀ n k, factorial k * bin n k = fallSpc n k
+def closeAvg (x y e : Nat) := x ≤ y+e ∧ y ≤ x+e
+theorem enlargeAvg {x y e f : Nat} (h : closeAvg x y e) (m : e ≤ f) : closeAvg x y f := by sorry
+theorem scaleAvg {x y e : Nat} (h : closeAvg x y e) (k : Nat) :
+    closeAvg (k*x) (k*y) (k*e) := by sorry
+theorem chainAvg {x y z e f : Nat} (h : closeAvg x y e) (g : closeAvg y z f) :
+    closeAvg x z (e+f) := by sorry
+theorem factorial_posAvg (k : Nat) : 0 < factorial k := by sorry
+theorem fall_posAvg (n k : Nat) (le : k ≤ n) : 0 < fallSpc n k := by sorry
+theorem bin_posAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (n k : Nat) (le : k ≤ n) :
+    0 < bin n k := by sorry
+theorem fall_stepAvg (n k : Nat) : fallSpc (n+1) (k+1) = (n+1)*fallSpc n k := by sorry
+theorem bin_oneAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (r : Nat) (hr : 0 < r) :
+    bin (1+r-1) (r-1) = r := by sorry
+theorem near_fallAvg (x y m D k : Nat) (u : x ≤ m) (v : y ≤ m)
+    (t : ∀ i, i < k → closeAvg (x-i) y D) :
+    closeAvg (m*fallSpc x k) (m*y^k) (k*D*m^k) := by sorry
+def densityAvg (r : Nat) := 2^(r-1)-r
+theorem density_posAvg (r : Nat) (hr : 3 ≤ r) : 0 < densityAvg r := by sorry
+def coeffAvg (r : Nat) := (r-1)*r*3^(r-1)
+def errorAvg (r n s : Nat) := coeffAvg r*(s+1)*n^(r-1)
+theorem near_binAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) (r n s x y : Nat)
+    (u : x ≤ 3*n) (v : y ≤ 3*n)
+    (t : ∀ i, i < r-1 → closeAvg (x-i) y (r*(s+1))) :
+    closeAvg (n*(factorial (r-1)*bin x (r-1))) (n*y^(r-1)) (errorAvg r n s) := by sorry
+def listsCoeffAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  (1 + r + bin r 2) * coeffAvg r
+theorem list_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s L : Nat) (hr : 3 ≤ r) (hs : s < n)
+    (count : L + r*bin (n+s) (r-1) =
+      bin (2*n+s-1) (r-1) + bin r 2 * bin (s+1) (r-1)) :
+    closeAvg (n*(factorial (r-1)*L)) (n*(densityAvg r*n^(r-1)))
+      (listsCoeffAvg bin r * (s+1) * n^(r-1)) := by sorry
+def spacedAvg (bin : Nat → Nat → Nat) (r n s : Nat) :=
+  factorial (r-1)*bin (n-r*s-1) (r-1)
+theorem spaced_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s : Nat) (hr : 3 ≤ r) :
+    spacedAvg bin r n s ≤ n^(r-1) ∧
+    closeAvg (n*spacedAvg bin r n s) (n*n^(r-1)) (errorAvg r n s) := by sorry
+theorem clearAvg {x y k n r s : Nat} (hr : 2 ≤ r) (hn : 0 < n)
+    (h : closeAvg (n*x) (n*y) (k*(s+1)*n^(r-1))) :
+    closeAvg x y (k*(s+1)*n^(r-2)) := by sorry
+theorem spaced_zeroAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s : Nat) (hr : 3 ≤ r) (low : n < r*(s+1)) : spacedAvg bin r n s = 0 := by sorry
+theorem sum_estimateAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (r n s A C T : Nat) (hr : 3 ≤ r) (ub : A ≤ factorial r*C)
+    (lo : spacedAvg bin r n s * A ≤ T)
+    (hi : T ≤ spacedAvg bin r n s * A +
+      (n^(r-1)-spacedAvg bin r n s)*factorial r*C) :
+    closeAvg (n*T) (n*(A*n^(r-1))) (factorial r*coeffAvg r*(s+1)*C*n^(r-1)) := by sorry
+def rareCoeffAvg (r : Nat) := factorial (r-1)*2^r*3
+theorem rare_estimateAvg (r n s L D C : Nat) (hr : 3 ≤ r) (e : D ≤ L)
+    (rare : D ≤ 2^r * (3*(s+1)) * n^(r-2)) :
+    closeAvg (n*((L-D)*(factorial (r-1)*C))) (n*(L*(factorial (r-1)*C)))
+      (rareCoeffAvg r*(s+1)*C*n^(r-1)) := by sorry
+def rateAvg (n s K x y a b : Nat) :=
+  0 < n ∧ 0 < y ∧ 0 < b ∧ closeAvg (n*(x*b)) (n*(y*a)) (K*(s+1)*y*b)
+def leadingAvg (n s C V E x a : Nat) :=
+  closeAvg (n*x) (n*(a*V)) (E*(s+1)*C*V)
+theorem weakenAvg {n s C V E F x a : Nat} (h : leadingAvg n s C V E x a) (k : E ≤ F) :
+    leadingAvg n s C V F x a := by sorry
+theorem divisorAvg {n s C V E y b : Nat} (hn : 2*E*(s+1) < n)
+    (hc : 0 < C) (hv : 0 < V) (hb : C ≤ b) (g : leadingAvg n s C V E y b) :
+    0 < y ∧ C*V ≤ 2*y := by sorry
+theorem divideAvg {n s C V E x y a b J : Nat} (hn : 2*E*(s+1) < n)
+    (hc : 0 < C) (hv : 0 < V) (hb : C ≤ b) (ha : a ≤ J*C)
+    (f : leadingAvg n s C V E x a) (g : leadingAvg n s C V E y b) :
+    rateAvg n s (2*(1+J)*E) x y a b := by sorry
+def compositionAvg (bin : Nat → Nat → Nat) (r s : Nat) := bin (s+r-1) (r-1)
+def typicalAvg (bin : Nat → Nat → Nat) (r s : Nat) :=
+  factorial (r-1)*compositionAvg bin r s
+def commonAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  listsCoeffAvg bin r + rareCoeffAvg r + factorial r * coeffAvg r
+def factorAvg (r : Nat) := factorial r + densityAvg r + 1
+def constantAvg (bin : Nat → Nat → Nat) (r : Nat) :=
+  2*(1+factorAvg r)*commonAvg bin r
+def finiteAvg (bin : Nat → Nat → Nat) (r n s L D A T : Nat) :=
+  L + r*bin (n+s) (r-1) = bin (2*n+s-1) (r-1) + bin r 2 * bin (s+1) (r-1) ∧
+  D ≤ L ∧ D ≤ 2^r * (3*(s+1)) * n^(r-2) ∧
+  compositionAvg bin r s ≤ A ∧ A ≤ factorial r*compositionAvg bin r s ∧
+  spacedAvg bin r n s * A ≤ T ∧
+  T ≤ spacedAvg bin r n s * A +
+    (n^(r-1)-spacedAvg bin r n s)*factorial r*compositionAvg bin r s
+theorem finite_estimatesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s L D A T : Nat} (hr : 3 ≤ r) (hs : s < n) (f : finiteAvg bin r n s L D A T) :
+    let C := compositionAvg bin r s
+    let N := typicalAvg bin r s
+    let R := leadingAvg n s C (n^(r-1)) (commonAvg bin r)
+    R (L*N) (densityAvg r*C) ∧ R ((L-D)*N) (densityAvg r*C) ∧ R T A := by sorry
+theorem cancelAvg {n s K x y a b m : Nat} (p : rateAvg n s K (x*m) (y*m) a b) :
+    rateAvg n s K x y a b := by sorry
+def ratesAvg (bin : Nat → Nat → Nat) (r n s L D A T : Nat) :=
+  let N := typicalAvg bin r s
+  let HC := densityAvg r*compositionAvg bin r s
+  let R := rateAvg n s (constantAvg bin r)
+  R (L-D) L 1 1 ∧ R T (L*N) A HC ∧ R ((L-D)*N) T HC A
+theorem finite_ratesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s L D A T : Nat} (hr : 3 ≤ r) (hs : s < n) (f : finiteAvg bin r n s L D A T)
+    (hn : 2*commonAvg bin r*(s+1) < n) :
+    ratesAvg bin r n s L D A T := by sorry
+def eventuallyAvg (P : Nat → Prop) := ∃ i : Nat, ∀ n, i ≤ n → P n
+def smallAvg (s : Nat → Nat) := ∀ M : Nat, eventuallyAvg (fun n => M*s n < n)
+theorem thresholdAvg {s : Nat → Nat} (sm : smallAvg s) (M : Nat) :
+    eventuallyAvg (fun n => M*(s n+1) < n) := by sorry
+theorem at_infinityAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 3 ≤ r)
+    (s L D A T : Nat → Nat) (sm : smallAvg s)
+    (f : eventuallyAvg (fun n => finiteAvg bin r n (s n) (L n) (D n) (A n) (T n))) :
+    eventuallyAvg (fun n => ratesAvg bin r n (s n) (L n) (D n) (A n) (T n)) := by sorry
+def tendsAvg (x y a b : Nat → Nat) :=
+  ∀ M : Nat, eventuallyAvg fun n => 0 < y n ∧ 0 < b n ∧
+    M*(x n*b n) < M*(y n*a n)+y n*b n ∧
+    M*(y n*a n) < M*(x n*b n)+y n*b n
+theorem tends_rateAvg {s x y a b : Nat → Nat} {K : Nat} (sm : smallAvg s)
+    (p : eventuallyAvg (fun n => rateAvg n (s n) K (x n) (y n) (a n) (b n))) :
+    tendsAvg x y a b := by sorry
+theorem constant_smallAvg (s : Nat) : smallAvg (fun _ => s) := by sorry
+theorem target_cancelAvg {n s K x y a b m : Nat}
+    (p : rateAvg n s K x y (a*m) (b*m)) : rateAvg n s K x y a b := by sorry
+theorem one_ratesAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 4 ≤ r)
+    {L D T : Nat → Nat}
+    (f : eventuallyAvg (fun n => finiteAvg bin r n 1 (L n) (D n) (r*(3*densityAvg r-r)) (T n))) :
+    eventuallyAvg fun n =>
+      rateAvg n 1 (constantAvg bin r) (T n) (L n*typicalAvg bin r 1)
+        (3*densityAvg r-r) (densityAvg r) ∧
+      rateAvg n 1 (constantAvg bin r) ((L n-D n)*typicalAvg bin r 1) (T n)
+        (densityAvg r) (3*densityAvg r-r) := by sorry
+theorem mean_oneAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin) {r : Nat} (hr : 4 ≤ r)
+    (L D T : Nat → Nat)
+    (f : eventuallyAvg (fun n => finiteAvg bin r n 1 (L n) (D n) (r*(3*densityAvg r-r)) (T n))) :
+    tendsAvg T (fun n => L n*typicalAvg bin r 1) (fun _ => 3*densityAvg r-r)
+      (fun _ => densityAvg r) := by sorry
+theorem half_complementAvg {n s K x y : Nat} (p : rateAvg n s K x y 1 2)
+    (le : x ≤ y) : rateAvg n s K (y-x) y 1 2 := by sorry
+theorem half_fourAvg {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (L D T : Nat → Nat)
+    (f : eventuallyAvg (fun n => finiteAvg bin 4 n 1 (L n) (D n) 32 (T n)))
+    (le : eventuallyAvg (fun n => (L n-D n)*typicalAvg bin 4 1 ≤ T n)) :
+    tendsAvg (fun n => T n-(L n-D n)*typicalAvg bin 4 1) T (fun _ => 1) (fun _ => 2) := by sorry
+def noSplitAvg {α : Type} (q : α → Bool) (l : List α) := l.filter (fun x => !(q x))
+def ordinaryAvg {α : Type} (N : α → Nat) (k : Nat) (l : List α) :=
+  (l.filter (fun x => N x == k)).length
+theorem complementAvg {α : Type} (q : α → Bool) (N : α → Nat) (l : List α) :
+    (l.filter q).length + (noSplitAvg q l).length = l.length ∧
+    sigma (l.filter q) N + sigma (noSplitAvg q l) N = sigma l N := by sorry
+theorem weightAvg {α : Type} (q : α → Bool) (N : α → Nat) (l : List α) (k : Nat)
+    (p : ∀ x ∈ l, q x = false → N x = k) :
+    sigma (noSplitAvg q l) N = (l.length-(l.filter q).length)*k ∧
+    l.length-(l.filter q).length ≤ ordinaryAvg N k l ∧ ordinaryAvg N k l ≤ l.length := by sorry
+def eventsAvg {α : Type} (bin : Nat → Nat → Nat) (r n s A : Nat)
+    (q : α → Bool) (N : α → Nat) (l : List α) :=
+  let k := typicalAvg bin r s
+  let HC := densityAvg r*compositionAvg bin r s
+  let R := rateAvg n s (constantAvg bin r)
+  R (ordinaryAvg N k l) l.length 1 1 ∧
+  R (sigma l N) (l.length*k) A HC ∧
+  R (sigma (noSplitAvg q l) N) (sigma l N) HC A
+theorem weighted_ratesAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r n s A : Nat} (hr : 3 ≤ r) (hs : s < n) (hn : 2*commonAvg bin r*(s+1) < n)
+    (q : α → Bool) (N : α → Nat) (l : List α)
+    (p : ∀ x ∈ l, q x = false → N x = typicalAvg bin r s)
+    (f : finiteAvg bin r n s l.length (l.filter q).length A (sigma l N)) :
+    eventsAvg bin r n s A q N l := by sorry
+theorem random_lengthsAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    {r : Nat} (hr : 3 ≤ r) (s A : Nat → Nat) (sm : smallAvg s)
+    (q : Nat → α → Bool) (N : Nat → α → Nat) (l : Nat → List α)
+    (data : eventuallyAvg fun n =>
+      (∀ x ∈ l n, q n x = false → N n x = typicalAvg bin r (s n)) ∧
+      finiteAvg bin r n (s n) (l n).length ((l n).filter (q n)).length (A n) (sigma (l n) (N n))) :
+    eventuallyAvg (fun n => eventsAvg bin r n (s n) (A n) (q n) (N n) (l n)) := by sorry
+theorem split_fourAvg {α : Type} {bin : Nat → Nat → Nat} (h : binomialAvg bin)
+    (q : Nat → α → Bool) (N : Nat → α → Nat) (l : Nat → List α)
+    (data : eventuallyAvg fun n =>
+      (∀ x ∈ l n, q n x = false → N n x = typicalAvg bin 4 1) ∧
+      finiteAvg bin 4 n 1 (l n).length ((l n).filter (q n)).length 32 (sigma (l n) (N n))) :
+    tendsAvg (fun n => sigma ((l n).filter (q n)) (N n))
+      (fun n => sigma (l n) (N n)) (fun _ => 1) (fun _ => 2) := by sorry
+theorem chooseAvg : binomialAvg chooseSpc := by sorry
+theorem site_listAvg (n : Nat) [NeZero n] :
+    (List.range n).map (Fin.ofNat n) = List.finRange n := by sorry
+theorem sum_sitesAvg {n : Nat} [NeZero n] (f : Nat → Nat) (g : Fin n → Int)
+    (e : ∀ i, g (Fin.ofNat n i) = f i) : S g = sigma (List.range n) f := by sorry
+theorem sum_flatAvg {α β : Type} (l : List α) (f : α → List β) (g : β → Nat) :
+    sigma (l.flatMap f) g = sigma l (fun x => sigma (f x) g) := by sorry
+def zipsAvg (n : Nat) [NeZero n] : Block → Block → Walks n
+  | x::xs, a::as => (Fin.ofNat n x,a)::zipsAvg n xs as
+  | _,_ => []
+def indicatorAvg {n : Nat} [NeZero n] (f : Profile n) (a x : Block) :=
+  (covered (fun v => f v + visits (zipsAvg n x a) v)).toNat
+theorem enumeratedAvg {n : Nat} [NeZero n] (f : Profile n) (a : Block) :
+    placements a f = (sigma (wordsSpc n a.length) (indicatorAvg f a) : Int) := by sorry
+def placementsAvg (n : Nat) [NeZero n] : Block → Int
+  | [] => 0
+  | a::as => placements as (arc 0 a : Profile n)
+def actualAvg : Nat → Block → Nat
+  | 0, _ => 0
+  | n+1, a => (placementsAvg (n+1) a).toNat
+theorem anchored_sumAvg (n : Nat) [NeZero n] (a : Block) (ha : 0 < a.length) :
+    placementsAvg n a =
+      (sigma (anchorSpc n a.length) (indicatorAvg (fun _ : Fin n => 0) a) : Int) := by sorry
+theorem actual_eqAvg (n : Nat) [NeZero n] (a : Block) (ha : 0 < a.length) :
+    (actualAvg n a : Int) = placementsAvg n a := by sorry
+theorem zip_walksAvg (n : Nat) [NeZero n] (x a : Block) (e : x.length=a.length) :
+    zipsAvg n x a = walksSep a.length (startsSep n x) (readSep a) := by sorry
+def successfulAvg (n : Nat) [NeZero n] (x a : Block) :=
+  (List.finRange n).all fun v => decide (2 ≤ visits (zipsAvg n x a) v)
+theorem filter_winAvg (n : Nat) [NeZero n] (r s : Nat) (x a : Block) (e : x.length=r) :
+    a ∈ (admSpc n r s).filter (successfulAvg n x) ↔ a ∈ winsSep r s (startsSep n x) := by sorry
+theorem filter_countAvg (n : Nat) [NeZero n] (r s : Nat) (x : Block) (e : x.length=r) :
+    ((admSpc n r s).filter (successfulAvg n x)).length =
+      (winsSep r s (startsSep n x)).length := by sorry
+theorem indicator_countAvg (n : Nat) [NeZero n] (l : List Block) (x : Block) :
+    sigma l (fun a => indicatorAvg (fun _ : Fin n => 0) a x) =
+      (l.filter (successfulAvg n x)).length := by sorry
+theorem words_sizeAvg (n r : Nat) (hr : 0 < r) (x : Block) (hx : x ∈ anchorSpc n r) :
+    x.length = r := by sorry
+def startsCountAvg (n : Nat) [NeZero n] (r s : Nat) (x : Block) :=
+  (winsSep r s (startsSep n x)).length
+theorem starts_firstAvg (n : Nat) [NeZero n] (r s : Nat) (hr : 0 < r) :
+    sigma (admSpc n r s) (actualAvg n) =
+      sigma (anchorSpc n r) (startsCountAvg n r s) := by sorry
+theorem aggregateAvg (l k : List Block) (w : Block → Nat) (A U : Nat)
+    (dl : l.Nodup) (dk : k.Nodup) (sub : k ⊆ l)
+    (ex : ∀ a ∈ k, w a = A) (ub : ∀ a ∈ l, w a ≤ U) :
+    k.length*A ≤ sigma l w ∧ sigma l w ≤ k.length*A+(l.length-k.length)*U := by sorry
+theorem all_finiteAvg (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
+    finiteAvg chooseSpc r n s (admSpc n r s).length
+      ((admSpc n r s).filter (splitSpc n s)).length (sumDrp chooseSpc r s)
+      (sigma (admSpc n r s) (actualAvg n)) := by sorry
+theorem expansionsAvg (n r s : Nat) (hr : 3 ≤ r) (hs : s<n) :
+    closeAvg (factorial (r-1)*(admSpc n r s).length) (densityAvg r*n^(r-1))
+      (listsCoeffAvg chooseSpc r*(s+1)*n^(r-2)) ∧
+    closeAvg (startsSpc n r s).length (n^(r-1)) (coeffAvg r*(s+1)*n^(r-2)) := by sorry
+def totalAvg (n r s : Nat) := sigma (admSpc n r s) (actualAvg n)
+def scaleTotalAvg (n r s : Nat) := (admSpc n r s).length * typicalAvg chooseSpc r s
+theorem valid_rangeAvg {s : Nat → Nat} (sm : smallAvg s) :
+    eventuallyAvg (fun n => s n < n) := by sorry
+theorem first_formulaAvg (r : Nat) (hr : 3 ≤ r) (s : Nat → Nat) (sm : smallAvg s) :
+    eventuallyAvg fun n => rateAvg n (s n) (constantAvg chooseSpc r)
+      (totalAvg n r (s n)) (scaleTotalAvg n r (s n)) (sumDrp chooseSpc r (s n))
+      (densityAvg r*compositionAvg chooseSpc r (s n)) := by sorry
+theorem first_limitAvg (r : Nat) (hr : 4 ≤ r) :
+    0 < densityAvg r ∧ (3*densityAvg r-r)+r=3*densityAvg r ∧
+    tendsAvg (fun n => totalAvg n r 1) (fun n => scaleTotalAvg n r 1)
+      (fun _ => 3*densityAvg r-r) (fun _ => densityAvg r) := by sorry
+def baselineAvg (r : Nat) :=
+  ∀ (n s : Nat) [NeZero n], s<n → ∀ (a : Nat) (as : Block), a::as ∈ admSpc n r s →
+    splitSpc n s (a::as) = false →
+    placements as (arc (0 : Fin n) a) = (↑(factorial (r-1)*chooseSpc (s+r-1) (r-1)) : Int)
+theorem no_splitAvg {r : Nat} (base : baselineAvg r) (n s : Nat) (hr : 3 ≤ r) (hs : s<n)
+    (a : Block) (mem : a ∈ admSpc n r s) (no : splitSpc n s a = false) :
+    actualAvg n a = typicalAvg chooseSpc r s := by sorry
+theorem theorem_threeAvg (r : Nat) (hr : 3 ≤ r) (base : baselineAvg r)
+    (s : Nat → Nat) (sm : smallAvg s) :
+    eventuallyAvg fun n => eventsAvg chooseSpc r n (s n) (sumDrp chooseSpc r (s n))
+      (splitSpc n (s n)) (actualAvg n) (admSpc n r (s n)) := by sorry
+theorem joint_countAvg (n : Nat) [NeZero n] (l : List Block) (ne : ∀ a ∈ l, 0 < a.length) :
+    tot l (fun a => placements a (fun _ : Fin n => 0)) =
+      (↑(n*sigma l (actualAvg n)) : Int) := by sorry
+def turnsAvg (n : Nat) (a : Block) :=
+  (cuts a).any fun p =>
+    !p.1.isEmpty && !p.2.isEmpty && decide (p.1.sum=n ∨ p.1.sum=2*n)
+theorem turns_iffAvg (n : Nat) (a : Block) :
+    turnsAvg n a ↔ ∃ x y, (x,y) ∈ cuts a ∧ x ≠ [] ∧ y ≠ [] ∧ (x.sum=n ∨ x.sum=2*n) := by sorry
+theorem turns_splitAvg (n r : Nat) (a : Block) (hn : 1<n) (m : a ∈ admSpc n r 1) :
+    turnsAvg n a = splitSpc n 1 a := by sorry
+theorem no_split_fourAvg (n : Nat) (hn : 1<n) (xs : Block) (m : xs ∈ admSpc n 4 1)
+    (no : splitSpc n 1 xs = false) : actualAvg n xs = typicalAvg chooseSpc 4 1 := by sorry
+theorem second_limitAvg :
+    tendsAvg (fun n => sigma ((admSpc n 4 1).filter (splitSpc n 1)) (actualAvg n))
+      (fun n => totalAvg n 4 1) (fun _ => 1) (fun _ => 2) := by sorry
+theorem abstractAvg :
+    tendsAvg (fun n => ((admSpc n 4 1).filter (turnsAvg n)).length)
+      (fun n => (admSpc n 4 1).length) (fun _ => 0) (fun _ => 1) ∧
+    tendsAvg (fun n => sigma ((admSpc n 4 1).filter (turnsAvg n)) (actualAvg n))
+      (fun n => totalAvg n 4 1) (fun _ => 1) (fun _ => 2) := by sorry
 end Circle

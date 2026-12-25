@@ -2,9 +2,9 @@
 
 Jin Xu · [Preprint v1](https://doi.org/10.5281/zenodo.25625007) · [Statement and proof index](RESULTS.md)
 
-Ordered length lists, separated starts and permutation counts with two drops.
+Finite bounds, mean probability and probability limits under the assumptions of the indexed theorems.
 
-This proof unit covers the named theorems of Spacing, Drops. The source includes
+This proof unit covers the named theorems of Separated, Mean. The source includes
 their transitive dependencies. Run `lake build` with Lean 4.37.1.
 The statement file contains the placeholders required by Comparator.
 Solution contains the proofs. Both modules import only Std.
