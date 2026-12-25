@@ -9,7 +9,8 @@ The list in [theorems.json](theorems.json) identifies every target, including
 all newly added lemmas, the source file and line, and statement and proof locations.
 Every entry point from the correspondence table is included here. Earlier auxiliary
 lemmas also have a [separate complete check](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51763468881).
-The proof module contains the entire dependency chain. The unit transfer is
+The [transfer check](https://github.com/XenoAmess/discrete-circle-palomar-v1/actions/runs/51766877788)
+also covers all the prior transfer lemmas. The proof module contains the entire dependency chain. The unit transfer is
 proved by direct counting and rational threshold comparisons for the limits.
 The first 86 theorems come from the preprint ZIP. The partition recurrence and
 the graph and four-arc proofs were developed afterwards. The four-arc

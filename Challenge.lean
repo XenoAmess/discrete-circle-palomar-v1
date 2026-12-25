@@ -673,47 +673,6 @@ def twinT (s : Nat) (x : Fin n) (a : Nat) (y : Fin n) (b : Nat) (z : Fin n) (c :
     (w : Fin n) (d : Nat) :=
   ∃ i j k l : Nat, i+j+k+l=s ∧ jumpT x a=jumpT y j ∧ jumpT y b=jumpT x i ∧
     jumpT z c=jumpT w l ∧ jumpT w d=jumpT z k
-theorem jump_add (x : Fin n) (a b : Nat) : jumpT (jumpT x a) b=jumpT x (a+b) := by sorry
-theorem jump_comm (x : Fin n) (a b : Nat) :
-    jumpT (jumpT x a) b=jumpT (jumpT x b) a := by sorry
-theorem jump_eq (x : Fin n) (a b : Nat) (h : jumpT x a=jumpT x b) : a%n=b%n := by sorry
-theorem jump_cancel (x : Fin n) (a b : Nat) (ha : a<n) (hb : b<n)
-    (h : jumpT x a=jumpT x b) : a=b := by sorry
-theorem no_fixedT (s a : Nat) (ha : farT n s a) (x : Fin n) : ¬arcT s x a x := by sorry
-theorem separateT (s a b : Nat) (hb : farT n s b) (x y z : Fin n)
-    (p : arcT s x a y) (q : arcT s x a z) (r : arcT s y b z) : False := by sorry
-theorem loopT (s a b : Nat) (ha : farT n s a) (hb : farT n s b)
-    (x y : Fin n) (i j : Nat) (hi : i≤s) (hj : j≤s)
-    (p : jumpT x a=jumpT y j) (q : jumpT y b=jumpT x i) :
-    a+b=n+(i+j) := by sorry
-theorem splitT (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
-    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
-    (x y z w : Fin n) (p : arcT s x a y) (q : arcT s y b x)
-    (r : arcT s z c w) (u : arcT s w d z) : n ≤ a+b ∧ a+b≤n+s := by sorry
-theorem ring_arcs (s a b c d : Nat) (x y z w : Fin n) (p : ringT s x a y b z c w d) :
-    arcT s x a y ∧ arcT s y b z ∧ arcT s z c w ∧ arcT s w d x := by sorry
-theorem twin_arcs (s a b c d : Nat) (x y z w : Fin n) (p : twinT s x a y b z c w d) :
-    arcT s x a y ∧ arcT s y b x ∧ arcT s z c w ∧ arcT s w d z := by sorry
-theorem reverse_splits (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
-    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
-    (x y z w : Fin n) (p : ringT s x a y b z c w d) (q : ringT s x a w d z c y b) :
-    (n ≤ a+b ∧ a+b≤n+s) ∧ (n ≤ a+d ∧ a+d≤n+s) := by sorry
-omit [NeZero n] in
-theorem perms2 (a b x y : Fin n) :
-    [a,b].Perm [x,y] ↔ (a=x ∧ b=y) ∨ (a=y ∧ b=x) := by sorry
-omit [NeZero n] in
-theorem perms3 (a b c x y z : Fin n) :
-    [a,b,c].Perm [x,y,z] ↔
-    a=x ∧ [b,c].Perm [y,z] ∨
-    a=y ∧ [b,c].Perm [x,z] ∨
-    a=z ∧ [b,c].Perm [x,y] := by sorry
-omit [NeZero n] in
-theorem perms4 (a b c d x y z w : Fin n) :
-    [a,b,c,d].Perm [x,y,z,w] ↔
-    a=x ∧ [b,c,d].Perm [y,z,w] ∨
-    a=y ∧ [b,c,d].Perm [x,z,w] ∨
-    a=z ∧ [b,c,d].Perm [x,y,w] ∨
-    a=w ∧ [b,c,d].Perm [x,y,z] := by sorry
 theorem four_routes (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
     (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
     (x y z w : Fin n) :
@@ -725,25 +684,7 @@ theorem four_routes (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
 noncomputable def chiT (p : Prop) : Int := by
   classical
   exact if p then 1 else 0
-theorem chi_pos {p : Prop} (h : p) : chiT p=1 := by sorry
-theorem chi_neg {p : Prop} (h : ¬p) : chiT p=0 := by sorry
-theorem chi_disjoint (p q : Prop) (h : p → q → False) : chiT (p ∨ q) = chiT p + chiT q := by sorry
-theorem chi_class (p q : Prop) : chiT (p ∨ q) = chiT q + (chiT p - chiT (p ∧ q)) := by sorry
-theorem chi_union (p q r : Prop) :
-    chiT ((p ∨ q) ∧ r) = chiT (p ∧ r) + chiT (q ∧ r) - chiT (p ∧ q ∧ r) := by sorry
-theorem chi_diff (p q r : Prop) (h : p → q → False) :
-    chiT (p ∨ q) - chiT ((p ∨ q) ∧ r) =
-      (chiT p - chiT (p ∧ r)) + (chiT q - chiT (q ∧ r)) := by sorry
 def rareT (n s a : Nat) := ¬(n≤a ∧ a≤n+s)
-theorem no_twin (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
-    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
-    (h : rareT n s (a+b)) (x y z w : Fin n) : ¬twinT s x a y b z c w d := by sorry
-theorem twin_swap (s a b c d : Nat) (x y z w : Fin n) :
-    twinT s x a y b z c w d ↔ twinT s x a y b w d z c := by sorry
-theorem twin_swap12 (s a b c d : Nat) (x y z w : Fin n) :
-    twinT s x a y b z c w d ↔ twinT s y b x a z c w d := by sorry
-theorem ring_turn (s a b c d : Nat) (x y z w : Fin n) :
-    ringT s x a y b z c w d ↔ ringT s w d x a y b z c := by sorry
 theorem chi_four (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
     (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
     (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) (x y z w : Fin n) :
@@ -758,60 +699,24 @@ theorem chi_four (s a b c d : Nat) (mass_eq : a+b+c+d=2*n+s)
 def routeT (s a b c d j l k : Nat) (x y z w : Fin n) :=
   jumpT x a=jumpT y j ∧ jumpT y b=jumpT z k ∧ jumpT z c=jumpT w l ∧
     jumpT w d=jumpT x (s-j-l-k)
-theorem step_backT (a b i j : Nat) (x y : Fin n) (mass_eq : a+b=n+(i+j))
-    (e : jumpT x a=jumpT y j) : jumpT y b=jumpT x i := by sorry
-theorem route_finish (s a b c d j l k : Nat) (x y z w : Fin n)
-    (m : a+b+c+d=2*n+s) (h : j+l+k≤s) :
-    routeT s a b c d j l k x y z w ↔
-    jumpT x a=jumpT y j ∧ jumpT y b=jumpT z k ∧ jumpT z c=jumpT w l := by sorry
 theorem meet_route (s a b c d j l k : Nat) (x y z w : Fin n)
     (m : a+b+c+d=2*n+s) (ha : farT n s a) (hb : farT n s b)
     (hc : farT n s c) (hd : farT n s d)
     (h : j+l+k≤s) (p : routeT s a b c d j l k x y z w) :
     twinT s x a y b z c w d ↔ n+j≤a+b ∧ n+l≤c+d := by sorry
-theorem sig_swapT {k : Nat} (s : Nat) (F : Fin k → Nat → Int) :
-    S (fun x => sig s (F x)) = sig s (fun j => S (fun x => F x j)) := by sorry
-theorem chi_sig (s : Nat) (P : Nat → Prop)
-    (h : ∀ i j, i<s → j<s → P i → P j → i=j) :
-    chiT (∃ i, i<s ∧ P i) = sig s (fun i => chiT (P i)) := by sorry
-theorem chi_pickT (x : Fin n) (a b : Nat) (P : Fin n → Prop) :
-    S (fun y => chiT (jumpT x a=jumpT y b ∧ P y)) =
-      chiT (P (jumpT x a+inv (Fin.ofNat n b))) := by sorry
-theorem chi_endT (x : Fin n) (a b : Nat) (p : Prop) :
-    S (fun y => chiT (jumpT x a=jumpT y b ∧ p)) = chiT p := by sorry
-theorem chain_fixed (s a b c d j l k : Nat) (x : Fin n) (m : a+b+c+d=2*n+s)
-    (h : j+l+k≤s) (p : Prop) :
-    S (fun y => S (fun z => S (fun w =>
-      chiT (routeT s a b c d j l k x y z w ∧ p)))) = chiT p := by sorry
 theorem route_expand (s a b c d : Nat) (x y z w : Fin n) (hs : s<n) (p : Prop) :
     chiT (ringT s x a y b z c w d ∧ p) =
       sig (s+1) (fun j => sig (s-j+1) (fun l => sig (s-j-l+1) (fun k =>
         chiT (routeT s a b c d j l k x y z w ∧ p)))) := by sorry
-theorem ring_integral (s a b c d : Nat) (x : Fin n) (m : a+b+c+d=2*n+s) (hs : s<n)
-    (P : Fin n → Fin n → Fin n → Prop) (F : Nat → Nat → Prop)
-    (q : ∀ y z w j l k, j+l+k≤s → routeT s a b c d j l k x y z w → (P y z w ↔ F j l)) :
-    S (fun y => S (fun z => S (fun w =>
-      chiT (ringT s x a y b z c w d ∧ P y z w)))) =
-    sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int)*chiT (F j l))) := by sorry
 theorem twin_integral (s a b c d r t : Nat) (x : Fin n)
     (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
     (m : r+t=s) (hr : a+b=n+r) (ht : c+d=n+t) :
     S (fun y => S (fun z => S (fun w => chiT (twinT s x a y b z c w d)))) =
     ((r+1:Nat):Int)*(n*((t+1:Nat):Int)) := by sorry
 omit [NeZero n] in
-theorem sig_triangle (s : Nat) :
-    2*sig (s+1) (fun l => ((s-l+1:Nat):Int)) = ((s:Int)+1)*(s+2) := by sorry
-omit [NeZero n] in
 theorem sig_stars (s : Nat) :
     6*sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int))) =
       ((s:Int)+1)*(s+2)*(s+3) := by sorry
-omit [NeZero n] in
-theorem sig_trim (k t : Nat) (h : t≤k) (F : Nat → Int) :
-    sig k (fun i => F i * chiT (i<t)) = sig t F := by sorry
-omit [NeZero n] in
-theorem sig_rectangle (r t : Nat) :
-    2*sig (r+1) (fun j => sig (t+1) (fun l => ((r+t-j-l+1:Nat):Int))) =
-      ((r:Int)+1)*(t+1)*(r+t+2) := by sorry
 omit [NeZero n] in
 theorem sig_intersection (n r t s a b c d : Nat) (m : r+t=s)
     (hr : a+b=n+r) (ht : c+d=n+t) :
@@ -820,36 +725,10 @@ theorem sig_intersection (n r t s a b c d : Nat) (m : r+t=s)
     ((r:Int)+1)*(t+1)*(s+2) := by sorry
 def quadT (F : Fin n → Fin n → Fin n → Fin n → Int) :=
   S (fun x => S (fun y => S (fun z => S (F x y z))))
-omit [NeZero n] in
-theorem quad12 (F : Fin n → Fin n → Fin n → Fin n → Int) :
-    quadT F = quadT (fun y x z w => F x y z w) := by sorry
-omit [NeZero n] in
-theorem quad23 (F : Fin n → Fin n → Fin n → Fin n → Int) :
-    quadT F = quadT (fun x z y w => F x y z w) := by sorry
-omit [NeZero n] in
-theorem quad34 (F : Fin n → Fin n → Fin n → Fin n → Int) :
-    quadT F = quadT (fun x y w z => F x y z w) := by sorry
-omit [NeZero n] in
-theorem quad_plus (F G : Fin n → Fin n → Fin n → Fin n → Int) :
-    quadT (fun x y z w => F x y z w + G x y z w) = quadT F + quadT G := by sorry
-omit [NeZero n] in
-theorem quad_minus (F G : Fin n → Fin n → Fin n → Fin n → Int) :
-    quadT (fun x y z w => F x y z w - G x y z w) = quadT F - quadT G := by sorry
-theorem quad_cover (a b c d : Nat) :
-    quadT (n:=n) (fun x y z w => chiT (∀ v, 2 ≤ visits [(x,a),(y,b),(z,c),(w,d)] v)) =
-    n*placements [b,c,d] (arc (0:Fin n) a) := by sorry
 def baseT (s : Nat) := ((s:Int)+1)*(s+2)*(s+3)
 def waysT (s : Nat) := sig (s+1) (fun j => sig (s-j+1) (fun l => ((s-j-l+1:Nat):Int)))
 noncomputable def crossingT (n s a b c d : Nat) := sig (s+1) (fun j => sig (s-j+1) (fun l =>
   ((s-j-l+1:Nat):Int)*chiT (n+j≤a+b ∧ n+l≤c+d)))
-theorem quad_ring (s a b c d : Nat) (m : a+b+c+d=2*n+s) (hs : s<n) :
-    quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d)) = n*waysT s := by sorry
-theorem quad_inter (s a b c d : Nat) (m : a+b+c+d=2*n+s)
-    (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d) :
-    quadT (n:=n) (fun x y z w => chiT (ringT s x a y b z c w d ∧ twinT s x a y b z c w d)) =
-      n*crossingT n s a b c d := by sorry
-theorem alternatingT (s a b c d : Nat) (x y z w : Fin n) (hd : farT n s d) :
-    chiT (ringT s x a z c y b w d ∧ twinT s x a y b z c w d) = 0 := by sorry
 theorem all_counts (s a b c d : Nat) (m : a+b+c+d=2*n+s)
     (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
     (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) :
@@ -866,8 +745,6 @@ theorem no_pairT (s a b c d : Nat) (m : a+b+c+d=2*n+s)
     (ha : farT n s a) (hb : farT n s b) (hc : farT n s c) (hd : farT n s d)
     (ac : rareT n s (a+c)) (ad : rareT n s (a+d)) (ab : rareT n s (a+b)) :
     placements [b,c,d] (arc (0:Fin n) a) = baseT s := by sorry
-theorem swap_bdT (a b c d : Nat) :
-    placements [b,c,d] (arc (0:Fin n) a) = placements [d,c,b] (arc (0:Fin n) a) := by sorry
 def movedT (t s u : Nat) [NeZero (10*t)] :=
   placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin (10*t)) (3*t))
 theorem transfer_formula (t s j : Nat) [NeZero (10*t)] (hs : s<t) (hj : j≤s) :
@@ -883,29 +760,11 @@ def rawAtT (t s u : Nat) : Nat → Int
   | 0 => 0
   | k+1 => placements [7*t+u-1,4*t,6*t+s+1-u] (arc (0:Fin (k+1)) (3*t))
 def rawT (t s u : Nat) := rawAtT t s u (10*t)
-theorem raw_eq (t s u : Nat) [NeZero (10*t)] : rawT t s u = movedT t s u := by sorry
 theorem raw_ratio (t s : Nat) (hs : s+1<t) :
     0<rawT t s 0 ∧ rawT t s 0<rawT t s 1 ∧
     rawT t s 0=((s:Int)+1)*((s+2)*(s+3)) ∧
     rawT t s 1-rawT t s 0=((s:Int)+1)*(10*t-4-2*(s:Int)) := by sorry
-theorem linear_smallT (C u n s : Nat) (sq : s*s<u*n)
-    (bound : C*(2*C*u+1)<n) : C*(s+1)<n := by sorry
-theorem upper_ratioT (t s p q : Nat) (hs : s+1<t) (e : q*(10*t)<p*(s*s)) :
-    (q:Int)*rawT t s 1 < ((p:Int)+q)*rawT t s 0 := by sorry
-theorem lower_ratioT (t s p q : Nat) (hs : s+1<t)
-    (e : p*(s*s)+(2*q+5*p)*s+(4*q+6*p)<q*(10*t)) :
-    ((p:Int)+q)*rawT t s 0 < (q:Int)*rawT t s 1 := by sorry
-theorem bufferT (p q u v n s : Nat) (_hv : 0<v) (r : p*u<q*v) (sq : v*(s*s)<u*n)
-    (sm : v*((2*q+5*p)+(4*q+6*p))*(s+1)<n) :
-    p*(s*s)+(2*q+5*p)*s+(4*q+6*p) < q*n := by sorry
 def laterT (P : Nat → Prop) := ∃ K : Nat, ∀ t, K ≤ t → P t
-theorem lower_limitT (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
-    (p q u v : Nat) (hv : 0<v) (r : p*u<q*v)
-    (a : laterT (fun t => v*(s t*s t)<u*(10*t))) :
-    laterT (fun t => ((p:Int)+q)*rawT t (s t) 0 < (q:Int)*rawT t (s t) 1) := by sorry
-theorem upper_limitT (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
-    (p q : Nat) (a : laterT (fun t => q*(10*t)<p*(s t*s t))) :
-    laterT (fun t => (q:Int)*rawT t (s t) 1 < ((p:Int)+q)*rawT t (s t) 0) := by sorry
 theorem transfer_small (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
     (zero : ∀ M : Nat, laterT (fun t => M*(s t*s t)<10*t)) (M : Nat) :
     laterT (fun t => ((M:Int)+1)*rawT t (s t) 0 < rawT t (s t) 1) := by sorry
@@ -921,4 +780,180 @@ theorem transfer_finite (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
     ∀ p q : Nat, 0<p → 0<q →
     (Hi q p → laterT (fun t => ((p:Int)+q)*rawT t (s t) 0 < (q:Int)*rawT t (s t) 1)) ∧
     (Lo q p → laterT (fun t => (q:Int)*rawT t (s t) 1 < ((p:Int)+q)*rawT t (s t) 0)) := by sorry
+end Circle
+namespace Circle
+abbrev Times := Nat → Nat
+def readyD (a : Times) (xs : List Nat) (t : Nat) :=
+  xs.filter (fun x => decide (a x ≤ t))
+def rooms (a : Times) (xs : List Nat) (i : Nat) : List Nat → List Nat
+  | [] => []
+  | t::ts => ((readyD a xs t).length-(i+1)) :: rooms a xs (i+1) ts
+def schedules (a : Times) (xs : List Nat) : List Nat → List (List Nat)
+  | [] => [[]]
+  | t::ts => (readyD a xs t).flatMap (fun x => (schedules a (xs.erase x) ts).map (fun l => x::l))
+def allowedD (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ allowedD a xs ts
+  | _, _ => False
+def orderedD (ts : List Nat) := ts.Pairwise (· ≤ ·)
+theorem ready_iff (a : Times) (xs : List Nat) (t x : Nat) :
+    x ∈ readyD a xs t ↔ x ∈ xs ∧ a x ≤ t := by sorry
+theorem schedule_iff (a : Times) (xs ts ys : List Nat) (sz : xs.length=ts.length) :
+    ys ∈ schedules a xs ts ↔ ys.Perm xs ∧ allowedD a ys ts := by sorry
+theorem ready_delete (a : Times) (xs : List Nat) (x t : Nat) (hx : x∈xs) (h : a x≤t) :
+    (readyD a xs t).length=(readyD a (xs.erase x) t).length+1 := by sorry
+theorem rooms_delete (a : Times) (xs : List Nat) (ts : List Nat) (x i : Nat)
+    (hx : x ∈ xs) (h : ∀ t ∈ ts, a x ≤ t) :
+    rooms a (xs.erase x) i ts = rooms a xs (i+1) ts := by sorry
+def prefixOK (a : Times) (xs : List Nat) (i : Nat) : List Nat → Prop
+  | [] => True
+  | t::ts => i < (readyD a xs t).length ∧ prefixOK a xs (i+1) ts
+theorem prefix_delete (a : Times) (xs ts : List Nat) (x i : Nat)
+    (hx : x ∈ xs) (h : ∀ t ∈ ts, a x ≤ t) :
+    prefixOK a (xs.erase x) i ts ↔ prefixOK a xs (i+1) ts := by sorry
+theorem schedule_prefix (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (m : ys ∈ schedules a xs ts) : prefixOK a xs 0 ts := by sorry
+theorem schedule_size (a : Times) (xs ts : List Nat) (o : orderedD ts)
+    (p : prefixOK a xs 0 ts) :
+    (schedules a xs ts).length = multiplicity (rooms a xs 0 ts) := by sorry
+theorem schedule_nodup (a : Times) (xs ts : List Nat) (q : xs.Nodup) :
+    (schedules a xs ts).Nodup := by sorry
+def contactsD (a : Times) : List Nat → List Nat → Nat
+  | _::ys, t::ts => (readyD a ys t).length + contactsD a ys ts
+  | _, _ => 0
+theorem schedule_contacts (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (sz : xs.length=ts.length) (m : ys ∈ schedules a xs ts) :
+    contactsD a ys ts = (rooms a xs 0 ts).sum := by sorry
+variable {n : Nat} [NeZero n]
+def clk (r x : Fin n) := (x+inv r).val
+theorem clk_inv (r x : Fin n) : r+Fin.ofNat n (clk r x) = x := by sorry
+theorem clk_step (r x : Fin n) (j : Nat) :
+    clk r (x+Fin.ofNat n j)=(clk r x+j)%n := by sorry
+theorem clk_last (r : Fin n) : clk r (r+inv 1)=n-1 := by sorry
+theorem clk_unwrap (r x : Fin n) (k : Nat) (a : arc x k (r+inv 1) = 0) :
+    clk r x + k < n := by sorry
+theorem vacantD (w : Walks n) (h : span w<n) : ∃ r, visits w (r+inv 1) = 0 := by sorry
+theorem unwrap_list (r : Fin n) (w : Walks n) (a : visits w (r+inv 1)=0) :
+    ∀ p ∈ w, clk r p.1 + p.2 < n := by sorry
+def orderedWalk (a : Times) : List Nat → List Nat → List Nat → Prop
+  | [], [], [] => True
+  | y::ys, t::ts, g::gs => a y+g=t ∧ orderedWalk a ys ts gs
+  | _, _, _ => False
+def recordD (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat) (ys : List Nat)
+    (w : Walks n) := ys.Perm xs ∧ w.map Prod.fst=ys.map A ∧ ends w=B ∧ span w=s
+theorem common_cut (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat) (hs : s<n)
+    (ok : ∃ ys w, recordD xs A B s ys w) :
+    ∃ r, ∀ ys w, recordD xs A B s ys w → ∀ p ∈ w, clk r p.1+p.2<n := by sorry
+theorem unwrap_record (A : Nat → Fin n) (r : Fin n) (ys : List Nat) (w : Walks n)
+    (e : w.map Prod.fst=ys.map A) (h : ∀ p ∈ w, clk r p.1+p.2<n) :
+    orderedWalk (clk r ∘ A) ys ((ends w).map (clk r)) (w.map Prod.snd) := by sorry
+theorem walk_totalD (a : Times) (ys ts gs : List Nat) (q : orderedWalk a ys ts gs) :
+    (ys.map a).sum+gs.sum=ts.sum ∧ allowedD a ys ts ∧ ys.length=ts.length := by sorry
+theorem timeline (A : Nat → Fin n) (r : Fin n) (ys : List Nat) (B : List (Fin n))
+    (p : allowedD (clk r ∘ A) ys (B.map (clk r))) :
+    ∃ w : Walks n, w.map Prod.fst=ys.map A ∧ ends w=B ∧
+      (ys.map (clk r ∘ A)).sum + span w = (B.map (clk r)).sum := by sorry
+theorem walk_unique (r : Fin n) (w v : Walks n)
+    (a : ∀ p ∈ w, clk r p.1+p.2<n) (b : ∀ p ∈ v, clk r p.1+p.2<n)
+    (same : w.map Prod.fst=v.map Prod.fst) (e : ends w=ends v) : w=v := by sorry
+theorem time_weight (a : Times) (u v : List Nat) (p : u.Perm v) : (u.map a).sum=(v.map a).sum := by sorry
+theorem pool_exact (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat)
+    (hs : s<n) (ok : ∃ ys w, recordD xs A B s ys w) :
+    ∃ r, ∀ ys, (ys ∈ schedules (clk r ∘ A) xs (B.map (clk r)) ↔
+      ∃ w, recordD xs A B s ys w ∧ ∀ v, recordD xs A B s ys v → v=w) := by sorry
+def meetsPool (p q : Fin n × Nat) :=
+  ∃ i j : Nat, i≤p.2 ∧ j≤q.2 ∧ p.1+Fin.ofNat n i=q.1+Fin.ofNat n j
+theorem closed_clock (r : Fin n) (p : Fin n × Nat) (e : clk r p.1+p.2<n) (z : Fin n) :
+    (∃ i : Nat, i≤p.2 ∧ p.1+Fin.ofNat n i=z) ↔
+    clk r p.1≤clk r z ∧ clk r z≤clk r p.1+p.2 := by sorry
+theorem contact_clock (r : Fin n) (p q : Fin n × Nat)
+    (e : clk r p.1+p.2<n) (f : clk r q.1+q.2<n)
+    (h : clk r p.1+p.2≤clk r q.1+q.2) :
+    meetsPool p q ↔ clk r q.1 ≤ clk r p.1+p.2 := by sorry
+theorem cut_cost (r : Fin n) (w : Walks n) (e : ∀ p ∈ w, clk r p.1+p.2<n) :
+    ((w.map Prod.fst).map (clk r)).sum + span w = ((ends w).map (clk r)).sum := by sorry
+theorem perm_liftD {α β : Type} (f : α → β) (xs : List α) (ys : List β)
+    (p : (xs.map f).Perm ys) : ∃ us : List α, us.Perm xs ∧ us.map f=ys := by sorry
+omit [NeZero n] in
+theorem span_permD (w v : Walks n) (p : w.Perm v) : span w=span v := by sorry
+theorem sorted_pool (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat)
+    (hs : s<n) (nd : xs.Nodup) (w : Walks n) (m : span w=s)
+    (st : (w.map Prod.fst).Perm (xs.map A)) (en : (ends w).Perm B) :
+    ∃ r, ∀ C : List (Fin n), C.Perm B → orderedD (C.map (clk r)) →
+    let a := clk r ∘ A
+    let ts := C.map (clk r)
+    let ys := schedules a xs ts
+    (∀ l, l∈ys ↔ ∃ v, recordD xs A C s l v ∧ ∀ u, recordD xs A C s l u → u=v) ∧
+    ys.Nodup ∧ ys.length=multiplicity (rooms a xs 0 ts) ∧
+    ∀ l ∈ ys, contactsD a l ts=(rooms a xs 0 ts).sum := by sorry
+def choosesFirst (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ (∀ y∈xs, a y≤t → x≤y) ∧ choosesFirst a xs ts
+  | _, _ => False
+theorem greedy_allowed (a : Times) (xs ts : List Nat) (p : choosesFirst a xs ts) :
+    allowedD a xs ts := by sorry
+theorem greedy_unique (a : Times) (xs ys ts : List Nat) (p : choosesFirst a xs ts)
+    (q : choosesFirst a ys ts) (e : xs.Perm ys) : xs=ys := by sorry
+theorem first_ready (xs : List Nat) (h : 0<xs.length) : ∃ x ∈ xs, ∀ y ∈ xs, x≤y := by sorry
+theorem greedy_exists (a : Times) (xs ts : List Nat) (sz : xs.length=ts.length)
+    (o : orderedD ts) (p : prefixOK a xs 0 ts) :
+    ∃ ys ∈ schedules a xs ts, choosesFirst a ys ts := by sorry
+theorem add_natD (x : Fin n) (a b : Nat) :
+    x+Fin.ofNat n (a+b) = x+Fin.ofNat n a+Fin.ofNat n b := by sorry
+theorem offset_iff (x y : Fin n) (a b : Nat) (h : a+b<n) :
+    meetsPool (x,a) (y,b) ↔ clk x (y+Fin.ofNat n b) ≤ a+b := by sorry
+def offsetYes (x y : Fin n) (a b : Nat) : Int :=
+  if clk x (y+Fin.ofNat n b) ≤ a+b then 1 else 0
+omit [NeZero n] in
+theorem count_first (k : Nat) (h : k≤n) :
+    S (n:=n) (fun i => if i.val<k then 1 else 0) = k := by sorry
+theorem contact_translations (x y : Fin n) (a b : Nat) (h : a+b<n) :
+    S (fun t => offsetYes x (y+t) a b) = ((a+b+1:Nat):Int) := by sorry
+def flipD (x y : Fin n) (a b u v : Nat) :=
+  a+b=u+v ∧ x+Fin.ofNat n u=y+Fin.ofNat n b ∧
+    y+Fin.ofNat n v=x+Fin.ofNat n a ∧ meetsPool (x,u) (y,v)
+theorem exchange_unique (x y : Fin n) (a b : Nat) (s : a+b<n)
+    (m : meetsPool (x,a) (y,b)) :
+    ∃ u v, flipD x y a b u v ∧ flipD x y u v a b ∧
+      ∀ i j, flipD x y a b i j → i=u ∧ j=v := by sorry
+theorem counted_interval (r : Fin n) (p q : Fin n × Nat)
+    (e : clk r p.1+p.2<n) (f : clk r q.1+q.2<n)
+    (h : clk r p.1+p.2≤clk r q.1+q.2) :
+    meetsPool p q ↔ ∃ i, i≤q.2 ∧ q.1+Fin.ofNat n i=p.1+Fin.ofNat n p.2 ∧
+      (i<q.2 ∨ (i=q.2 ∧ clk r p.1+p.2=clk r q.1+q.2)) := by sorry
+theorem count_all_contacts (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (sz : xs.length=ts.length) (m : ys ∈ schedules a xs ts) :
+    2*((schedules a xs ts).length-1) ≤ (schedules a xs ts).length * contactsD a ys ts ∧
+    (2*((schedules a xs ts).length-1) = (schedules a xs ts).length * contactsD a ys ts ↔
+       contactsD a ys ts ≤ 1) := by sorry
+theorem interaction_bound (n : Nat) (bs : Blocks) :
+    let r := sigma bs List.length
+    let s := sigma bs (res n)
+    2*pairSum n bs+r+2*s ≤ r*r+2*r*s := by sorry
+theorem direct_upperD (n r s : Nat) (w : Block → Nat) (bs : Blocks) (hr : sigma bs List.length=r) :
+    let m := directPair n w s bs
+    2*m.2+(r+2*s)*m.1 ≤ (r*r+2*r*s)*m.1 := by sorry
+theorem partition_upperD (n : Nat) (hn : 0<n) (w : Block → Nat) (xs : Block)
+    (h : xs ≠ []) (s r : Nat) (hr : xs.length=r) :
+    let m := sumPairs (partitions xs.length xs) (unscaled n w s)
+    2*n*m.2+(r+2*s)*m.1 ≤ (r*r+2*r*s)*m.1 := by sorry
+def meetList (p : Fin n × Nat) (w : Walks n) :=
+  w.filter (fun q => offsetYes p.1 q.1 p.2 q.2 == 1)
+def totalMeet : Walks n → Nat
+  | [] => 0
+  | p::w => (meetList p w).length + totalMeet w
+theorem pair_in_list (p q : Fin n × Nat) (w : Walks n) (h : p.2+q.2<n) :
+    q ∈ meetList p w ↔ q ∈ w ∧ meetsPool p q := by sorry
+theorem counted_list (p : Fin n × Nat) (w : Walks n) (r : Fin n)
+    (a : clk r p.1+p.2<n) (b : ∀ q ∈ w, clk r q.1+q.2<n)
+    (h : ∀ q ∈ w, clk r p.1+p.2≤clk r q.1+q.2)
+    (m : ∀ q ∈ w, p.2+q.2<n) :
+    (meetList p w).length =
+      (w.filter (fun q => decide (clk r q.1 ≤ clk r p.1+p.2))).length := by sorry
+omit [NeZero n] in
+theorem unit_le_mass (x : Nat) (l : List Nat) (p : x ∈ l) : x≤l.sum := by sorry
+theorem contact_index (r : Fin n) (A : Nat → Fin n) (ys : List Nat) (w : Walks n)
+    (s : span w<n) (e : w.map Prod.fst=ys.map A)
+    (a : ∀ p ∈ w, clk r p.1+p.2<n) (h : orderedD ((ends w).map (clk r))) :
+    totalMeet w = contactsD (clk r ∘ A) ys ((ends w).map (clk r)) := by sorry
 end Circle

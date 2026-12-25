@@ -4399,3 +4399,797 @@ theorem transfer_finite (s : Nat → Nat) (ok : laterT (fun t => s t+1<t))
     exact lower_limitT s ok p q u v hv e (high u v hu hv l)
   · exact fun a => upper_limitT s ok p q (low q p hq hp a)
 end Circle
+namespace Circle
+abbrev Times := Nat → Nat
+def readyD (a : Times) (xs : List Nat) (t : Nat) :=
+  xs.filter (fun x => decide (a x ≤ t))
+def rooms (a : Times) (xs : List Nat) (i : Nat) : List Nat → List Nat
+  | [] => []
+  | t::ts => ((readyD a xs t).length-(i+1)) :: rooms a xs (i+1) ts
+def schedules (a : Times) (xs : List Nat) : List Nat → List (List Nat)
+  | [] => [[]]
+  | t::ts => (readyD a xs t).flatMap (fun x => (schedules a (xs.erase x) ts).map (fun l => x::l))
+def allowedD (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ allowedD a xs ts
+  | _, _ => False
+def orderedD (ts : List Nat) := ts.Pairwise (· ≤ ·)
+theorem ready_iff (a : Times) (xs : List Nat) (t x : Nat) :
+    x ∈ readyD a xs t ↔ x ∈ xs ∧ a x ≤ t := by simp [readyD]
+theorem schedule_iff (a : Times) (xs ts ys : List Nat) (sz : xs.length=ts.length) :
+    ys ∈ schedules a xs ts ↔ ys.Perm xs ∧ allowedD a ys ts := by
+  induction ts generalizing xs ys with
+  | nil =>
+    simp only [List.length_nil] at sz
+    have h := List.length_eq_zero_iff.mp sz
+    subst xs
+    cases ys <;> simp [schedules,allowedD]
+  | cons t ts ih =>
+    rw [schedules,List.mem_flatMap]
+    constructor
+    · rintro ⟨x,h,g⟩
+      obtain ⟨r,p⟩ := (ready_iff _ _ _ _).mp h
+      obtain ⟨l,u,rfl⟩ := List.mem_map.mp g
+      have e : (xs.erase x).length=ts.length := by rw [List.length_erase_of_mem r,sz]; simp
+      obtain ⟨q,z⟩ := (ih _ _ e).mp u
+      exact ⟨(q.cons x).trans (List.perm_cons_erase r).symm,p,z⟩
+    · rintro ⟨q,z⟩
+      cases ys with
+      | nil => contradiction
+      | cons x l =>
+        have r := q.mem_iff.mp (show x ∈ x::l by simp)
+        have e : (xs.erase x).length=ts.length := by rw [List.length_erase_of_mem r,sz]; simp
+        rw [allowedD] at z
+        refine ⟨x,(ready_iff _ _ _ _).mpr ⟨r,z.1⟩,List.mem_map.mpr ⟨l,?_,rfl⟩⟩
+        exact (ih _ _ e).mpr ⟨(q.trans (List.perm_cons_erase r)).cons_inv,z.2⟩
+theorem ready_delete (a : Times) (xs : List Nat) (x t : Nat) (hx : x∈xs) (h : a x≤t) :
+    (readyD a xs t).length=(readyD a (xs.erase x) t).length+1 := by
+  have p := (List.perm_cons_erase hx).filter (fun y => decide (a y ≤ t))
+  simpa only [readyD,List.filter_cons,decide_eq_true h,ite_true,List.length_cons] using p.length_eq
+theorem rooms_delete (a : Times) (xs : List Nat) (ts : List Nat) (x i : Nat)
+    (hx : x ∈ xs) (h : ∀ t ∈ ts, a x ≤ t) :
+    rooms a (xs.erase x) i ts = rooms a xs (i+1) ts := by
+  induction ts generalizing i with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [rooms,rooms,ih _ (fun u g => h u (by simp [g])),ready_delete a xs x t hx (h _ (by simp))]
+    simp
+def prefixOK (a : Times) (xs : List Nat) (i : Nat) : List Nat → Prop
+  | [] => True
+  | t::ts => i < (readyD a xs t).length ∧ prefixOK a xs (i+1) ts
+theorem prefix_delete (a : Times) (xs ts : List Nat) (x i : Nat)
+    (hx : x ∈ xs) (h : ∀ t ∈ ts, a x ≤ t) :
+    prefixOK a (xs.erase x) i ts ↔ prefixOK a xs (i+1) ts := by
+  induction ts generalizing i with
+  | nil => exact Iff.rfl
+  | cons t ts ih =>
+    rw [prefixOK,prefixOK,ih _ (fun u g => h u (by simp [g])),ready_delete a xs x t hx (h _ (by simp))]
+    simp
+theorem schedule_prefix (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (m : ys ∈ schedules a xs ts) : prefixOK a xs 0 ts := by
+  induction ts generalizing xs ys with
+  | nil => trivial
+  | cons t ts ih =>
+    obtain ⟨p,q⟩ := List.pairwise_cons.mp o
+    rw [schedules,List.mem_flatMap] at m
+    obtain ⟨x,hx,h⟩ := m
+    obtain ⟨u,v,_⟩ := List.mem_map.mp h
+    obtain ⟨g,e⟩ := (ready_iff _ _ _ _).mp hx
+    rw [prefixOK,← prefix_delete a xs ts x 0 g (fun r hr => Nat.le_trans e (p r hr))]
+    exact ⟨List.length_pos_of_mem hx, ih _ _ q v⟩
+theorem schedule_size (a : Times) (xs ts : List Nat) (o : orderedD ts)
+    (p : prefixOK a xs 0 ts) :
+    (schedules a xs ts).length = multiplicity (rooms a xs 0 ts) := by
+  induction ts generalizing xs with
+  | nil => rfl
+  | cons t ts ih =>
+    obtain ⟨r,v⟩ := List.pairwise_cons.mp o
+    rw [prefixOK] at p
+    let F (x : Nat) := (schedules a (xs.erase x) ts).map (fun l => x::l)
+    have k (x) (h : x∈readyD a xs t) :
+        (F x).length=multiplicity (rooms a xs 1 ts) := by
+      obtain ⟨g,e⟩ := (ready_iff _ _ _ _).mp h
+      have z (u) (hu : u ∈ ts) : a x ≤ u := Nat.le_trans e (r u hu)
+      unfold F
+      rw [List.length_map,ih _ v ((prefix_delete _ _ _ _ 0 g z).mpr p.2),
+        rooms_delete _ _ _ _ _ g z]
+    have aux (ys : List Nat) (mem : ∀ x ∈ ys, x ∈ readyD a xs t) :
+        (ys.flatMap F).length=ys.length*multiplicity (rooms a xs 1 ts) := by
+      induction ys with
+      | nil => simp
+      | cons x ys hy =>
+        rw [List.flatMap_cons,List.length_append,k x (mem _ (by simp)),
+          hy (fun y h => mem y (by simp [h])),List.length_cons,Nat.succ_mul,Nat.add_comm]
+    have pos := p.1
+    rw [schedules,aux _ (fun _ h => h),rooms]
+    simp only [multiplicity,List.map_cons,List.prod_cons]
+    rw [show ((readyD a xs t).length-(0+1)).succ=(readyD a xs t).length by omega]
+theorem schedule_nodup (a : Times) (xs ts : List Nat) (q : xs.Nodup) :
+    (schedules a xs ts).Nodup := by
+  induction ts generalizing xs with
+  | nil => simp [schedules]
+  | cons t ts ih =>
+    let f (x : Nat) := (schedules a (xs.erase x) ts).map (fun l => x::l)
+    have u (x : Nat) : (f x).Nodup := by
+      letI : LawfulBEq Nat := {
+        rfl := by intro a; exact decide_eq_true (Eq.refl a)
+        eq_of_beq := by intro a b h; exact of_decide_eq_true h }
+      suffices ∀ z : List (List Nat), z.Nodup → (z.map (fun l => x::l)).Nodup from
+        this _ (ih _ (q.erase x))
+      intro z nd
+      induction z with
+      | nil => exact List.nodup_nil
+      | cons y ys hy =>
+        obtain ⟨h,r⟩ := List.nodup_cons.mp nd
+        rw [List.map_cons]
+        refine List.nodup_cons.mpr ⟨?_,hy r⟩
+        intro g
+        obtain ⟨l,hl,e⟩ := List.mem_map.mp g
+        cases e
+        exact h hl
+    have go (l : List Nat) (p : l.Nodup) : (l.flatMap f).Nodup := by
+      induction l with
+      | nil => simp
+      | cons x l hl =>
+        obtain ⟨g,r⟩ := List.nodup_cons.mp p
+        have b := hl r
+        have d (y) (hy : y ∈ f x) : y ∉ l.flatMap f := by
+          intro h
+          obtain ⟨s,_,rfl⟩ := List.mem_map.mp hy
+          obtain ⟨v,m,iv⟩ := List.mem_flatMap.mp h
+          obtain ⟨s',_,e⟩ := List.mem_map.mp iv
+          cases e
+          exact g m
+        rw [List.flatMap_cons]
+        suffices ∀ w : List (List Nat), w.Nodup → (∀ y ∈ w, y ∉ l.flatMap f) →
+            (w++l.flatMap f).Nodup from this _ (u x) d
+        intro w nd dis
+        induction w with
+        | nil => exact b
+        | cons y ys hm =>
+          obtain ⟨n,k⟩ := List.nodup_cons.mp nd
+          rw [List.cons_append]
+          refine List.nodup_cons.mpr ⟨?_,hm k (fun z hz => dis z (List.mem_cons_of_mem _ hz))⟩
+          intro h
+          exact (List.mem_append.mp h).elim n (dis y List.mem_cons_self)
+    exact go _ (q.filter _)
+def contactsD (a : Times) : List Nat → List Nat → Nat
+  | _::ys, t::ts => (readyD a ys t).length + contactsD a ys ts
+  | _, _ => 0
+theorem schedule_contacts (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (sz : xs.length=ts.length) (m : ys ∈ schedules a xs ts) :
+    contactsD a ys ts = (rooms a xs 0 ts).sum := by
+  induction ts generalizing xs ys with
+  | nil => cases ys <;> rfl
+  | cons t ts ih =>
+    obtain ⟨p,q⟩ := List.pairwise_cons.mp o
+    rw [schedules,List.mem_flatMap] at m
+    obtain ⟨x,hx,h⟩ := m
+    obtain ⟨u,v,rfl⟩ := List.mem_map.mp h
+    obtain ⟨g,e⟩ := (ready_iff _ _ _ _).mp hx
+    have l : (xs.erase x).length=ts.length := by rw [List.length_erase_of_mem g,sz]; simp
+    have z : (readyD a u t).length = (readyD a (xs.erase x) t).length :=
+      (((schedule_iff _ _ _ _ l).mp v).1.filter _).length_eq
+    rw [contactsD,ih _ _ q l v,rooms,rooms_delete _ _ _ _ _ g (fun r hr => Nat.le_trans e (p r hr)),
+      List.sum_cons,z,ready_delete _ _ _ _ g e]
+    simp
+variable {n : Nat} [NeZero n]
+def clk (r x : Fin n) := (x+inv r).val
+theorem clk_inv (r x : Fin n) : r+Fin.ofNat n (clk r x) = x := by
+  have e : Fin.ofNat n (clk r x) = x+inv r := Fin.ext (Nat.mod_eq_of_lt (x+inv r).isLt)
+  rw [e,comm,cancel']
+theorem clk_step (r x : Fin n) (j : Nat) :
+    clk r (x+Fin.ofNat n j)=(clk r x+j)%n := by
+  unfold clk
+  rw [assoc,comm (Fin.ofNat n j),← assoc]
+  change ((x+inv r).val+j%n)%n=_
+  rw [Nat.add_mod_mod]
+theorem clk_last (r : Fin n) : clk r (r+inv 1)=n-1 := by
+  have e : Fin.ofNat n (n-1) = inv (1:Fin n) := by
+    unfold inv
+    by_cases h : n=1
+    · have z : (1:Fin n).val=0 := by omega
+      rw [z,Nat.sub_zero]
+      apply Fin.ext
+      change (n-1)%n=n%n
+      rw [h]
+    · have e : (1:Fin n).val=1 := Nat.mod_eq_of_lt (show 1<n by have := Nat.pos_of_ne_zero (NeZero.ne n); omega)
+      rw [e]
+  rw [← e,clk_step]
+  simp [clk,Nat.mod_eq_of_lt (show n-1<n by omega)]
+theorem clk_unwrap (r x : Fin n) (k : Nat) (a : arc x k (r+inv 1) = 0) :
+    clk r x + k < n := by
+  induction k with
+  | zero => exact (x+inv r).isLt
+  | succ k ih =>
+    have p := visits_nonneg [(x,k)] (r+inv 1)
+    simp only [visits,Int.add_zero] at p
+    simp only [arc,hit] at a
+    split at a
+    · omega
+    · rename_i h
+      have q := ih (by omega)
+      by_cases e : clk r x+k=n-1
+      · have b := clk_step r x k
+        rw [Nat.mod_eq_of_lt q,e,← clk_last r] at b
+        apply False.elim
+        apply h
+        exact (clk_inv r _).symm.trans ((congrArg (fun j => r+Fin.ofNat n j) b).trans (clk_inv _ _))
+      omega
+theorem vacantD (w : Walks n) (h : span w<n) : ∃ r, visits w (r+inv 1) = 0 := by
+  by_cases e : ∃ x, visits w x=0
+  · obtain ⟨x,p⟩ := e
+    exact ⟨x+1,by rwa [cancel]⟩
+  have q (v) : 1≤visits w v := by
+    have b := visits_nonneg w v
+    have c : visits w v ≠ 0 := fun p => e ⟨v,p⟩
+    omega
+  have a (l : List (Fin n)) : (l.length:Int) ≤ tot l (visits w) := by
+    induction l with
+    | nil => simp
+    | cons x xs ih =>
+      rw [List.length_cons,tc]
+      have := q x
+      omega
+  have b : ((List.finRange n).length:Int) ≤ S (visits w) := a _
+  rw [visits_mass,List.length_finRange] at b
+  omega
+theorem unwrap_list (r : Fin n) (w : Walks n) (a : visits w (r+inv 1)=0) :
+    ∀ p ∈ w, clk r p.1 + p.2 < n := by
+  induction w with
+  | nil => simp
+  | cons p w ih =>
+    obtain ⟨x,k⟩ := p
+    simp only [visits] at a
+    have h := visits_nonneg w (r+inv 1)
+    have q := visits_nonneg [(x,k)] (r+inv 1)
+    simp only [visits,Int.add_zero] at q
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl|hp
+    · exact clk_unwrap r x k (by omega)
+    · exact ih (by omega) p hp
+def orderedWalk (a : Times) : List Nat → List Nat → List Nat → Prop
+  | [], [], [] => True
+  | y::ys, t::ts, g::gs => a y+g=t ∧ orderedWalk a ys ts gs
+  | _, _, _ => False
+def recordD (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat) (ys : List Nat)
+    (w : Walks n) := ys.Perm xs ∧ w.map Prod.fst=ys.map A ∧ ends w=B ∧ span w=s
+theorem common_cut (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat) (hs : s<n)
+    (ok : ∃ ys w, recordD xs A B s ys w) :
+    ∃ r, ∀ ys w, recordD xs A B s ys w → ∀ p ∈ w, clk r p.1+p.2<n := by
+  obtain ⟨ys,w,p,q,h,m⟩ := ok
+  obtain ⟨r,z⟩ := vacantD w (by omega)
+  refine ⟨r,?_⟩
+  rintro us v ⟨p',q',h',m'⟩
+  have eq : visits v = visits w := by
+    apply same_flow _ _ (by rw [visits_mass,visits_mass,m,m'])
+    intro i
+    rw [visits_flow,visits_flow,q,q',h,h',ticks_perm ((p'.trans p.symm).map A)]
+  exact unwrap_list _ _ (by rwa [eq])
+theorem unwrap_record (A : Nat → Fin n) (r : Fin n) (ys : List Nat) (w : Walks n)
+    (e : w.map Prod.fst=ys.map A) (h : ∀ p ∈ w, clk r p.1+p.2<n) :
+    orderedWalk (clk r ∘ A) ys ((ends w).map (clk r)) (w.map Prod.snd) := by
+  induction ys generalizing w with
+  | nil =>
+    cases w with
+    | nil => trivial
+    | cons => contradiction
+  | cons x ys ih =>
+    cases w with
+    | nil => contradiction
+    | cons p w =>
+      obtain ⟨z,l⟩ := p
+      simp only [List.map_cons,List.cons.injEq] at e
+      obtain ⟨rfl,hx⟩ := e
+      have a : clk r (A x)+l<n := h (A x,l) (by simp)
+      refine ⟨?_,ih _ hx (fun p g => h p (by simp [g]))⟩
+      simp only [Function.comp_apply,clk_step,Nat.mod_eq_of_lt a]
+theorem walk_totalD (a : Times) (ys ts gs : List Nat) (q : orderedWalk a ys ts gs) :
+    (ys.map a).sum+gs.sum=ts.sum ∧ allowedD a ys ts ∧ ys.length=ts.length := by
+  induction ys generalizing ts gs with
+  | nil =>
+    cases ts <;> cases gs <;> simp_all [orderedWalk,allowedD]
+  | cons y ys ih =>
+    cases ts with
+    | nil => cases gs <;> contradiction
+    | cons t ts =>
+      cases gs with
+      | nil => contradiction
+      | cons g gs =>
+        rw [orderedWalk] at q
+        obtain ⟨e,h,k⟩ := ih _ _ q.2
+        simp only [List.map_cons,List.sum_cons,allowedD,List.length_cons,k,h]
+        simp only [and_true]
+        have b := q.1
+        grind
+theorem timeline (A : Nat → Fin n) (r : Fin n) (ys : List Nat) (B : List (Fin n))
+    (p : allowedD (clk r ∘ A) ys (B.map (clk r))) :
+    ∃ w : Walks n, w.map Prod.fst=ys.map A ∧ ends w=B ∧
+      (ys.map (clk r ∘ A)).sum + span w = (B.map (clk r)).sum := by
+  induction ys generalizing B with
+  | nil =>
+    cases B with
+    | nil => exact ⟨[],rfl,rfl,rfl⟩
+    | cons => contradiction
+  | cons y ys ih =>
+    cases B with
+    | nil => contradiction
+    | cons x B =>
+      rw [List.map_cons,allowedD] at p
+      obtain ⟨w,e,q,s⟩ := ih _ p.2
+      let g := clk r x-clk r (A y)
+      have eq : clk r (A y)+g=clk r x := Nat.add_sub_of_le p.1
+      have h : A y+Fin.ofNat n g = x := by
+        have l := clk_step r (A y) g
+        rw [eq,Nat.mod_eq_of_lt (show clk r x<n from (x+inv r).isLt)] at l
+        exact (clk_inv r _).symm.trans ((congrArg (fun j => r+Fin.ofNat n j) l).trans (clk_inv _ _))
+      refine ⟨(A y,g)::w,by simp [e],?_,?_⟩
+      · unfold ends at *
+        simp only [List.map_cons,h,q]
+      · simp only [span,List.map_cons,List.sum_cons,Function.comp_apply] at *
+        omega
+theorem walk_unique (r : Fin n) (w v : Walks n)
+    (a : ∀ p ∈ w, clk r p.1+p.2<n) (b : ∀ p ∈ v, clk r p.1+p.2<n)
+    (same : w.map Prod.fst=v.map Prod.fst) (e : ends w=ends v) : w=v := by
+  induction w generalizing v with
+  | nil => cases v <;> first | rfl | contradiction
+  | cons p w ih =>
+    obtain ⟨x,i⟩ := p
+    cases v with
+    | nil => contradiction
+    | cons q v =>
+      obtain ⟨y,j⟩ := q
+      simp only [List.map_cons,List.cons.injEq] at same
+      obtain ⟨rfl,t⟩ := same
+      unfold ends at e
+      simp only [List.map_cons,List.cons.injEq] at e
+      have g := congrArg (clk r) e.1
+      have h : clk r x+i<n := a (x,i) (by simp)
+      have u : clk r x+j<n := b (x,j) (by simp)
+      rw [clk_step,clk_step,Nat.mod_eq_of_lt h,Nat.mod_eq_of_lt u] at g
+      have ij : i=j := by omega
+      rw [ij,ih _ (fun p hp => a p (by simp [hp])) (fun p hp => b p (by simp [hp])) t e.2]
+theorem time_weight (a : Times) (u v : List Nat) (p : u.Perm v) : (u.map a).sum=(v.map a).sum := by
+  induction p <;> simp_all only [List.map_cons,List.sum_cons] <;> omega
+theorem pool_exact (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat)
+    (hs : s<n) (ok : ∃ ys w, recordD xs A B s ys w) :
+    ∃ r, ∀ ys, (ys ∈ schedules (clk r ∘ A) xs (B.map (clk r)) ↔
+      ∃ w, recordD xs A B s ys w ∧ ∀ v, recordD xs A B s ys v → v=w) := by
+  obtain ⟨r,z⟩ := common_cut _ _ _ _ hs ok
+  obtain ⟨us,u,h⟩ := ok
+  have p := unwrap_record A r us u h.2.1 (z us u h)
+  rw [h.2.2.1] at p
+  obtain ⟨m,_,e⟩ := walk_totalD _ _ _ _ p
+  have sz := h.1.length_eq.symm.trans e
+  refine ⟨r,?_⟩
+  intro ys
+  rw [schedule_iff _ _ _ _ sz]
+  constructor
+  · rintro ⟨q,g⟩
+    obtain ⟨w,a,b,c⟩ := timeline A r ys B g
+    rw [time_weight _ _ _ (q.trans h.1.symm)] at c
+    have d : span w=s := by
+      change (us.map _).sum + span u=_ at m
+      rw [h.2.2.2] at m
+      omega
+    have l : recordD xs A B s ys w := ⟨q,a,b,d⟩
+    exact ⟨w,l,fun v f => walk_unique r v w (z _ _ f) (z _ _ l) (f.2.1.trans a.symm)
+      (f.2.2.1.trans b.symm)⟩
+  · rintro ⟨w,l,_⟩
+    have q := unwrap_record _ r _ _ l.2.1 (z _ _ l)
+    rw [l.2.2.1] at q
+    exact ⟨l.1,(walk_totalD _ _ _ _ q).2.1⟩
+def meetsPool (p q : Fin n × Nat) :=
+  ∃ i j : Nat, i≤p.2 ∧ j≤q.2 ∧ p.1+Fin.ofNat n i=q.1+Fin.ofNat n j
+theorem closed_clock (r : Fin n) (p : Fin n × Nat) (e : clk r p.1+p.2<n) (z : Fin n) :
+    (∃ i : Nat, i≤p.2 ∧ p.1+Fin.ofNat n i=z) ↔
+    clk r p.1≤clk r z ∧ clk r z≤clk r p.1+p.2 := by
+  constructor
+  · rintro ⟨i,hi,rfl⟩
+    rw [clk_step,Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rintro ⟨a,b⟩
+    let i := clk r z-clk r p.1
+    have u : clk r p.1+i=clk r z := Nat.add_sub_of_le a
+    have h := clk_step r p.1 i
+    rw [Nat.mod_eq_of_lt (by omega),u] at h
+    exact ⟨i,by omega,(clk_inv r _).symm.trans ((congrArg (fun j => r+Fin.ofNat n j) h).trans
+      (clk_inv _ _))⟩
+theorem contact_clock (r : Fin n) (p q : Fin n × Nat)
+    (e : clk r p.1+p.2<n) (f : clk r q.1+q.2<n)
+    (h : clk r p.1+p.2≤clk r q.1+q.2) :
+    meetsPool p q ↔ clk r q.1 ≤ clk r p.1+p.2 := by
+  constructor
+  · rintro ⟨i,j,u,v,g⟩
+    have m := congrArg (clk r) g
+    rw [clk_step,clk_step,Nat.mod_eq_of_lt (by omega),Nat.mod_eq_of_lt (by omega)] at m
+    omega
+  · intro u
+    obtain ⟨j,v,b⟩ := (closed_clock r q f (p.1+Fin.ofNat n p.2)).mpr
+      (by rw [clk_step,Nat.mod_eq_of_lt e]; exact ⟨u,h⟩)
+    exact ⟨p.2,j,Nat.le_refl _,v,b.symm⟩
+theorem cut_cost (r : Fin n) (w : Walks n) (e : ∀ p ∈ w, clk r p.1+p.2<n) :
+    ((w.map Prod.fst).map (clk r)).sum + span w = ((ends w).map (clk r)).sum := by
+  induction w with
+  | nil => rfl
+  | cons p w ih =>
+    have z := ih (fun x h => e x (by simp [h]))
+    simp only [ends,span,List.map_cons,List.sum_cons] at *
+    rw [clk_step,Nat.mod_eq_of_lt (e p (by simp))]
+    omega
+theorem perm_liftD {α β : Type} (f : α → β) (xs : List α) (ys : List β)
+    (p : (xs.map f).Perm ys) : ∃ us : List α, us.Perm xs ∧ us.map f=ys := by
+  classical
+  induction ys generalizing xs with
+  | nil =>
+    have e := p.length_eq
+    simp at e
+    exact ⟨[],by rw [e],rfl⟩
+  | cons y ys ih =>
+    have h := p.mem_iff.mpr (show y∈y::ys by simp)
+    obtain ⟨x,hx,rfl⟩ := List.mem_map.mp h
+    have r := List.perm_cons_erase hx
+    obtain ⟨u,q,e⟩ := ih _ (((r.symm.map f).trans p).cons_inv)
+    exact ⟨x::u,(q.cons _).trans r.symm,by simp [e]⟩
+omit [NeZero n] in
+theorem span_permD (w v : Walks n) (p : w.Perm v) : span w=span v := by
+  unfold span
+  induction p <;> simp_all only [List.map_cons,List.sum_cons] <;> omega
+theorem sorted_pool (xs : List Nat) (A : Nat → Fin n) (B : List (Fin n)) (s : Nat)
+    (hs : s<n) (nd : xs.Nodup) (w : Walks n) (m : span w=s)
+    (st : (w.map Prod.fst).Perm (xs.map A)) (en : (ends w).Perm B) :
+    ∃ r, ∀ C : List (Fin n), C.Perm B → orderedD (C.map (clk r)) →
+    let a := clk r ∘ A
+    let ts := C.map (clk r)
+    let ys := schedules a xs ts
+    (∀ l, l∈ys ↔ ∃ v, recordD xs A C s l v ∧ ∀ u, recordD xs A C s l u → u=v) ∧
+    ys.Nodup ∧ ys.length=multiplicity (rooms a xs 0 ts) ∧
+    ∀ l ∈ ys, contactsD a l ts=(rooms a xs 0 ts).sum := by
+  obtain ⟨r,q⟩ := vacantD w (by omega)
+  have orig := cut_cost r w (unwrap_list _ _ q)
+  have perm (u v : List (Fin n)) (p : u.Perm v) : (u.map (clk r)).sum=(v.map (clk r)).sum := by
+    induction p <;> simp_all only [List.map_cons,List.sum_cons] <;> omega
+  refine ⟨r,?_⟩
+  intro C h o a ts ys
+  have sz : xs.length=ts.length := by
+    have x := st.length_eq
+    have y := (en.trans h.symm).length_eq
+    simp only [ends,List.length_map] at x y
+    simp only [ts,List.length_map]
+    omega
+  have spec (l : List Nat) : l ∈ ys ↔
+      ∃ v, recordD xs A C s l v ∧ ∀ u, recordD xs A C s l u → u=v := by
+    have z (u) (p : recordD xs A C s l u) : ∀ i ∈ u, clk r i.1+i.2<n := by
+      have e : visits u=visits w := by
+        apply same_flow _ _ (by rw [visits_mass,visits_mass,m,p.2.2.2])
+        intro i
+        rw [visits_flow,visits_flow,p.2.1,p.2.2.1,ticks_perm (p.1.map A),ticks_perm st,
+          ticks_perm h,ticks_perm en]
+      exact unwrap_list _ _ (by rwa [e])
+    rw [show ys=schedules a xs ts from rfl,schedule_iff _ _ _ _ sz]
+    constructor
+    · rintro ⟨g,b⟩
+      obtain ⟨v,f,j,k⟩ := timeline A r l C b
+      have b' := orig
+      rw [perm _ _ (st.trans (g.symm.map A)),perm _ _ (en.trans h.symm),m,List.map_map] at b'
+      have p : recordD xs A C s l v := ⟨g,f,j,by omega⟩
+      exact ⟨v,p,fun u d => walk_unique _ _ _ (z _ d) (z _ p) (d.2.1.trans f.symm)
+        (d.2.2.1.trans j.symm)⟩
+    · rintro ⟨v,p,_⟩
+      have b := unwrap_record _ _ _ _ p.2.1 (z _ p)
+      rw [p.2.2.1] at b
+      exact ⟨p.1,(walk_totalD _ _ _ _ b).2.1⟩
+  refine ⟨spec,schedule_nodup _ _ _ nd,schedule_size a xs ts o ?_,
+    fun l g => schedule_contacts a xs ts l o sz g⟩
+
+  obtain ⟨v,l,e⟩ := perm_liftD (fun p : Fin n × Nat => p.1 + Fin.ofNat n p.2) w C (en.trans h.symm)
+  obtain ⟨us,g,b⟩ := perm_liftD A xs (v.map Prod.fst) (st.symm.trans (l.symm.map _))
+  have t := unwrap_record _ r _ _ b.symm (unwrap_list r v (by
+    have u : visits v=visits w := by
+      apply same_flow _ _ (by rw [visits_mass,visits_mass,span_permD _ _ l])
+      intro i
+      rw [visits_flow,visits_flow,ticks_perm (l.map Prod.fst)]
+      unfold ends
+      rw [ticks_perm (l.map _)]
+    rwa [u]))
+  rw [show ends v=C from e] at t
+  exact schedule_prefix _ _ _ us o ((schedule_iff _ _ _ _ sz).mpr ⟨g,(walk_totalD _ _ _ _ t).2.1⟩)
+def choosesFirst (a : Times) : List Nat → List Nat → Prop
+  | [], [] => True
+  | x::xs, t::ts => a x ≤ t ∧ (∀ y∈xs, a y≤t → x≤y) ∧ choosesFirst a xs ts
+  | _, _ => False
+theorem greedy_allowed (a : Times) (xs ts : List Nat) (p : choosesFirst a xs ts) :
+    allowedD a xs ts := by
+  induction ts generalizing xs with
+  | nil => cases xs <;> first | trivial | contradiction
+  | cons t ts ih =>
+    cases xs with
+    | nil => contradiction
+    | cons x xs =>
+      rw [choosesFirst] at p
+      exact ⟨p.1,ih _ p.2.2⟩
+theorem greedy_unique (a : Times) (xs ys ts : List Nat) (p : choosesFirst a xs ts)
+    (q : choosesFirst a ys ts) (e : xs.Perm ys) : xs=ys := by
+  induction ts generalizing xs ys with
+  | nil => cases xs <;> cases ys <;> first | rfl | contradiction
+  | cons t ts ih =>
+    match xs,ys with
+    | [],_ => contradiction
+    | _,[] => contradiction
+    | x::xs,y::ys =>
+      rw [choosesFirst] at p q
+      have r : x≤y := by
+        rcases List.mem_cons.mp (e.mem_iff.mpr (List.mem_cons_self (a:=y) (l:=ys))) with g|g
+        · omega
+        · exact p.2.1 y g q.1
+      have s : y≤x := by
+        rcases List.mem_cons.mp (e.mem_iff.mp (List.mem_cons_self (a:=x) (l:=xs))) with g|g
+        · omega
+        · exact q.2.1 x g p.1
+      have h : x=y := by omega
+      subst y
+      exact congrArg (List.cons x) (ih xs ys p.2.2 q.2.2 e.cons_inv)
+theorem first_ready (xs : List Nat) (h : 0<xs.length) : ∃ x ∈ xs, ∀ y ∈ xs, x≤y := by
+  induction xs with
+  | nil => contradiction
+  | cons x xs ih =>
+    by_cases z : xs=[]
+    · exact ⟨x,by simp,by simp [z]⟩
+    obtain ⟨m,u,p⟩ := ih (List.length_pos_iff.mpr z)
+    by_cases l : x≤m
+    · exact ⟨x,by simp,fun y hy => (List.mem_cons.mp hy).elim (by intro; omega)
+         (fun v => Nat.le_trans l (p y v))⟩
+    · exact ⟨m,by simp [u],fun y hy => (List.mem_cons.mp hy).elim (by intro; omega) (p y)⟩
+theorem greedy_exists (a : Times) (xs ts : List Nat) (sz : xs.length=ts.length)
+    (o : orderedD ts) (p : prefixOK a xs 0 ts) :
+    ∃ ys ∈ schedules a xs ts, choosesFirst a ys ts := by
+  induction ts generalizing xs with
+  | nil => exact ⟨[],List.mem_cons_self,trivial⟩
+  | cons t ts ih =>
+    rw [prefixOK] at p
+    obtain ⟨x,hx,h⟩ := first_ready _ p.1
+    obtain ⟨u,v⟩ := (ready_iff _ _ _ _).mp hx
+    have e : (xs.erase x).length=ts.length := by rw [List.length_erase_of_mem u,sz]; simp
+    obtain ⟨t0,o'⟩ := List.pairwise_cons.mp o
+    have a0 := (prefix_delete _ _ _ _ 0 u (fun z hz => Nat.le_trans v (t0 z hz))).mpr p.2
+    obtain ⟨ys,q,c⟩ := ih _ e o' a0
+    refine ⟨x::ys,?_,v,?_,c⟩
+    · rw [schedules,List.mem_flatMap]
+      exact ⟨x,hx,List.mem_map.mpr ⟨ys,q,rfl⟩⟩
+    · intro y hy b
+      have w := ((schedule_iff _ _ _ _ e).mp q).1.mem_iff.mp hy
+      exact h _ ((ready_iff _ _ _ _).mpr ⟨List.mem_of_mem_erase w,b⟩)
+theorem add_natD (x : Fin n) (a b : Nat) :
+    x+Fin.ofNat n (a+b) = x+Fin.ofNat n a+Fin.ofNat n b := by
+  rw [assoc]
+  exact congrArg (fun u => x+u) (Fin.ext (Nat.add_mod _ _ _))
+theorem offset_iff (x y : Fin n) (a b : Nat) (h : a+b<n) :
+    meetsPool (x,a) (y,b) ↔ clk x (y+Fin.ofNat n b) ≤ a+b := by
+  constructor
+  · rintro ⟨i,j,hi,hj,p⟩
+    change i≤a at hi
+    change j≤b at hj
+    change x+Fin.ofNat n i=y+Fin.ofNat n j at p
+    have q : y+Fin.ofNat n b=x+Fin.ofNat n (i+(b-j)) := by
+      rw [add_natD,p,← add_natD,Nat.add_sub_of_le hj]
+    rw [q,clk_step,show clk x x=0 by simp [clk],Nat.zero_add,Nat.mod_eq_of_lt (by omega)]
+    omega
+  · intro p
+    let u := clk x (y+Fin.ofNat n b)
+    change u≤a+b at p
+    have q : x+Fin.ofNat n u=y+Fin.ofNat n b := clk_inv _ _
+    by_cases e : b≤u
+    · refine ⟨u-b,0,show u-b≤a by omega,Nat.zero_le _,?_⟩
+      rw [show u=u-b+b from (Nat.sub_add_cancel e).symm,add_natD] at q
+      simp only [Fin.ofNat_zero,Fin.add_zero]
+      exact ((move _ _ _).mp q).trans (cancel _ _)
+    · refine ⟨0,b-u,Nat.zero_le _,show b-u≤b by omega,?_⟩
+      have r : x+Fin.ofNat n u=y+Fin.ofNat n (b-u)+Fin.ofNat n u := by
+        rw [← add_natD,Nat.sub_add_cancel (by omega),q]
+      simp only [Fin.ofNat_zero,Fin.add_zero]
+      exact ((move _ _ _).mp r).trans (cancel _ _)
+def offsetYes (x y : Fin n) (a b : Nat) : Int :=
+  if clk x (y+Fin.ofNat n b) ≤ a+b then 1 else 0
+omit [NeZero n] in
+theorem count_first (k : Nat) (h : k≤n) :
+    S (n:=n) (fun i => if i.val<k then 1 else 0) = k := by
+  induction k with
+  | zero => simp [scon]
+  | succ k ih =>
+    let x : Fin n := ⟨k,h⟩
+    have a (i : Fin n) : (if i.val<k+1 then (1:Int) else 0) =
+        (if i.val<k then 1 else 0)+hit i x*1 := by
+      simp only [hit,Fin.ext_iff,x]
+      grind
+    simp only [a,sadd,ih (by omega)]
+    rw [pick x (fun _ => 1)]
+    omega
+theorem contact_translations (x y : Fin n) (a b : Nat) (h : a+b<n) :
+    S (fun t => offsetYes x (y+t) a b) = ((a+b+1:Nat):Int) := by
+  let F : Profile n := fun z => if z.val<a+b+1 then 1 else 0
+  let d := y+Fin.ofNat n b+inv x
+  have p (t) : offsetYes x (y+t) a b = F (t+d) := by
+    unfold offsetYes clk F d
+    rw [comm y t,assoc t y,assoc t]
+    simp [Nat.lt_succ_iff]
+  simp only [p]
+  rw [shift]
+  exact count_first _ h
+def flipD (x y : Fin n) (a b u v : Nat) :=
+  a+b=u+v ∧ x+Fin.ofNat n u=y+Fin.ofNat n b ∧
+    y+Fin.ofNat n v=x+Fin.ofNat n a ∧ meetsPool (x,u) (y,v)
+theorem exchange_unique (x y : Fin n) (a b : Nat) (s : a+b<n)
+    (m : meetsPool (x,a) (y,b)) :
+    ∃ u v, flipD x y a b u v ∧ flipD x y u v a b ∧
+      ∀ i j, flipD x y a b i j → i=u ∧ j=v := by
+  obtain ⟨i,j,h,k,p⟩ := m
+  change i≤a at h
+  change j≤b at k
+  change x+Fin.ofNat n i=y+Fin.ofNat n j at p
+  let u := i+(b-j)
+  let v := j+(a-i)
+  have e : x+Fin.ofNat n u=y+Fin.ofNat n b := by
+    unfold u
+    rw [add_natD,p,← add_natD,Nat.add_sub_of_le k]
+  have f : y+Fin.ofNat n v=x+Fin.ofNat n a := by
+    unfold v
+    rw [add_natD,← p,← add_natD,Nat.add_sub_of_le h]
+  have g : a+b=u+v := by unfold u v; omega
+  have r : meetsPool (x,u) (y,v) := ⟨i,j,show i≤u by unfold u; omega,
+    show j≤v by unfold v; omega,p⟩
+  refine ⟨u,v,⟨g,e,f,r⟩,⟨g.symm,f.symm,e.symm,i,j,h,k,p⟩,?_⟩
+  rintro l t ⟨w,z,_⟩
+  have eq := congrArg (clk x) (z.trans e.symm)
+  rw [clk_step,clk_step,show clk x x=0 by simp [clk],Nat.zero_add,Nat.zero_add,
+    Nat.mod_eq_of_lt (show l<n by omega),Nat.mod_eq_of_lt (show u<n by omega)] at eq
+  omega
+theorem counted_interval (r : Fin n) (p q : Fin n × Nat)
+    (e : clk r p.1+p.2<n) (f : clk r q.1+q.2<n)
+    (h : clk r p.1+p.2≤clk r q.1+q.2) :
+    meetsPool p q ↔ ∃ i, i≤q.2 ∧ q.1+Fin.ofNat n i=p.1+Fin.ofNat n p.2 ∧
+      (i<q.2 ∨ (i=q.2 ∧ clk r p.1+p.2=clk r q.1+q.2)) := by
+  rw [contact_clock _ _ _ e f h]
+  have a := closed_clock r q f (p.1+Fin.ofNat n p.2)
+  rw [clk_step,Nat.mod_eq_of_lt e] at a
+  constructor
+  · intro l
+    obtain ⟨i,hi,t⟩ := a.mpr ⟨l,h⟩
+    have u := congrArg (clk r) t
+    rw [clk_step,clk_step,Nat.mod_eq_of_lt (by omega),Nat.mod_eq_of_lt e] at u
+    exact ⟨i,hi,t,by omega⟩
+  · rintro ⟨i,hi,t,_⟩
+    exact (a.mp ⟨i,hi,t⟩).1
+theorem count_all_contacts (a : Times) (xs ts ys : List Nat) (o : orderedD ts)
+    (sz : xs.length=ts.length) (m : ys ∈ schedules a xs ts) :
+    2*((schedules a xs ts).length-1) ≤ (schedules a xs ts).length * contactsD a ys ts ∧
+    (2*((schedules a xs ts).length-1) = (schedules a xs ts).length * contactsD a ys ts ↔
+       contactsD a ys ts ≤ 1) := by
+  rw [schedule_contacts _ _ _ _ o sz m,schedule_size _ _ _ o (schedule_prefix _ _ _ _ o m)]
+  exact contact_bound _
+theorem interaction_bound (n : Nat) (bs : Blocks) :
+    let r := sigma bs List.length
+    let s := sigma bs (res n)
+    2*pairSum n bs+r+2*s ≤ r*r+2*r*s := by
+  induction bs with
+  | nil => simp [sigma,pairSum]
+  | cons b bs ih =>
+    have l : b.length+2*res n b ≤ b.length*b.length+2*b.length*res n b := by
+      cases b with
+      | nil => simp [res]
+      | cons b bs =>
+        rw [List.length_cons]
+        simp only [Nat.add_mul,Nat.mul_add,Nat.one_mul,Nat.mul_one]
+        omega
+    have u (f : Block → Nat) : sigma (b::bs) f = f b + sigma bs f := by simp [sigma]
+    simp only [pairSum,u,cross_sum]
+    dsimp only at ih
+    grind
+theorem direct_upperD (n r s : Nat) (w : Block → Nat) (bs : Blocks) (hr : sigma bs List.length=r) :
+    let m := directPair n w s bs
+    2*m.2+(r+2*s)*m.1 ≤ (r*r+2*r*s)*m.1 := by
+  unfold directPair
+  split
+  · rename_i e
+    have h := interaction_bound n bs
+    rw [hr,e] at h
+    have a := Nat.mul_le_mul_right (blockMass n w bs) h
+    dsimp only
+    grind
+  · simp
+theorem partition_upperD (n : Nat) (hn : 0<n) (w : Block → Nat) (xs : Block)
+    (h : xs ≠ []) (s r : Nat) (hr : xs.length=r) :
+    let m := sumPairs (partitions xs.length xs) (unscaled n w s)
+    2*n*m.2+(r+2*s)*m.1 ≤ (r*r+2*r*s)*m.1 := by
+  let ps := partitions xs.length xs
+  have all (L : List Blocks) (u : ∀ b ∈ L, b ∈ ps) :
+      let t := sumPairs L (directPair n w s)
+      2*t.2+(r+2*s)*t.1 ≤ (r*r+2*r*s)*t.1 := by
+    induction L with
+    | nil => simp [sumPairs,sigma]
+    | cons b L ih =>
+      have a := ih (fun v hv => u v (by simp [hv]))
+      have z := direct_upperD n r s w b ((parts_data n _ xs b (u b (by simp))).1.trans hr)
+      dsimp only at a z
+      rw [pair_cons]
+      simp only [plusPair,Nat.mul_add]
+      grind
+  have q := all ps (fun _ p => p)
+  have ne (b) (u : b ∈ ps) : b ≠ [] := by
+    intro e
+    have z := (parts_data n _ xs b u).1
+    subst b
+    exact h (List.length_eq_zero_iff.mp z.symm)
+  rw [scale_sum _ _ _ _ ne] at q
+  dsimp only [ps] at q
+  dsimp only
+  apply Nat.le_of_mul_le_mul_left _ hn
+  simp only [Nat.pow_succ,Nat.pow_zero] at q
+  grind
+def meetList (p : Fin n × Nat) (w : Walks n) :=
+  w.filter (fun q => offsetYes p.1 q.1 p.2 q.2 == 1)
+def totalMeet : Walks n → Nat
+  | [] => 0
+  | p::w => (meetList p w).length + totalMeet w
+theorem pair_in_list (p q : Fin n × Nat) (w : Walks n) (h : p.2+q.2<n) :
+    q ∈ meetList p w ↔ q ∈ w ∧ meetsPool p q := by
+  obtain ⟨x,a⟩ := p
+  obtain ⟨y,b⟩ := q
+  change a+b<n at h
+  simp [meetList,offsetYes,offset_iff x y a b h]
+theorem counted_list (p : Fin n × Nat) (w : Walks n) (r : Fin n)
+    (a : clk r p.1+p.2<n) (b : ∀ q ∈ w, clk r q.1+q.2<n)
+    (h : ∀ q ∈ w, clk r p.1+p.2≤clk r q.1+q.2)
+    (m : ∀ q ∈ w, p.2+q.2<n) :
+    (meetList p w).length =
+      (w.filter (fun q => decide (clk r q.1 ≤ clk r p.1+p.2))).length := by
+  unfold meetList
+  have eq : ∀ q ∈ w, (offsetYes p.1 q.1 p.2 q.2 == 1) = decide (clk r q.1 ≤ clk r p.1+p.2) := by
+    intro q e
+    have u := (offset_iff p.1 q.1 p.2 q.2 (m q e)).symm.trans
+      (contact_clock r p q a (b q e) (h q e))
+    simp [offsetYes,u]
+    split <;> simp_all
+  rw [List.filter_congr eq]
+omit [NeZero n] in
+theorem unit_le_mass (x : Nat) (l : List Nat) (p : x ∈ l) : x≤l.sum := by
+  induction l with
+  | nil => contradiction
+  | cons a l ih =>
+    rw [List.sum_cons]
+    rcases List.mem_cons.mp p with rfl|h
+    · omega
+    · have := ih h
+      omega
+theorem contact_index (r : Fin n) (A : Nat → Fin n) (ys : List Nat) (w : Walks n)
+    (s : span w<n) (e : w.map Prod.fst=ys.map A)
+    (a : ∀ p ∈ w, clk r p.1+p.2<n) (h : orderedD ((ends w).map (clk r))) :
+    totalMeet w = contactsD (clk r ∘ A) ys ((ends w).map (clk r)) := by
+  induction w generalizing ys with
+  | nil =>
+    cases ys <;> first | rfl | contradiction
+  | cons p w ih =>
+    obtain ⟨x,k⟩ := p
+    cases ys with
+    | nil => contradiction
+    | cons y ys =>
+      simp only [List.map_cons,List.cons.injEq] at e
+      obtain ⟨rfl,e⟩ := e
+      have aw (p) (hp : p ∈ w) := a p (List.mem_cons_of_mem _ hp)
+      have b : clk r (A y)+k<n := a (A y,k) List.mem_cons_self
+      have z : ends ((A y,k)::w) = (A y+Fin.ofNat n k)::ends w := rfl
+      rw [z,List.map_cons,clk_step,Nat.mod_eq_of_lt b] at h
+      obtain ⟨o,u⟩ := List.pairwise_cons.mp h
+      have m : k+span w<n := by simpa only [span,List.map_cons,List.sum_cons] using s
+      have g (p : Fin n × Nat) (hp : p ∈ w) : clk r (A y)+k≤clk r p.1+p.2 := by
+        have l : p.1+Fin.ofNat n p.2 ∈ ends w := List.mem_map.mpr ⟨p,hp,rfl⟩
+        have q := o _ (List.mem_map.mpr ⟨_,l,rfl⟩)
+        rwa [clk_step,Nat.mod_eq_of_lt (aw _ hp)] at q
+      have f (p : Fin n × Nat) (hp : p ∈ w) : k+p.2<n := by
+        have t : p.2≤span w := unit_le_mass _ _ (List.mem_map.mpr ⟨p,hp,rfl⟩)
+        omega
+      rw [totalMeet,z,List.map_cons,clk_step,Nat.mod_eq_of_lt b,contactsD,
+        ih _ (by omega) e aw u,counted_list _ _ _ b aw g f]
+      have d := congrArg (fun l => (l.filter fun x => decide (clk r x≤clk r (A y)+k)).length) e
+      simp only [List.filter_map,List.length_map,Function.comp_def] at d
+      exact congrArg (fun i => i+_) d
+end Circle
